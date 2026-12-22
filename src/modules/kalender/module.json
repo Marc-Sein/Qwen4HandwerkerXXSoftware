@@ -6,5 +6,5 @@
   "eventsVerbraucht": ["RechnungFinalisiert", "ZahlungZugeordnet", "TerminAbgeschlossen"],
   "eventsGesendet": [],
   "berechtigungen": ["ADMIN: schreiben", "NUR_LESEN: lesen"],
-  "tabellen": ["termin"]
+  "tabellen": ["termin", "zeit_eintrag", "termin_notiz"]
 }

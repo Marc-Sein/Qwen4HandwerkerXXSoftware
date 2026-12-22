@@ -1,6 +1,6 @@
 /** Einstellungen — Firmendaten, Druck/NAS, E-Mail, KI, Erinnerung + Hinweise + Design. */
 import { useEffect, useState } from "react";
-import { Check, RefreshCw, Sun, Moon } from "lucide-react";
+import { Check, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import { Button, Feld, Skeleton, StatusPill, cx, eingabeKlasse, Segmented, useToast } from "../ui";
 import type { AnsichtProps } from "./types";
@@ -92,7 +92,6 @@ export default function Einstellungen({ admin }: AnsichtProps) {
       <Abschnitt titel="Darstellung">
         <p className="text-[12.5px] text-muted">Gilt für dieses Gerät.</p>
         <div className="mt-3 flex flex-col gap-3">
-          <ThemeKontrolle />
           <DichteKontrolle />
         </div>
       </Abschnitt>
@@ -354,28 +353,6 @@ function KiForm({
         {admin ? <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button> : <span className="text-[12px] text-muted">Nur Admin kann ändern.</span>}
       </div>
     </form>
-  );
-}
-
-function ThemeKontrolle() {
-  const [theme, setTheme] = useState<string>(() => document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
-  return (
-    <div className="flex items-center gap-3">
-      <span className="flex-1 text-[13px]">Farbschema</span>
-      <Segmented
-        wert={theme}
-        ariaLabel="Farbschema"
-        optionen={[
-          { wert: "light", titel: "Hell" },
-          { wert: "dark", titel: "Dunkel" },
-        ]}
-        onWaehle={(w) => {
-          setTheme(w);
-          document.documentElement.setAttribute("data-theme", w);
-          localStorage.setItem("hp-theme", w);
-        }}
-      />
-    </div>
   );
 }
 

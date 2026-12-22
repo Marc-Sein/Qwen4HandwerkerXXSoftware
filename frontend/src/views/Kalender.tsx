@@ -20,6 +20,7 @@ import {
   useToast,
 } from "../ui";
 import type { AnsichtProps, Kunde, Termin } from "./types";
+import { FeldSheet } from "./Feld";
 
 const START_STUNDE = 6;
 const ENDE_STUNDE = 22;
@@ -49,7 +50,10 @@ function isoWoche(d: Date): number {
 export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
   const route = useRoute();
   const toast = useToast();
-  const [ansicht, setAnsicht] = useState<"monat" | "woche" | "tag">("monat");
+  // Produktentscheidung: Das Handy startet immer beim Tag (Kalender als Zentrum).
+  const [ansicht, setAnsicht] = useState<"monat" | "woche" | "tag">(() =>
+    window.matchMedia?.("(max-width: 767px)")?.matches ? "tag" : "monat",
+  );
   const [zeiger, setZeiger] = useState<Date>(new Date());
   const [suche, setSuche] = useState("");
   const [termine, setTermine] = useState<Termin[]>([]);
@@ -77,6 +81,7 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
   const [bearbeitung, setBearbeitung] = useState<Termin | "neu" | null>(null);
   const [vorbelegung, setVorbelegung] = useState<{ tag: string; minute: number } | null>(null);
   const [absageId, setAbsageId] = useState<number | null>(null);
+  const [feldTermin, setFeldTermin] = useState<Termin | null>(null);
 
   const mobil = useMobil();
 
@@ -89,9 +94,10 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
     }
     if (ansicht === "woche") {
       const start = addTage(jetzt, -((JetztDayMonat(jetzt)) % 7));
-      return { von: tagSchluessel(start), bis: tagSchluessel(addTage(start, 6)) };
+      // Backend filtert "beginn < bis" — deshalb bis auf den Folgetag.
+      return { von: tagSchluessel(start), bis: tagSchluessel(addTage(start, 7)) };
     }
-    return { von: tagSchluessel(jetzt), bis: tagSchluessel(jetzt) };
+    return { von: tagSchluessel(jetzt), bis: tagSchluessel(addTage(jetzt, 1)) };
   }, [ansicht, zeiger]);
 
   function JetztDayMonat(d: Date) {
@@ -255,6 +261,7 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
           perTag={perTag}
           admin={admin}
           aufTagKlick={(tag) => setTagDialog(tag)}
+          aufTerminKlick={(t) => setFeldTermin(t)}
           aufVerschieben={verschieben}
         />
       ) : (
@@ -312,6 +319,12 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
           setVorbelegung(null);
           neuLaden();
         }}
+      />
+
+      <FeldSheet
+        termin={feldTermin}
+        onSchliessen={() => setFeldTermin(null)}
+        onGeaendert={neuLaden}
       />
 
       <BestaetigungsDialog
@@ -582,11 +595,13 @@ function AgendaAnsicht({
   perTag,
   admin,
   aufTagKlick,
+  aufTerminKlick,
 }: {
   tage: Date[];
   perTag: Map<string, Termin[]>;
   admin: boolean;
   aufTagKlick: (tag: string) => void;
+  aufTerminKlick: (t: Termin) => void;
   aufVerschieben: (id: number, tag: string, minute: number | null) => void;
 }) {
   const heute = tagSchluessel(new Date());
@@ -612,8 +627,8 @@ function AgendaAnsicht({
                 {liste.map((t) => (
                   <li key={t.id}>
                     <button
-                      onClick={() => aufTagKlick(key)}
-                      className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface-soft px-2.5 py-2 text-left"
+                      onClick={() => aufTerminKlick(t)}
+                      className="os-spring flex w-full items-center gap-2.5 rounded-2xl border border-white/8 bg-surface-soft px-3 py-2.5 text-left active:scale-[0.98]"
                     >
                       <AmpelDot farbe={t.farbe} />
                       <span className="w-11 flex-none text-[12.5px] font-semibold tabular-nums">{zeit(t.beginn)}</span>

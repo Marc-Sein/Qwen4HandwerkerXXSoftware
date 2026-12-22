@@ -24,6 +24,7 @@ import {
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kalender.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kalender_caldav.js";
+import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_kalender_feld.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
@@ -363,6 +364,143 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     });
     return { importiert, exportiert, ohneKundeZurueckgewiesen: ohneKunde, client: client.name };
   });
+
+  // ---- Außendienst: Zeiterfassung pro Termin (Start/Stop) ----
+  app.get<{ Params: { id: string } }>("/api/termine/:id/zeiten", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "ungültige Termin-ID" });
+    }
+    const zeilen = await db.all<{ id: number; begunn: string; beendet: string | null; notiz: string }>(
+      `SELECT id, begunn, beendet, notiz FROM zeit_eintrag
+       WHERE termin_id = ${placeholderAt(db.dialect, 1)} ORDER BY begunn`,
+      [id],
+    );
+    return zeilen.map((z) => {
+      const ende = z.beendet ? new Date(z.beendet).getTime() : Date.now();
+      return {
+        ...z,
+        dauer_minuten: Math.round((ende - new Date(z.begunn).getTime()) / 60000),
+      };
+    });
+  });
+
+  const ZeitManuellSchema = z.object({
+    begunn: z.string().regex(ISO_DATUM, "ISO-Datum erwartet (z. B. 2026-12-23T14:00)"),
+    beend: z.string().regex(ISO_DATUM, "ISO-Datum erwartet (z. B. 2026-12-23T16:00)"),
+    notiz: z.string().max(500).optional(),
+  });
+
+  const OffenerEintragSql =
+    `SELECT id, begunn FROM zeit_eintrag WHERE termin_id = ${placeholderAt(db.dialect, 1)} AND beendet IS NULL ORDER BY begunn DESC LIMIT 1`;
+
+  app.post<{ Params: { id: string } }>("/api/termine/:id/zeiten", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "ungültige Termin-ID" });
+    }
+    const termin = await db.one<{ id: number }>(
+      `SELECT id FROM termin WHERE id = ${placeholderAt(db.dialect, 1)}`,
+      [id],
+    );
+    if (!termin) return reply.code(404).send({ fehler: "Termin nicht gefunden" });
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const wer = req.benutzer?.name ?? "SYSTEM";
+    const jetzt = new Date().toISOString();
+
+    if (body.aktion === "start") {
+      const offen = await db.one<{ id: number; begunn: string }>(OffenerEintragSql, [id]);
+      if (offen) return { id: offen.id, begunn: offen.begunn, beendet: null };
+      const inserted = await db.one<{ id: number }>(
+        `INSERT INTO zeit_eintrag (termin_id, begunn, erstellt_von, erstellt_am)
+         VALUES (${placeholderAt(db.dialect, 1)}, ${placeholderAt(db.dialect, 2)}, ${placeholderAt(db.dialect, 3)}, ${placeholderAt(db.dialect, 4)})`,
+        [id, jetzt, wer, jetzt],
+      );
+      await logAudit({ benutzer: wer, aktion: "ZEIT_GESTARTET", objekt: `termin:${id}` });
+      return { id: inserted?.id ?? 0, begunn: jetzt, beendet: null };
+    }
+
+    if (body.aktion === "stop") {
+      const offen = await db.one<{ id: number; begunn: string }>(OffenerEintragSql, [id]);
+      if (!offen) return reply.code(409).send({ fehler: "keine laufende Zeiterfassung" });
+      await db.run(
+        `UPDATE zeit_eintrag SET beendet = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+        [jetzt, offen.id],
+      );
+      await logAudit({
+        benutzer: wer,
+        aktion: "ZEIT_BEENDET",
+        objekt: `termin:${id}`,
+        detail: { dauerMinuten: Math.round((new Date(jetzt).getTime() - new Date(offen.begunn).getTime()) / 60000) },
+      });
+      return { id: offen.id, begunn: offen.begunn, beendet: jetzt };
+    }
+
+    const manuell = ZeitManuellSchema.safeParse(body);
+    if (!manuell.success) {
+      return reply.code(400).send({ fehler: "begunn und beend (ISO) erforderlich" });
+    }
+    if (manuell.data.beend <= manuell.data.begunn) {
+      return reply.code(400).send({ fehler: "beend muss nach begunn liegen" });
+    }
+    const inserted = await db.one<{ id: number }>(
+      `INSERT INTO zeit_eintrag (termin_id, begunn, beendet, notiz, erstellt_von, erstellt_am)
+       VALUES (${placeholderAt(db.dialect, 1)}, ${placeholderAt(db.dialect, 2)}, ${placeholderAt(db.dialect, 3)}, ${placeholderAt(db.dialect, 4)}, ${placeholderAt(db.dialect, 5)}, ${placeholderAt(db.dialect, 6)})`,
+      [id, manuell.data.begunn, manuell.data.beend, manuell.data.notiz ?? "", wer, jetzt],
+    );
+    await logAudit({ benutzer: wer, aktion: "ZEIT_NACHGEMELDET", objekt: `termin:${id}` });
+    return { id: inserted?.id ?? 0, begunn: manuell.data.begunn, beendet: manuell.data.beend };
+  });
+
+  // ---- Außendienst: Notizen zur Rechnungsvorbereitung ----
+  const NotizSchema = z.object({
+    art: z.enum(["MATERIAL", "BESCHREIBUNG", "SONSTIGES"]),
+    text: z.string().min(1).max(500),
+    preis: z.coerce.number().min(0).optional(),
+  });
+
+  app.get<{ Params: { id: string } }>("/api/termine/:id/notizen", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "ungültige Termin-ID" });
+    }
+    return db.all<{ id: number; art: string; text: string; preis: number | null; erstellt_am: string }>(
+      `SELECT id, art, text, preis, erstellt_am FROM termin_notiz
+       WHERE termin_id = ${placeholderAt(db.dialect, 1)} ORDER BY id DESC`,
+      [id],
+    );
+  });
+
+  app.post<{ Params: { id: string } }>("/api/termine/:id/notizen", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "ungültige Termin-ID" });
+    }
+    const parsed = NotizSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "art (Material/Beschreibung/Sonstiges) und text erforderlich" });
+    }
+    await db.run(
+      `INSERT INTO termin_notiz (termin_id, art, text, preis, erstellt_am)
+       VALUES (${placeholderAt(db.dialect, 1)}, ${placeholderAt(db.dialect, 2)}, ${placeholderAt(db.dialect, 3)}, ${placeholderAt(db.dialect, 4)}, ${placeholderAt(db.dialect, 5)})`,
+      [id, parsed.data.art, parsed.data.text, parsed.data.preis ?? null, new Date().toISOString()],
+    );
+    return { ok: true };
+  });
+
+  app.delete<{ Params: { id: string; notizId: string } }>("/api/termine/:id/notizen/:notizId", async (req, reply) => {
+    const id = Number(req.params.id);
+    const notizId = Number(req.params.notizId);
+    if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(notizId) || notizId <= 0) {
+      return reply.code(400).send({ fehler: "ungültige ID" });
+    }
+    await db.run(
+      `DELETE FROM termin_notiz WHERE id = ${placeholderAt(db.dialect, 1)} AND termin_id = ${placeholderAt(db.dialect, 2)}`,
+      [notizId, id],
+    );
+    return { ok: true };
+  });
 }
 
 /** Vorläufiger Event-Vertrag: Payload trägt die betroffenen Termin-IDs. */
@@ -380,6 +518,7 @@ export const kalenderModul: HandwerkerModul = {
   migrationen: [
     { name: migrationName, sql: migrationSql },
     { name: migration0002Name, sql: migration0002Sql },
+    { name: migration0003Name, sql: migration0003Sql },
   ],
   register: registerKalenderModul,
 };

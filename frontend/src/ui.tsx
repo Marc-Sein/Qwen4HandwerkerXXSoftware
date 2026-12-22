@@ -17,11 +17,15 @@ export const cx = (...teile: Array<string | false | null | undefined>) =>
 /* ---------------------------------------------------------------- Buttons */
 
 const VARIANTE: Record<string, string> = {
-  primaer: "bg-accent text-white hover:brightness-110 active:brightness-95 shadow-sm",
-  sekundaer: "bg-surface-soft text-ink border border-line hover:bg-bg-soft",
-  geister: "bg-transparent text-ink-soft hover:bg-surface-soft",
-  gefahr: "bg-danger text-white hover:brightness-110",
-  bernstein: "bg-amber text-white hover:brightness-110",
+  primaer:
+    "glanz rounded-full bg-gradient-to-b from-[#ffb340] to-[#ff8a00] text-[#100a02] font-semibold shadow-[0_6px_20px_-6px_rgb(255_159_10/0.65),inset_0_1px_0_rgb(255_255_255/0.45)] hover:brightness-110",
+  sekundaer:
+    "glanz rounded-full bg-surface-soft text-ink border border-white/10 hover:bg-[#3a3a3e]",
+  geister: "rounded-full text-accent-ink hover:bg-surface-soft",
+  gefahr:
+    "glanz rounded-full bg-gradient-to-b from-[#ff5f7f] to-[#ff2450] text-white font-semibold shadow-[0_6px_20px_-6px_rgb(255_55_95/0.6),inset_0_1px_0_rgb(255_255_255/0.35)] hover:brightness-110",
+  bernstein:
+    "glanz rounded-full bg-gradient-to-b from-[#ffd60a] to-[#ffb800] text-[#100a02] font-semibold shadow-[0_6px_20px_-6px_rgb(255_214_10/0.55),inset_0_1px_0_rgb(255_255_255/0.4)] hover:brightness-110",
 };
 
 export function Button({
@@ -45,8 +49,8 @@ export function Button({
       {...rest}
       disabled={rest.disabled || lade}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition",
-        klein ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-sm",
+        "inline-flex items-center justify-center gap-2 font-medium os-spring",
+        klein ? "h-8 px-3.5 text-[13px]" : "h-10 px-5 text-sm",
         VARIANTE[variante],
         rest.disabled || lade ? "opacity-50 cursor-default" : "cursor-pointer",
         className,
@@ -74,8 +78,10 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cx(
-        "inline-flex h-9 w-9 items-center justify-center rounded-xl transition",
-        aktiv ? "bg-accent-soft text-accent-ink" : "text-muted hover:bg-surface-soft hover:text-ink",
+        "inline-flex h-9 w-9 items-center justify-center rounded-full os-spring",
+        aktiv
+          ? "bg-accent-soft text-accent-ink shadow-[0_0_16px_-4px_rgb(255_159_10/0.7)]"
+          : "text-muted hover:bg-surface-soft hover:text-ink",
       )}
     >
       <Icon size={17} />
@@ -107,7 +113,7 @@ export function Karte({
   className?: string;
 }) {
   return (
-    <section className={cx("rounded-2xl bg-surface border border-line shadow-card", className)}>
+    <section className={cx("glanz panel-glow rounded-[20px] bg-surface border border-white/8 shadow-card", className)}>
       {(titel || aktionen) && (
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
           <h2 className="text-[15px] font-semibold tracking-tight text-ink">{titel}</h2>
@@ -156,8 +162,11 @@ export function AmpelDot({ farbe, text }: { farbe: string; text?: boolean }) {
 /* ---------------------------------------------------------------- Eingaben */
 
 export const eingabeKlasse =
-  "w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]";
+  "w-full rounded-xl border border-white/10 bg-surface-soft px-3 py-2 text-sm text-ink placeholder:text-muted os-spring focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]";
 
+/** Feld mit schwebender Beschriftung: die Caption steht innen im Feld und
+ *  hebt sich an die Oberkante, sobald der Nutzer tippt oder das Feld fokussiert.
+ *  Selects und vorausgefüllte Felder starten gehoben. */
 export function Feld({
   label,
   hinweis,
@@ -169,12 +178,40 @@ export function Feld({
   children: ReactNode;
   className?: string;
 }) {
+  const [gehoben, setGehoben] = useState(false);
+  const huelle = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = huelle.current;
+    if (!el) return;
+    const feld = el.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+      "input, textarea, select",
+    );
+    if (!feld) return;
+    if (!feld.getAttribute("aria-label") && typeof label === "string") {
+      feld.setAttribute("aria-label", label);
+    }
+    setGehoben(feld.tagName === "SELECT" || (feld.value ?? "").length > 0);
+  }, [children, label]);
+
+  const WertErkennen = (e: React.FormEvent) =>
+    setGehoben((e.target as HTMLInputElement).value?.length > 0);
+
   return (
-    <label className={cx("flex flex-col gap-1.5 text-[12px] font-medium text-muted", className)}>
-      {label}
+    <div
+      ref={huelle}
+      className={cx("feld flex flex-col", className)}
+      onFocusCapture={() => setGehoben(true)}
+      onBlurCapture={WertErkennen}
+      onInputCapture={WertErkennen}
+      onChangeCapture={WertErkennen}
+    >
+      <span className={cx("feld-label", gehoben && "feld-label-gehoben")} aria-hidden="true">
+        {label}
+      </span>
       {children}
-      {hinweis && <span className="text-[11px] font-normal text-muted">{hinweis}</span>}
-    </label>
+      {hinweis && <span className="mt-1 text-[11px] font-normal text-muted">{hinweis}</span>}
+    </div>
   );
 }
 
@@ -190,7 +227,11 @@ export function Segmented({
   ariaLabel: string;
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} className="inline-flex rounded-xl border border-line bg-bg-soft p-1">
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="inline-flex rounded-xl border border-white/8 bg-surface-soft/80 p-0.5 backdrop-blur"
+    >
       {optionen.map((o) => (
         <button
           key={o.wert}
@@ -198,8 +239,10 @@ export function Segmented({
           aria-pressed={wert === o.wert}
           onClick={() => onWaehle(o.wert)}
           className={cx(
-            "rounded-lg px-3 h-8 text-[13px] font-medium transition cursor-pointer",
-            wert === o.wert ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink",
+            "rounded-[10px] px-3 h-8 text-[13px] font-medium os-spring cursor-pointer",
+            wert === o.wert
+              ? "bg-accent text-[#100a02] shadow-[0_2px_10px_-2px_rgb(255_159_10/0.7)]"
+              : "text-muted hover:text-ink",
           )}
         >
           {o.titel}
@@ -234,14 +277,15 @@ export function Dialog({
   }, [offen, onSchliessen]);
   if (!offen) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center kein-druck" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-black/45" onClick={onSchliessen} aria-hidden />
+    <div className="fade-ein fixed inset-0 z-50 flex items-end sm:items-center justify-center kein-druck" role="dialog" aria-modal="true">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onSchliessen} aria-hidden />
       <div
         className={cx(
-          "relative w-full max-h-[88vh] overflow-auto rounded-t-2xl sm:rounded-2xl bg-surface border border-line shadow-pop p-5",
+          "sheet-ein vibrant relative w-full max-h-[88vh] overflow-auto rounded-t-3xl sm:rounded-3xl bg-surface/85 border border-white/10 shadow-pop p-5",
           breite,
         )}
       >
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden />
         <div className="mb-4 flex items-start justify-between gap-4">
           <h2 className="text-[16px] font-semibold tracking-tight">{titel}</h2>
           <IconButton label="Schließen" icon={X} onClick={onSchliessen} />
@@ -307,8 +351,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             className={cx(
-              "rounded-xl border px-4 py-3 text-sm shadow-pop",
-              t.fehler ? "border-danger/40 bg-danger-soft text-danger" : "border-line bg-surface text-ink",
+              "glanz sheet-ein rounded-2xl border px-4 py-3 text-sm shadow-pop backdrop-blur-xl",
+              t.fehler
+                ? "border-danger/40 bg-danger-soft/90 text-danger"
+                : "border-white/10 bg-surface/90 text-ink",
             )}
           >
             {t.text}

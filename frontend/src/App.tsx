@@ -9,12 +9,10 @@ import {
   LogOut,
   Mail,
   Menu,
-  Moon,
   MoreHorizontal,
   Search,
   Settings,
   Sparkles,
-  Sun,
   Users,
   Wallet,
   type LucideIcon,
@@ -79,13 +77,8 @@ const TITEL: Record<string, string> = Object.fromEntries(
 );
 
 function themeInit(): Theme {
-  try {
-    const g = localStorage.getItem("hp-theme");
-    if (g === "dark" || g === "light") return g === "dark" ? "dunkel" : "hell";
-  } catch {
-    /* Storage blockiert */
-  }
-  return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dunkel" : "hell";
+  // Produktentscheidung: einheitlich dunkel auf allen Modulen (OS-Optik).
+  return "dunkel";
 }
 
 function dichteInit(): Dichte {
@@ -185,10 +178,18 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-4">
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-line shadow-pop md:grid-cols-2">
-        <div className="hidden flex-col justify-between bg-gradient-to-br from-accent to-[#083a6b] p-8 text-white md:flex">
-          <div className="flex items-center gap-2 text-[15px] font-semibold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15">
+      <div className="glanz grid w-full max-w-4xl overflow-hidden rounded-[24px] border border-white/10 bg-surface/70 shadow-pop backdrop-blur-2xl md:grid-cols-2">
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#1c1c1e] via-[#101012] to-black p-8 text-ink md:flex">
+          <div
+            className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgb(255_159_10/0.35),transparent)] blur-2xl"
+            aria-hidden
+          />
+          <div
+            className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgb(100_210_255/0.25),transparent)] blur-2xl"
+            aria-hidden
+          />
+          <div className="relative flex items-center gap-2 text-[15px] font-semibold">
+            <span className="glanz flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
               <HardHat size={17} />
             </span>
             HandwerksPro
@@ -286,9 +287,9 @@ function Shell({
   return (
     <div className="flex min-h-screen">
       {/* Sidebar (Desktop) */}
-      <aside className="kein-druck sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-line bg-surface md:flex">
+      <aside className="kein-druck vibrant sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-white/8 md:flex">
         <div className="flex items-center gap-2 px-4 pb-4 pt-5 text-[15px] font-semibold tracking-tight">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-amber text-white">
+          <span className="glanz flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
             <HardHat size={16} />
           </span>
           HandwerksPro
@@ -306,9 +307,9 @@ function Shell({
                   onClick={() => setMenueOffen(false)}
                   aria-current={route.name === e.name ? "page" : undefined}
                   className={cx(
-                    "mb-0.5 flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] font-medium transition",
+                    "mb-0.5 flex items-center gap-2.5 rounded-full px-2.5 py-2 text-[13.5px] font-medium os-spring",
                     route.name === e.name
-                      ? "bg-accent text-white shadow-sm"
+                      ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                       : "text-ink-soft hover:bg-surface-soft",
                   )}
                 >
@@ -332,7 +333,7 @@ function Shell({
 
       {/* Hauptbereich */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="kein-druck sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-surface/90 px-3 backdrop-blur md:px-5">
+        <header className="kein-druck vibrant sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-white/8 px-3 md:px-5">
           <button
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-surface-soft md:hidden"
             aria-label="Navigation öffnen"
@@ -345,11 +346,6 @@ function Shell({
             <p className="hidden text-[11.5px] text-muted sm:block">{datumLang(heute)}</p>
           </div>
           <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
-          <IconButton
-            label={theme === "dunkel" ? "Hell-Modus" : "Dunkel-Modus"}
-            icon={theme === "dunkel" ? Sun : Moon}
-            onClick={() => setTheme(theme === "dunkel" ? "hell" : "dunkel")}
-          />
           <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
         </header>
 
@@ -359,45 +355,47 @@ function Shell({
 
         {/* Mobile-Bottom-Navigation — das Handy fokussiert auf den Kalender */}
         <nav
-          className="kein-druck fixed inset-x-0 bottom-0 z-30 flex h-16 items-center gap-2 border-t border-line bg-surface/95 px-3 backdrop-blur md:hidden"
+          className="kein-druck fixed inset-x-0 bottom-0 z-30 flex h-16 items-stretch justify-around border-t border-white/10 bg-surface/75 px-2 backdrop-blur-2xl md:hidden"
           aria-label="Schnellnavigation"
         >
           <a
             href="#termine"
             aria-current={route.name === "termine" ? "page" : undefined}
             className={cx(
-              "flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl text-[13px] font-semibold transition",
+              "flex flex-col items-center justify-center gap-0.5 px-5 text-[10.5px] font-medium os-spring",
               route.name === "termine"
-                ? "bg-accent text-white shadow-sm"
-                : "bg-surface-soft text-ink",
+                ? "text-accent drop-shadow-[0_0_7px_rgb(255_159_10/0.9)]"
+                : "text-muted",
             )}
           >
-            <CalendarDays size={17} />
+            <CalendarDays size={21} />
             Kalender
           </a>
           <button
             onClick={() => setSucheOffen(true)}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-surface-soft text-ink"
+            className="flex flex-col items-center justify-center gap-0.5 px-4 text-[10.5px] font-medium text-muted os-spring"
             aria-label="Suchen"
           >
-            <Search size={17} />
+            <Search size={21} />
+            Suche
           </button>
           <button
             onClick={() => setMenueOffen(true)}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-surface-soft text-ink"
+            className="flex flex-col items-center justify-center gap-0.5 px-4 text-[10.5px] font-medium text-muted os-spring"
             aria-label="Mehr"
           >
-            <MoreHorizontal size={17} />
+            <MoreHorizontal size={21} />
+            Mehr
           </button>
         </nav>
 
         {/* Mobile-Drawer */}
         {menueOffen && (
-          <div className="fixed inset-0 z-40 md:hidden">
-            <div className="absolute inset-0 bg-black/45" onClick={() => setMenueOffen(false)} aria-hidden />
-            <div className="absolute inset-y-0 left-0 w-72 overflow-y-auto bg-surface p-4 shadow-pop">
+          <div className="fade-ein fixed inset-0 z-40 md:hidden">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMenueOffen(false)} aria-hidden />
+            <div className="vibrant sheet-ein absolute inset-y-0 left-0 w-72 overflow-y-auto border-r border-white/10 p-4 shadow-pop">
               <div className="mb-4 flex items-center gap-2 text-[15px] font-semibold">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-amber text-white">
+                <span className="glanz flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
                   <HardHat size={16} />
                 </span>
                 HandwerksPro
@@ -413,8 +411,10 @@ function Shell({
                       href={`#${e.name}`}
                       onClick={() => setMenueOffen(false)}
                       className={cx(
-                        "mb-0.5 flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] font-medium",
-                        route.name === e.name ? "bg-accent text-white" : "text-ink-soft hover:bg-surface-soft",
+                        "mb-0.5 flex items-center gap-2.5 rounded-full px-2.5 py-2 text-[13.5px] font-medium os-spring",
+                        route.name === e.name
+                          ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
+                          : "text-ink-soft hover:bg-surface-soft",
                       )}
                     >
                       <e.icon size={16} />
