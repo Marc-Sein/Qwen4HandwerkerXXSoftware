@@ -338,7 +338,7 @@ function RechnungsEditor({
       )}
 
       {/* Das Blatt: die Rechnung selbst — wie in einem Textverarbeitungsprogramm */}
-      <div className="glanz panel-glow rounded-[20px] border border-line bg-surface px-5 py-5 sm:px-9 sm:py-7">
+      <div className="glanz panel-glow flex min-h-[640px] flex-col rounded-[20px] border border-line bg-surface px-5 py-5 sm:px-9 sm:py-7">
         {/* Briefkopf (DIN 5008 Form B) — oben links */}
         <div>
           <p className="text-[15px] font-semibold tracking-tight">{firma?.name ?? ""}</p>
@@ -489,7 +489,7 @@ function RechnungsEditor({
         />
 
         {footerZeilen.length > 0 && (
-          <p className="mt-6 border-t border-line pt-2 text-[11px] text-muted">{footerZeilen.join(" · ")}</p>
+          <p className="mt-auto border-t border-line pt-2 text-[11px] text-muted">{footerZeilen.join(" · ")}</p>
         )}
       </div>
 
