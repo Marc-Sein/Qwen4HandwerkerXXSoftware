@@ -20,6 +20,7 @@ import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
 import { legeBenutzerAn } from "./kernel/auth/service.js";
 import { logAudit } from "./kernel/audit/audit.js";
+import { holeEinstellung } from "./kernel/settings/service.js";
 import type { HandwerkerModul } from "./kernel/modules/modul.js";
 
 // Mahnwesen vor dem Dashboard: seine Migration ergaenzt das rechnung-Schema.
@@ -72,11 +73,18 @@ export async function main(): Promise<void> {
   const { app, events } = await buildServer({ db, module: moduleListe });
   startEventLoop(db, events, 5000);
 
-  // Mahn-Scan (1-Monats-Regel, Plan Kap. 4.6): einmal beim Start + alle
-  // 15 Minuten. Der Scan meldet mahnfaellige Rechnungen per Event; das
-  // Mahnwesen-Modul erzeugt daraus die Vorschlaege.
-  const mahnScan = (): void => {
-    pruefeMahnfaellig(db, events).catch((err) => console.error("Mahn-Scan fehlgeschlagen:", err));
+  // Mahn-Scan (1-Monats-Regel, Plan Kap. 4.6): alle 15 Minuten, gesteuert
+  // ueber die Einstellung erinnerung_mahn_auto (Default an). Der Scan meldet
+  // mahnfaellige Rechnungen per Event; das Mahnwesen-Modul erzeugt daraus
+  // die Vorschlaege.
+  const mahnScan = async (): Promise<void> => {
+    try {
+      const auto = ((await holeEinstellung(db, "erinnerung_mahn_auto")).trim() || "1") === "1";
+      if (!auto) return;
+      await pruefeMahnfaellig(db, events);
+    } catch (err) {
+      console.error("Mahn-Scan fehlgeschlagen:", err);
+    }
   };
   mahnScan();
   setInterval(mahnScan, 15 * 60 * 1000);

@@ -265,10 +265,12 @@ export async function verarbeiteWarteschlange(
 }
 
 export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): void {
-  const { db, logAudit } = ctx;
+  const { db, logAudit, einstellung } = ctx;
 
-  function zielAusgebung(): Druckziel {
-    const ordner = process.env.DRUCK_AUSGABE?.trim() || "drucksachen";
+  // Ausgabeordner: Einstellungen zuerst, dann Umgebung, sonst Default.
+  async function zielAusgebung(): Promise<Druckziel> {
+    const ordner =
+      (await einstellung("druck_ordner")).trim() || process.env.DRUCK_AUSGABE?.trim() || "drucksachen";
     return pdfDateiZiel(ordner);
   }
 
@@ -302,7 +304,7 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
 
   // ---- Warteschlange abarbeiten (ADMIN) ----
   app.post("/api/druck/arbeiten", async (req, reply) => {
-    const ergebnis = await verarbeiteWarteschlange(db, zielAusgebung(), logAudit);
+    const ergebnis = await verarbeiteWarteschlange(db, await zielAusgebung(), logAudit);
     return ergebnis;
   });
 }

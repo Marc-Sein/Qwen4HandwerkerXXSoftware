@@ -1,8 +1,8 @@
 /**
  * Kernel-Dienst "Mail" (Phase 9, Plan Kap. 4.10): IMAP-Quelle und SMTP-
  * Absender als austauschbare Interfaces; Stub-Implementationen fuer Tests
- * und ohne Konfiguration. Regelbasierte Klassifikation (deterministisch),
- * die KI-Klassifikation kann spaeter daruebergelegt werden.
+ * und ohne Konfiguration. Die Klassifikation (WERBUNG/KUNDE/BUCHHALTUNG)
+ * sitzt im E-Mail-Modul, weil sie den Kundentabelle-Abgleich braucht.
  */
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
@@ -103,30 +103,6 @@ export function stubAbsender(): MailAbsender & { gesendet: Array<{ an: string; b
       gesendet.push({ an, betreff, text });
     },
   };
-}
-
-export type MailKlassifikation =
-  | "RECHNUNG"
-  | "ZAHLUNG"
-  | "MAHNUNG"
-  | "STEUERBERATER"
-  | "SONSTIGES";
-
-/**
- * Regelbasierte Klassifikation (deterministisch, testbar). Reihenfolge:
- * MAHNUNG > ZAHLUNG > STEUERBERATER > RECHNUNG > SONSTIGES.
- */
-export function klassifiziere(mail: eingehendeMail): MailKlassifikation {
-  const text = `${mail.betreff}\n${mail.bodyText}`.toLowerCase();
-  if (/(mahnung|erinnerung|zahlungserinnerung)/.test(text)) return "MAHNUNG";
-  if (/(ueberweisung|überweisung|zahlung eingegangen|ueberwiesen|überwiesen|gutschrift|payum)/.test(text)) {
-    return "ZAHLUNG";
-  }
-  if (/(steuerberater|steuerbuero|steuerbüro|buchhalter|buchhaltungsbuero|buchhaltungsbüro)/.test(text)) {
-    return "STEUERBERATER";
-  }
-  if (/(rechnung|invoice)/.test(text)) return "RECHNUNG";
-  return "SONSTIGES";
 }
 
 /** Quelle/Absender aus Umgebung; Stub ohne Konfiguration. */

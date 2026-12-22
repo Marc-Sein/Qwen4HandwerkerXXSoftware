@@ -15,6 +15,40 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
 
+## [0.12.0] - 2026-12-22
+
+### Hinzugefügt
+- **E-Mail-Board in drei Kategorien**: Werbung / Kunden / Buchhaltung statt
+  endloser Liste; Klick auf eine Karte öffnet die Mail-Vollansicht mit
+  Antwort-Entwurf-Button. Klassifikation erkennt Kunden zuerst (E-Mail-Adresse
+  oder Name im Text), dann Werbemuster, dann Geschäfts-/Buchhaltungsmuster.
+  Migration 0002 (Email) überführt alte Kategorien nach Buchhaltung/Kunde.
+  Neue Route `POST /api/email/:id/antwort-entwurf`.
+- **Kalender-App + NAS-Sync**: Monatsraster im Apple-Stil mit Ampel-Chips,
+  Tagesdetails, Termin-Anlage und CalDAV-Sync (PROPFIND/REPORT/PUT/GET) gegen
+  Synology Calendar; Konfiguration über CALDAV_URL/CALDAV_USER/CALDAV_PASS/
+  CALDAV_KALENDER. Migration 0002 (Kalender) mit `caldav_uid`-Spalte.
+- **Apple-Style-Redesign aller Tabs**: Glasige Kopfleiste, Pill-Navigation,
+  runde Karten, Blau/Orange als Primärfarben; PWA-Shell v4.
+- **Konfigurationszentrale in den Einstellungen**: Firmendaten, Drucker & NAS,
+  E-Mail (Hosts; Passwörter bleiben in .env), KI (Provider/Base-URL/Modell;
+  Key in .env) und Erinnerungs-Loop. Neue Route
+  `PUT /api/einstellungen/bulk`; Provider-/Mail-/Druck-Konfiguration liest
+  zuerst die DB-Einstellungen, dann .env.
+- **Erinnerungs-Loop mit Hinweisen**: `GET /api/hinweise` und
+  `POST /api/hinweise/pruefen` liefern live Warnungen (Rechnungslücke
+  "seit X Tagen keine Rechnung", überfällige Rechnungen inkl. Auto-Mahn-Status,
+  nicht zugeordnete Zahlungen, Backup-Alter). Mahn-Scan respektiert
+  `erinnerung_mahn_auto`.
+- **Kunden-Karten**: Avatar, VIP-Herz-Schalter, drei interne Bemerkungsfelder
+  und Buchhalter-Infos (Umsatz gesamt, bezahlt, offen, Rechnungsanzahl) als
+  Aggregat-Subqueries. Migration 0002 (Kunden). Karten-Layouts auch für
+  Rechnungen, Buchhaltung und Mahnwesen.
+
+### Geändert
+- Testsuite auf 92 Tests erweitert (E-Mail-Board, CalDAV, Kunden-Erweiterung,
+  Hinweise/Bulk-Einstellungen).
+
 ## [0.11.1] - 2026-12-22
 
 ### Behoben

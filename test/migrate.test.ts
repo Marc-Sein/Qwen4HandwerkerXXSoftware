@@ -24,12 +24,12 @@ describe("Migration-Runner (Kernel)", () => {
     ];
 
     const erster = await runMigrations(db, migrationen);
-    expect([...erster].sort()).toEqual(["0001_kernel", "0001_kunden"]);
+    expect([...erster].sort()).toEqual(["0001_kernel", "0001_kunden", "0002_kunden_bemerkungen_vip"]);
 
     const zweiter = await runMigrations(db, migrationen);
     expect(zweiter.length).toBe(0);
 
     const vermerkt = await db.all<{ name: string }>("SELECT name FROM schema_migrations");
-    expect(vermerkt.map((r) => r.name).sort()).toEqual(["0001_kernel", "0001_kunden"]);
+    expect(vermerkt.map((r) => r.name).sort()).toEqual(["0001_kernel", "0001_kunden", "0002_kunden_bemerkungen_vip"]);
   });
 });

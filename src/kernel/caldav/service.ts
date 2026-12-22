@@ -1,0 +1,215 @@
+/**
+ * Kernel-Dienst "CalDAV" (Synology-NAS-Kalendersync).
+ *
+ * Minimaler CalDAV-Client ohne zusaetzliche Abhaengigkeiten, auf Basis von
+ * global fetch:
+ * - holeEvents():  PROPFIND auf die Kalender-Sammlung (Depth 1), danach GET
+ *                  jedes .ics und Parsen der VEVENT-Bloecke.
+ * - schreibeEvent: PUT des VEVENTs als .ics-Datei in die Sammlung.
+ * Ohne Konfiguration (CALDAV_URL leer) liefert kalenderClientAusUmgebung()
+ * null; das Modul meldet dann ehrlich "nicht konfiguriert".
+ */
+
+export interface CalEvent {
+  uid: string;
+  titel: string;
+  beschreibung: string;
+  beginn: string; // ISO "YYYY-MM-DDTHH:MM"
+  ende: string;
+  ort: string;
+}
+
+export interface KalenderClient {
+  name: string;
+  holeEvents(): Promise<CalEvent[]>;
+  schreibeEvent(ev: CalEvent): Promise<void>;
+}
+
+export interface CalDavConfig {
+  url: string; // z. B. http://nas:5006  (Synology Calendar CalDAV)
+  user: string;
+  pass: string;
+  kalender: string; // Sammlungsname, z. B. "Kalender" oder Personal-Calendar-Pfad
+}
+
+// ---------------------------------------------------------------- iCal-Subsets
+
+/** Zeilenfaltung aufheben (Fortsetzungszeilen beginnen mit Space/Tab). */
+function entfalte(ical: string): string[] {
+  const roh = ical.split(/\r\n|\n/);
+  const zeilen: string[] = [];
+  for (const zeile of roh) {
+    if (/^[ \t]/.test(zeile) && zeilen.length > 0) {
+      const idx = zeilen.length - 1;
+      zeilen[idx] = (zeilen[idx] ?? "") + zeile.slice(1);
+    } else if (zeile.trim().length > 0) {
+      zeilen.push(zeile);
+    }
+  }
+  return zeilen;
+}
+
+function entescape(wert: string): string {
+  return wert
+    .replace(/\\n/gi, "\n")
+    .replace(/\\,/g, ",")
+    .replace(/\\;/g, ";")
+    .replace(/\\\\/g, "\\");
+}
+
+function escapeIcs(wert: string): string {
+  return wert
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
+}
+
+/** "20261223T140000" => "2026-12-23T14:00" (Floating Time, wie Synology). */
+function icsZuIso(wert: string): string {
+  const gematcht = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?)?/.exec(wert.trim());
+  if (!gematcht) return wert;
+  const [, j, m, t, hh, mm] = gematcht;
+  return `${j}-${m}-${t}T${hh ?? "00"}:${mm ?? "00"}`;
+}
+
+function isoZuIcs(wert: string): string {
+  const gematcht = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(wert.trim());
+  if (!gematcht) return wert.replace(/[-:]/g, "");
+  const [, jahr, monat, tag, stunde, minute] = gematcht;
+  return `${jahr}${monat}${tag}T${stunde}${minute}00`;
+}
+
+export function parseVevents(ical: string): CalEvent[] {
+  const zeilen = entfalte(ical);
+  const events: CalEvent[] = [];
+  let aktuell: Partial<CalEvent> | null = null;
+  for (const zeile of zeilen) {
+    const ober = zeile.toUpperCase();
+    if (ober.startsWith("BEGIN:VEVENT")) {
+      aktuell = {};
+      continue;
+    }
+    if (ober.startsWith("END:VEVENT")) {
+      if (aktuell && aktuell.uid && aktuell.beginn && aktuell.ende) {
+        events.push({
+          uid: aktuell.uid,
+          titel: aktuell.titel ?? "",
+          beschreibung: aktuell.beschreibung ?? "",
+          beginn: aktuell.beginn,
+          ende: aktuell.ende,
+          ort: aktuell.ort ?? "",
+        });
+      }
+      aktuell = null;
+      continue;
+    }
+    if (!aktuell) continue;
+    const trenner = zeile.indexOf(":");
+    if (trenner < 0) continue;
+    const name = (zeile.slice(0, trenner).split(";")[0] ?? "").toUpperCase();
+    const wert = entescape(zeile.slice(trenner + 1));
+    if (name === "UID") aktuell.uid = wert;
+    else if (name === "SUMMARY") aktuell.titel = wert;
+    else if (name === "DESCRIPTION") aktuell.beschreibung = wert;
+    else if (name === "LOCATION") aktuell.ort = wert;
+    else if (name === "DTSTART") aktuell.beginn = icsZuIso(wert);
+    else if (name === "DTEND") aktuell.ende = icsZuIso(wert);
+  }
+  return events;
+}
+
+export function baueVevent(ev: CalEvent): string {
+  const dtstamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//HandwerksPro//DE",
+    "BEGIN:VEVENT",
+    `UID:${ev.uid}`,
+    `DTSTAMP:${dtstamp}`,
+    `DTSTART:${isoZuIcs(ev.beginn)}`,
+    `DTEND:${isoZuIcs(ev.ende)}`,
+    `SUMMARY:${escapeIcs(ev.titel)}`,
+    `DESCRIPTION:${escapeIcs(ev.beschreibung)}`,
+    `LOCATION:${escapeIcs(ev.ort)}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+}
+
+// ---------------------------------------------------------------- Echter Client
+
+export function calDavClient(cfg: CalDavConfig): KalenderClient {
+  const basis = cfg.url.replace(/\/+$/, "");
+  const sammlung = `${basis}/${encodeURIComponent(cfg.kalender)}`;
+  const auth = `Basic ${Buffer.from(`${cfg.user}:${cfg.pass}`).toString("base64")}`;
+
+  async function anfrage(url: string, methode: string, body?: string, headers?: Record<string, string>): Promise<Response> {
+    const res = await fetch(url, {
+      method: methode,
+      headers: { authorization: auth, ...(headers ?? {}) },
+      body,
+    });
+    if (!res.ok && methode !== "PROPFIND") {
+      throw new Error(`CalDAV ${methode} ${url} => HTTP ${res.status}`);
+    }
+    return res;
+  }
+
+  return {
+    name: `caldav (${cfg.url})`,
+    async holeEvents() {
+      const listing = await anfrage(sammlung, "PROPFIND", undefined, { depth: "1" });
+      const xml = await listing.text();
+      const hrefs = [...xml.matchAll(/<[\w:]*href[^>]*>([^<]+)<\/[\w:]*href>/gi)]
+        .map((m) => m[1] ?? "")
+        .filter((h) => h.length > 0);
+      const events: CalEvent[] = [];
+      for (const href of hrefs) {
+        if (!/\.ics$/i.test(href.trim())) continue;
+        const absolut = href.startsWith("http") ? href.trim() : new URL(href.trim(), sammlung).toString();
+        const datei = await anfrage(absolut, "GET");
+        events.push(...parseVevents(await datei.text()));
+      }
+      return events;
+    },
+    async schreibeEvent(ev) {
+      const uidDatei = encodeURIComponent(ev.uid);
+      await anfrage(`${sammlung}/${uidDatei}.ics`, "PUT", baueVevent(ev), {
+        "content-type": "text/calendar; charset=utf-8",
+      });
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Stub fuer Tests
+
+export function stubKalenderClient(
+  vorhandene: CalEvent[],
+): KalenderClient & { geschrieben: CalEvent[] } {
+  const geschrieben: CalEvent[] = [];
+  return {
+    name: "stub-caldav",
+    geschrieben: geschrieben,
+    async holeEvents() {
+      return vorhandene;
+    },
+    async schreibeEvent(ev) {
+      geschrieben.push(ev);
+    },
+  };
+}
+
+/** Client aus Umgebung oder null, wenn CALDAV_URL leer ist. */
+export function kalenderClientAusUmgebung(): KalenderClient | null {
+  const url = (process.env.CALDAV_URL ?? "").trim();
+  if (url.length === 0) return null;
+  return calDavClient({
+    url,
+    user: (process.env.CALDAV_USER ?? "").trim(),
+    pass: (process.env.CALDAV_PASS ?? "").trim(),
+    kalender: (process.env.CALDAV_KALENDER ?? "Kalender").trim(),
+  });
+}

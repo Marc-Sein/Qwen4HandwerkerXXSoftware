@@ -55,20 +55,28 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 - PDF-Druck: Rechnungen und Mahnungen als PDF (pdfkit), austauschbares
    Druckziel-Interface, Consumer für die Druckwarteschlange mit Retry.
    Echter Netzwerkdrucker und ZUGFeRD-Einbettung in PDF/A-3 offen.
-- PWA-Frontend: Browser-Oberfläche über alle Module (Login, Dashboard,
-   Kunden, Termine mit Ampel, Rechnungen, Buchhaltung, Mahnwesen,
-   Firmendaten) — installierbar, Service-Worker-Shell; statische
-   Auslieferung über den Kernel.
+- PWA-Frontend im Apple-Stil (Blau/Orange): Glasige Kopfleiste, runde
+   Karten statt endloser Listen, installierbar ueber Service-Worker-Shell.
+   Termine als echte Kalender-App (Monatsraster, Ampel-Chips, Tagesdetails,
+   CalDAV-Sync mit Synology Calendar). Kunden als Karten mit VIP-Herz, drei
+   internen Bemerkungsfeldern und Buchhalter-Infos (Umsatz/Bezahlt/Offen).
+   E-Mail-Board in drei Kategorien (Werbung/Kunden/Buchhaltung) mit
+   Antwort-Entwuerfen. Alle Tabs grafisch aufgewertet.
+- Konfigurationszentrale "Einstellungen": Firmendaten, Drucker & NAS,
+   E-Mail-Hosts, KI-Provider (Base-URL/Modell) und Erinnerungs-Loop
+   (Rechnungsluecke-Warnung, Auto-Mahnung, Zuordnungs- und Backup-Warnung);
+   Hinweise werden live berechnet (/api/hinweise). Passwoerter/Keys bleiben
+   in .env.
 - Phase 8 „KI-Assistent": steckbarer LLM-Provider (Cloud-API oder lokales
    Ollama; Stub ohne Konfiguration), Agent-Schleife nur über Kernel-Tools
    (Termine anlegen, Rechnungen abfragen, Zahlungen vorschlagen, Dashboard
    fragen); Audit-Log mit Akteur „KI"; menschliche Bestätigung bleibt Pflicht.
 - Phase 9 „E-Mail-Assistent": IMAP-Quelle und SMTP-Absender als
    austauschbare Interfaces (imapflow/nodemailer, Stub ohne Konfiguration);
-   eingehende Mails werden regelbasiert klassifiziert; Zahlungsmails werden
-   als Buchung übernommen; Steuerberater-Anfragen erhalten einen
-   vorbereiteten Antwort-Entwurf.
-82 Tests laufen ohne externe Dienste.
+   eingehende Mails landen regelbasiert in
+    Werbung/Kunden/Buchhaltung; Zahlungsmails werden als Buchung uebernommen;
+    Steuerberater- und Kunden-Mails erhalten vorbereitete Antwort-Entwuerfe.
+92 Tests laufen ohne externe Dienste.
 
 Betrieb: Der Docker-Compose-Stack (app + PostgreSQL + nginx) ist auf der
 Entwicklungsmaschine gebaut und getestet — kompletter Arbeitsfluss inklusive

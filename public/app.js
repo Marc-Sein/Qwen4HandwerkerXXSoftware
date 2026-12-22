@@ -209,6 +209,42 @@ async function ansichtDashboard(inhalt) {
 // ---------------------------------------------------------------- Kunden
 async function ansichtKunden(inhalt) {
   const kunden = await api("/api/kunden");
+  const admin = istAdmin();
+  const karten = kunden
+    .map((k) => {
+      const name = `${k.vorname ?? ""} ${k.nachname ?? ""}`.trim();
+      const initialen = esc(`${(k.vorname ?? "").slice(0, 1)}${(k.nachname ?? "").slice(0, 1)}`.toUpperCase() || "?");
+      return `
+      <article class="karte kunde-karte ${k.vip === 1 ? "vip" : ""}">
+        <div class="kunde-kopf">
+          <div class="avatar">${initialen}</div>
+          <div class="kunde-kopf-text">
+            <div class="kunde-name">${esc(name)}</div>
+            <div class="kunde-adresse">${esc([k.strasse, k.hsnummer, `${k.plz ?? ""} ${k.ort ?? ""}`].filter((t) => t.trim()).join(" · "))}</div>
+            <div class="kunde-kontakt">${esc(k.telefon || "")}${k.email ? ` · ${esc(k.email)}` : ""}</div>
+          </div>
+          ${admin ? `<button class="vip-knopf ${k.vip === 1 ? "an" : ""}" data-vip="${k.id}" data-vip-neu="${k.vip === 1 ? 0 : 1}" title="VIP-Markierung">&#10084;</button>` : ""}
+        </div>
+        <div class="buch-info">
+          <div class="buch-info-wert"><div class="buch-info-zahl">${esc(money(k.gesamt_umsatz))}</div><div class="buch-info-label">Umsatz gesamt</div></div>
+          <div class="buch-info-wert"><div class="buch-info-zahl">${esc(money(k.gesamt_bezahlt))}</div><div class="buch-info-label">Bezahlt</div></div>
+          <div class="buch-info-wert"><div class="buch-info-zahl ${Number(k.offener_betrag) > 0 ? "offen" : ""}">${esc(money(k.offener_betrag))}</div><div class="buch-info-label">Offen</div></div>
+          <div class="buch-info-wert"><div class="buch-info-zahl">${esc(k.anzahl_rechnungen)}</div><div class="buch-info-label">Rechnungen</div></div>
+        </div>
+        <div class="bemerkungen">
+          ${[1, 2, 3]
+            .map(
+              (n) => `<label class="bemerkung">Bemerkung ${n}
+                <textarea rows="2" data-bemerkung="${k.id}" data-feld="bemerkung_${n}" ${admin ? "" : "readonly"}>${esc(k[`bemerkung_${n}`] ?? "")}</textarea>
+              </label>`,
+            )
+            .join("")}
+          ${admin ? `<button class="sekundaer" data-bemerk-speichern="${k.id}">Bemerkungen speichern</button>` : ""}
+        </div>
+      </article>`;
+    })
+    .join("");
+
   inhalt.innerHTML = `
     <section class="block"><h2>Kunden anlegen</h2>
       <form class="formular" id="kunde-form">
@@ -219,21 +255,13 @@ async function ansichtKunden(inhalt) {
         <label>Ort <input name="ort" /></label>
         <label>Telefon <input name="telefon" /></label>
         <label>E-Mail <input name="email" type="email" /></label>
-        <button ${istAdmin() ? "" : "disabled"}>Anlegen</button>
+        <button ${admin ? "" : "disabled"}>Anlegen</button>
       </form>
     </section>
-    <section class="block"><h2>Kundenliste</h2>${tabelle(
-      [
-        { titel: "Name", wert: (k) => esc(`${k.vorname ?? ""} ${k.nachname ?? ""}`) },
-        { titel: "Straße", feld: "strasse" },
-        { titel: "PLZ", feld: "plz" },
-        { titel: "Ort", feld: "ort" },
-        { titel: "Telefon", feld: "telefon" },
-        { titel: "E-Mail", feld: "email" },
-      ],
-      kunden,
-      "Noch keine Kunden."
-    )}</section>`;
+    <section class="block"><h2>Kunden (${kunden.length})</h2>
+      ${kunden.length === 0 ? `<div class="leer">Noch keine Kunden.</div>` : `<div class="karten-grid">${karten}</div>`}
+    </section>`;
+
   document.getElementById("kunde-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = new FormData(event.target);
@@ -245,13 +273,56 @@ async function ansichtKunden(inhalt) {
       inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
     }
   });
+
+  document.querySelectorAll("[data-vip]").forEach((knopf) =>
+    knopf.addEventListener("click", async () => {
+      try {
+        await api(`/api/kunden/${knopf.dataset.vip}`, "PUT", { vip: Number(knopf.dataset.vipNeu) });
+        await render();
+      } catch (err) {
+        inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
+      }
+    }),
+  );
+
+  document.querySelectorAll("[data-bemerk-speichern]").forEach((knopf) =>
+    knopf.addEventListener("click", async () => {
+      const id = knopf.dataset.bemerkSpeichern;
+      const payload = {};
+      document.querySelectorAll(`[data-bemerkung="${id}"]`).forEach((feld) => {
+        payload[feld.dataset.feld] = feld.value;
+      });
+      try {
+        await api(`/api/kunden/${id}`, "PUT", payload);
+        knopf.outerHTML = meldungBox("Bemerkungen gespeichert.", false);
+      } catch (err) {
+        knopf.outerHTML = meldungBox(err.message, true);
+      }
+    }),
+  );
 }
 
-// ---------------------------------------------------------------- Termine
+// ---------------------------------------------------------------- Termine (Kalender-App)
+let kalenderZeiger = new Date();
+let ausgewaehlterTag = "";
+let kalMeldung = null;
+
+const MONATS_NAMEN = [
+  "Januar", "Februar", "Maez", "April", "Mai", "Juni",
+  "Juli", "August", "September", "Oktober", "November", "Dezember",
+];
+
+function tagSchluessel(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 async function ansichtTermine(inhalt) {
-  const heute = new Date();
-  const vonIso = new Date(heute.getFullYear(), heute.getMonth(), 1).toISOString().slice(0, 10);
-  const bisIso = new Date(heute.getFullYear(), heute.getMonth() + 1, 0).toISOString().slice(0, 10);
+  const zeiger = kalenderZeiger;
+  // Wochenstart Montag; Grid ueber 6 Wochen, damit Monatswechsel sauber liegen.
+  const grenzErst = new Date(zeiger.getFullYear(), zeiger.getMonth(), 1 - ((zeiger.getDay() + 6) % 7));
+  const vonIso = tagSchluessel(grenzErst);
+  const bisIso = tagSchluessel(new Date(grenzErst.getFullYear(), grenzErst.getMonth(), grenzErst.getDate() + 42));
+
   const kunden = await api("/api/kunden");
   let termine = [];
   try {
@@ -260,8 +331,75 @@ async function ansichtTermine(inhalt) {
     inhalt.innerHTML = meldungBox(err.message, true);
     return;
   }
+
+  const nachTag = {};
+  for (const t of termine) {
+    const schluessel = String(t.beginn).slice(0, 10);
+    (nachTag[schluessel] ??= []).push(t);
+  }
+
+  const zellen = [];
+  for (let i = 0; i < 42; i += 1) {
+    const tag = new Date(grenzErst.getFullYear(), grenzErst.getMonth(), grenzErst.getDate() + i);
+    const schluessel = tagSchluessel(tag);
+    const events = nachTag[schluessel] ?? [];
+    const fremd = tag.getMonth() !== zeiger.getMonth() ? "fremd" : "";
+    const heute = schluessel === tagSchluessel(new Date()) ? "heute" : "";
+    const gewaehlt = schluessel === ausgewaehlterTag ? "ausgewaehlt" : "";
+    zellen.push(
+      `<div class="kalender-tag ${fremd} ${heute} ${gewaehlt}" data-tag="${schluessel}">` +
+        `<div class="tagnummer">${tag.getDate()}</div>` +
+        events
+          .map(
+            (t) =>
+              `<div class="chip ${String(t.farbe).toLowerCase()}" title="${esc(t.titel)} — ${esc(String(t.beginn).replace("T", " ").slice(0, 16))}">${esc(String(t.beginn).slice(11, 16))} ${esc(t.titel)}</div>`,
+          )
+          .join("") +
+        `</div>`,
+    );
+  }
+
+  const tagTermine = ausgewaehlterTag ? (nachTag[ausgewaehlterTag] ?? []) : [];
+  const admin = istAdmin();
+
   inhalt.innerHTML = `
-    <section class="block"><h2>Termin anlegen</h2>
+    <section class="block">
+      <div class="kalender-toolbar">
+        <button id="kal-vor" class="sekundaer" aria-label="Voriger Monat">&#8249;</button>
+        <div class="kalender-monat">${MONATS_NAMEN[zeiger.getMonth()]} ${zeiger.getFullYear()}</div>
+        <button id="kal-zurueck" class="sekundaer">Heute</button>
+        <button id="kal-nas" class="orange">NAS-Sync</button>
+        <button id="kal-neu">Neuer Termin</button>
+      </div>
+      <div id="kal-meldung">${kalMeldung ? meldungBox(kalMeldung.text, kalMeldung.fehler) : ""}</div>
+      <div class="kalender-woche">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((t) => `<div>${t}</div>`).join("")}</div>
+      <div class="kalender-grid">${zellen.join("")}</div>
+    </section>
+    <section class="block" id="tag-details"${tagTermine.length === 0 && ausgewaehlterTag === "" ? " hidden" : ""}>
+      <h2>${ausgewaehlterTag ? `Termine am ${esc(ausgewaehlterTag)}` : "Termin-Details"}</h2>
+      ${
+        tagTermine.length === 0
+          ? `<div class="leer">Keine Termine an diesem Tag.</div>`
+          : tagTermine
+              .map(
+                (t) => `
+        <div class="termin-zeile">
+          <div class="termin-zeit">${esc(String(t.beginn).slice(11, 16))}–${esc(String(t.ende).slice(11, 16))}</div>
+          <div class="termin-info">
+            <div class="termin-titel">${ampel(t.farbe)} ${esc(t.titel)}</div>
+            <div class="termin-kunde">${esc(`${t.kunde_vorname ?? ""} ${t.kunde_nachname ?? ""}`)}${t.ort_adresse ? ` · ${esc(t.ort_adresse)}` : ""} · ${esc(t.status)}</div>
+          </div>
+          ${admin
+            ? `<button class="sekundaer" data-erledigt="${t.id}">Erledigt</button>
+               <button class="sekundaer" data-absagen="${t.id}">Absagen</button>`
+            : ""}
+        </div>`,
+              )
+              .join("")
+      }
+    </section>
+    <section class="block" id="termin-anlegen" hidden>
+      <h2>Termin anlegen</h2>
       <form class="formular" id="termin-form">
         <label>Kunde <select name="kundeId" required>${kunden
           .map((k) => `<option value="${k.id}">${esc(`${k.vorname ?? ""} ${k.nachname ?? ""}`)}</option>`)
@@ -269,21 +407,68 @@ async function ansichtTermine(inhalt) {
         <label>Titel <input name="titel" required /></label>
         <label>Beginn <input name="beginn" type="datetime-local" required /></label>
         <label>Ende <input name="ende" type="datetime-local" required /></label>
-        <button ${istAdmin() ? "" : "disabled"}>Anlegen</button>
+        <label>Ort <input name="ortAdresse" /></label>
+        <button ${admin ? "" : "disabled"}>Anlegen</button>
       </form>
-    </section>
-    <section class="block"><h2>Termine (${esc(vonIso)} – ${esc(bisIso)})</h2>${tabelle(
-      [
-        { titel: "Ampel", wert: (t) => ampel(t.farbe) },
-        { titel: "Beginn", wert: (t) => esc(String(t.beginn).replace("T", " ").slice(0, 16)) },
-        { titel: "Ende", wert: (t) => esc(String(t.ende).replace("T", " ").slice(0, 16)) },
-        { titel: "Titel", feld: "titel" },
-        { titel: "Kunde", wert: (t) => esc(`${t.kunde_vorname ?? ""} ${t.kunde_nachname ?? ""}`) },
-        { titel: "Status", feld: "status" },
-      ],
-      termine,
-      "Keine Termine im Zeitraum."
-    )}</section>`;
+    </section>`;
+
+  kalMeldung = null;
+
+  document.getElementById("kal-vor").addEventListener("click", () => {
+    kalenderZeiger = new Date(zeiger.getFullYear(), zeiger.getMonth() - 1, 1);
+    ausgewaehlterTag = "";
+    ansichtTermine(inhalt);
+  });
+  document.getElementById("kal-zurueck").addEventListener("click", () => {
+    kalenderZeiger = new Date();
+    ausgewaehlterTag = "";
+    ansichtTermine(inhalt);
+  });
+  document.querySelectorAll(".kalender-tag").forEach((tag) =>
+    tag.addEventListener("click", () => {
+      const schluessel = tag.dataset.tag;
+      ausgewaehlterTag = ausgewaehlterTag === schluessel ? "" : schluessel;
+      ansichtTermine(inhalt);
+    }),
+  );
+  document.getElementById("kal-neu").addEventListener("click", () => {
+    const box = document.getElementById("termin-anlegen");
+    box.hidden = !box.hidden;
+  });
+  document.getElementById("kal-nas").addEventListener("click", async () => {
+    try {
+      const ergebnis = await api("/api/kalender/sync", "POST");
+      kalMeldung = {
+        text: `NAS-Sync: ${ergebnis.importiert} importiert, ${ergebnis.exportiert} exportiert, ${ergebnis.ohneKundeZurueckgewiesen} ohne Kundenzuordnung (${ergebnis.client}).`,
+        fehler: false,
+      };
+    } catch (err) {
+      kalMeldung = { text: err.message, fehler: true };
+    }
+    ansichtTermine(inhalt);
+  });
+  document.querySelectorAll("[data-erledigt]").forEach((knopf) =>
+    knopf.addEventListener("click", async () => {
+      try {
+        await api(`/api/termine/${knopf.dataset.erledigt}`, "PUT", { status: "ABGESCHLOSSEN" });
+        kalMeldung = { text: "Termin als erledigt markiert.", fehler: false };
+      } catch (err) {
+        kalMeldung = { text: err.message, fehler: true };
+      }
+      ansichtTermine(inhalt);
+    }),
+  );
+  document.querySelectorAll("[data-absagen]").forEach((knopf) =>
+    knopf.addEventListener("click", async () => {
+      try {
+        await api(`/api/termine/${knopf.dataset.absagen}`, "PUT", { status: "ABGESAGT" });
+        kalMeldung = { text: "Termin abgesagt.", fehler: false };
+      } catch (err) {
+        kalMeldung = { text: err.message, fehler: true };
+      }
+      ansichtTermine(inhalt);
+    }),
+  );
   document.getElementById("termin-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = new FormData(event.target);
@@ -293,10 +478,12 @@ async function ansichtTermine(inhalt) {
         titel: String(form.get("titel")),
         beginn: String(form.get("beginn")),
         ende: String(form.get("ende")),
+        ortAdresse: String(form.get("ortAdresse") ?? ""),
       });
-      await render();
+      kalMeldung = { text: "Termin angelegt.", fehler: false };
+      ansichtTermine(inhalt);
     } catch (err) {
-      inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
+      document.getElementById("kal-meldung").innerHTML = meldungBox(err.message, true);
     }
   });
 }
@@ -323,19 +510,11 @@ async function ansichtRechnungen(inhalt) {
         <button ${istAdmin() ? "" : "disabled"}>Entwurf anlegen</button>
       </form>
     </section>
-    <section class="block"><h2>Rechnungen</h2>${tabelle(
-      [
-        { titel: "Nummer", feld: "nummer" },
-        { titel: "Kunde", wert: (r) => esc(`${r.kunde_vorname ?? ""} ${r.kunde_nachname ?? ""}`) },
-        { titel: "Datum", wert: (r) => esc(datum(r.datum)) },
-        { titel: "Brutto", wert: (r) => esc(money(r.brutto)), zahl: true },
-        { titel: "Status", wert: (r) => `<span class="status ${esc(r.status)}">${esc(r.status)}</span>` },
-        { titel: "Zahlung", feld: "zahlungsstatus" },
-        { titel: "Aktionen", wert: (r) => rechnungAktionen(r) },
-      ],
-      rechnungen,
-      "Noch keine Rechnungen."
-    )}</section>`;
+    <section class="block"><h2>Rechnungen (${rechnungen.length})</h2>
+      ${rechnungen.length === 0
+        ? `<div class="leer">Noch keine Rechnungen.</div>`
+        : `<div class="karten-grid">${rechnungen.map(rechnungKarte).join("")}</div>`}
+    </section>`;
 
   document.getElementById("position-hinzufuegen").addEventListener("click", () => {
     const zeile = document.createElement("div");
@@ -381,6 +560,20 @@ async function ansichtRechnungen(inhalt) {
   );
 }
 
+function rechnungKarte(r) {
+  return `
+  <article class="karte rechnung-karte">
+    <div class="rechnung-kopf">
+      <div class="rechnung-nummer">${esc(r.nummer ?? `Entwurf #${r.id}`)}</div>
+      <span class="status ${esc(r.status)}">${esc(r.status)}</span>
+      <span class="status ${esc(r.zahlungsstatus)}">${esc(r.zahlungsstatus)}</span>
+    </div>
+    <div class="rechnung-betrag">${esc(money(r.brutto))}</div>
+    <div class="rechnung-meta">${esc(`${r.kunde_vorname ?? ""} ${r.kunde_nachname ?? ""}`)}${r.datum ? ` · ${esc(datum(r.datum))}` : ""}</div>
+    <div class="rechnung-aktionen">${rechnungAktionen(r)}</div>
+  </article>`;
+}
+
 function rechnungAktionen(r) {
   const teile = [];
   teile.push(`<a class="knopf sekundaer" href="/api/druck/rechnung/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`);
@@ -400,29 +593,38 @@ async function ansichtBuchhaltung(inhalt) {
       <button ${istAdmin() ? "" : "disabled"} id="csv-import">Importieren</button>
       <div id="csv-ergebnis"></div>
     </section>
-    <section class="block"><h2>Zuordnungen</h2>${tabelle(
-      [
-        { titel: "ID", feld: "id" },
-        { titel: "Rechnung", feld: "rechnung_nummer" },
-        { titel: "Betrag", wert: (z) => esc(money(z.betrag)), zahl: true },
-        { titel: "Art", feld: "art" },
-        { titel: "Zahlung", wert: (z) => esc(`${datum(z.buchungsdatum)} ${z.empfaenger ?? ""} ${z.zweck ?? ""}`) },
-        { titel: "Bestätigt", wert: (z) => (z.bestaetigt === 1 ? "ja" : "nein") },
-        { titel: "Aktion", wert: (z) => (z.bestaetigt === 1 ? "" : `<button data-bestaetige="${z.id}">Bestätigen</button>`) },
-      ],
-      zuordnungen,
-      "Keine Zuordnungen."
-    )}</section>
-    <section class="block"><h2>Zahlungen</h2>${tabelle(
-      [
-        { titel: "Datum", wert: (z) => esc(datum(z.buchungsdatum)) },
-        { titel: "Empfänger", feld: "empfaenger" },
-        { titel: "Zweck", feld: "zweck" },
-        { titel: "Betrag", wert: (z) => esc(money(z.betrag)), zahl: true },
-      ],
-      zahlungen,
-      "Noch keine Zahlungen."
-    )}</section>`;
+    <section class="block"><h2>Zuordnungen (${zuordnungen.length})</h2>
+      ${zuordnungen.length === 0
+        ? `<div class="leer">Keine Zuordnungen.</div>`
+        : `<div class="karten-grid">${zuordnungen
+            .map(
+              (z) => `
+        <article class="karte">
+          <div class="rechnung-kopf">
+            <div class="rechnung-nummer">${esc(z.rechnung_nummer ?? `#${z.id}`)}</div>
+            <span class="status ${z.bestaetigt === 1 ? "FINALISIERT" : "ENTWURF"}">${z.bestaetigt === 1 ? "Bestätigt" : "Offen"}</span>
+          </div>
+          <div class="rechnung-betrag">${esc(money(z.betrag))}</div>
+          <div class="rechnung-meta">${esc(z.art ?? "")} · ${esc(`${datum(z.buchungsdatum)} ${z.empfaenger ?? ""} ${z.zweck ?? ""}`)}</div>
+          ${z.bestaetigt === 1 ? "" : `<div class="rechnung-aktionen"><button data-bestaetige="${z.id}">Bestätigen</button></div>`}
+        </article>`,
+            )
+            .join("")}</div>`}
+    </section>
+    <section class="block"><h2>Zahlungen (${zahlungen.length})</h2>
+      ${zahlungen.length === 0
+        ? `<div class="leer">Noch keine Zahlungen.</div>`
+        : `<div class="karten-grid">${zahlungen
+            .map(
+              (z) => `
+        <article class="karte">
+          <div class="rechnung-kopf"><div class="rechnung-nummer">${esc(datum(z.buchungsdatum))}</div></div>
+          <div class="rechnung-betrag">${esc(money(z.betrag))}</div>
+          <div class="rechnung-meta">${esc(`${z.empfaenger ?? ""} ${z.zweck ?? ""}`)}</div>
+        </article>`,
+            )
+            .join("")}</div>`}
+    </section>`;
 
   document.getElementById("csv-import").addEventListener("click", async () => {
     const datei = document.getElementById("csv-datei").files[0];
@@ -463,42 +665,59 @@ async function ansichtMahnwesen(inhalt) {
     api("/api/mahnwesen/druckauftraege"),
   ]);
   inhalt.innerHTML = `
-    <section class="block"><h2>Mahnkandidaten</h2>${tabelle(
-      [
-        { titel: "Rechnung", feld: "nummer" },
-        { titel: "Kunde", feld: "kunde" },
-        { titel: "Tage überfällig", feld: "tageUeberfaellig", zahl: true },
-        { titel: "Brutto", wert: (k) => esc(money(k.brutto)), zahl: true },
-        { titel: "Aktion", wert: (k) => `<button data-vorschlag="${k.rechnungId}">Vorschlag anlegen</button>` },
-      ],
-      vorschlaege.kandidaten,
-      "Keine mahnfaelligen Rechnungen."
-    )}</section>
-    <section class="block"><h2>Mahnungen</h2>${tabelle(
-      [
-        { titel: "ID", feld: "id" },
-        { titel: "Rechnung", feld: "nummer" },
-        { titel: "Kunde", feld: "kunde_name" },
-        { titel: "Stufe", feld: "stufe" },
-        { titel: "Status", feld: "status" },
-        { titel: "Frist", wert: (m) => esc(datum(m.frist_ab)) },
-        { titel: "Aktionen", wert: (m) => mahnAktionen(m) },
-      ],
-      mahnwesen.mahnungen,
-      "Keine Mahnungen."
-    )}</section>
+    <section class="block"><h2>Mahnkandidaten (${vorschlaege.kandidaten.length})</h2>
+      ${vorschlaege.kandidaten.length === 0
+        ? `<div class="leer">Keine mahnfaelligen Rechnungen.</div>`
+        : `<div class="karten-grid">${vorschlaege.kandidaten
+            .map(
+              (k) => `
+        <article class="karte mahn-karte">
+          <div class="rechnung-kopf">
+            <div class="rechnung-nummer">${esc(k.nummer ?? "")}</div>
+            <span class="status UEBERFAELLIG">${esc(k.tageUeberfaellig)} Tage</span>
+          </div>
+          <div class="rechnung-betrag">${esc(money(k.brutto))}</div>
+          <div class="rechnung-meta">${esc(k.kunde ?? "")}</div>
+          ${istAdmin() ? `<div class="rechnung-aktionen"><button data-vorschlag="${k.rechnungId}">Vorschlag anlegen</button></div>` : ""}
+        </article>`,
+            )
+            .join("")}</div>`}
+    </section>
+    <section class="block"><h2>Mahnungen (${mahnwesen.mahnungen.length})</h2>
+      ${mahnwesen.mahnungen.length === 0
+        ? `<div class="leer">Keine Mahnungen.</div>`
+        : `<div class="karten-grid">${mahnwesen.mahnungen
+            .map(
+              (m) => `
+        <article class="karte mahn-karte">
+          <div class="rechnung-kopf">
+            <div class="rechnung-nummer">${esc(m.nummer ?? "")}</div>
+            <span class="status ${esc(m.status)}">${esc(m.status)}</span>
+          </div>
+          <div class="rechnung-betrag">Stufe ${esc(m.stufe)}</div>
+          <div class="rechnung-meta">${esc(m.kunde_name ?? "")} · Frist ${esc(datum(m.frist_ab))}</div>
+          <div class="rechnung-aktionen">${mahnAktionen(m)}</div>
+        </article>`,
+            )
+            .join("")}</div>`}
+    </section>
     <section class="block"><h2>Druckwarteschlange <button id="arbeiten" class="sekundaer">Abarbeiten</button></h2>
-      <div id="arbeit-ergebnis"></div>${tabelle(
-        [
-          { titel: "ID", feld: "id" },
-          { titel: "Mahnung", feld: "mahnung_id" },
-          { titel: "Status", feld: "status" },
-          { titel: "Versuche", feld: "versuche" },
-          { titel: "Gedruckt", wert: (a) => esc(a.gedruckt_am ? datum(a.gedruckt_am) : "—") },
-        ],
-        auftraege.auftraege,
-        "Warteschlange leer."
-      )}</section>`;
+      <div id="arbeit-ergebnis"></div>
+      ${auftraege.auftraege.length === 0
+        ? `<div class="leer">Warteschlange leer.</div>`
+        : `<div class="karten-grid">${auftraege.auftraege
+            .map(
+              (a) => `
+        <article class="karte">
+          <div class="rechnung-kopf">
+            <div class="rechnung-nummer">Auftrag #${esc(a.id)}</div>
+            <span class="status ${esc(a.status)}">${esc(a.status)}</span>
+          </div>
+          <div class="rechnung-meta">Mahnung ${esc(a.mahnung_id)} · Versuche ${esc(a.versuche)} · Gedruckt ${esc(a.gedruckt_am ? datum(a.gedruckt_am) : "—")}</div>
+        </article>`,
+            )
+            .join("")}</div>`}
+    </section>`;
 
   document.querySelectorAll("[data-vorschlag]").forEach((knopf) =>
     knopf.addEventListener("click", async () => {
@@ -584,72 +803,27 @@ async function ansichtKi(inhalt) {
   });
 }
 
-// ---------------------------------------------------------------- E-Mail
+// ---------------------------------------------------------------- E-Mail (Board)
+let mailAusgewaehlt = null;
+
+const MAIL_KATEGORIEN = [
+  { key: "WERBUNG", titel: "Werbung", farbe: "grau" },
+  { key: "KUNDE", titel: "Kunden", farbe: "blau" },
+  { key: "BUCHHALTUNG", titel: "Buchhaltung", farbe: "orange" },
+];
+
 async function ansichtEmail(inhalt) {
-  const [mails, sendungen] = await Promise.all([api("/api/email"), api("/api/email/sendungen")]);
   inhalt.innerHTML = `
-    <section class="block"><h2>E-Mail-Assistent <button id="sync" class="sekundaer">Synchronisieren</button></h2>
+    <section class="block">
+      <div class="mail-toolbar">
+        <h2>E-Mail-Assistent</h2>
+        <button id="sync" class="orange">Synchronisieren</button>
+      </div>
       <div id="sync-ergebnis"></div>
-      <div id="mail-liste">${tabelle(
-        [
-          { titel: "Datum", wert: (m) => esc(datum(m.empfangen_am)) },
-          { titel: "Von", feld: "von" },
-          { titel: "Betreff", feld: "betreff" },
-          { titel: "Klassifikation", feld: "klassifikation" },
-          { titel: "Routung", feld: "routung" },
-        ],
-        mails,
-        "Noch keine Mails."
-      )}</div>
+      <div id="mail-board"></div>
     </section>
-    <section class="block"><h2>Sendungen</h2><div id="sendungen-liste">${tabelle(
-      [
-        { titel: "ID", feld: "id" },
-        { titel: "An", feld: "an" },
-        { titel: "Betreff", feld: "betreff" },
-        { titel: "Status", feld: "status" },
-        { titel: "Versuche", feld: "versuche" },
-        { titel: "Aktion", wert: (s) => (s.status === "GESENDET" ? "" : `<button data-sende="${s.id}">Senden</button>`) },
-      ],
-      sendungen,
-      "Keine Sendungen."
-    )}</div></section>`;
-  const mailSpalten = [
-    { titel: "Datum", wert: (m) => esc(datum(m.empfangen_am)) },
-    { titel: "Von", feld: "von" },
-    { titel: "Betreff", feld: "betreff" },
-    { titel: "Klassifikation", feld: "klassifikation" },
-    { titel: "Routung", feld: "routung" },
-  ];
-  const sendungSpalten = [
-    { titel: "ID", feld: "id" },
-    { titel: "An", feld: "an" },
-    { titel: "Betreff", feld: "betreff" },
-    { titel: "Status", feld: "status" },
-    { titel: "Versuche", feld: "versuche" },
-    { titel: "Aktion", wert: (s) => (s.status === "GESENDET" ? "" : `<button data-sende="${s.id}">Senden</button>`) },
-  ];
-  async function aktualisiereListen() {
-    const [frischeMails, frischeSendungen] = await Promise.all([api("/api/email"), api("/api/email/sendungen")]);
-    const mailBox = document.getElementById("mail-liste");
-    const sendungBox = document.getElementById("sendungen-liste");
-    if (mailBox) mailBox.innerHTML = tabelle(mailSpalten, frischeMails, "Noch keine Mails.");
-    if (sendungBox) sendungBox.innerHTML = tabelle(sendungSpalten, frischeSendungen, "Keine Sendungen.");
-    if (sendungBox) bindSendeknoepfe();
-  }
-  function bindSendeknoepfe() {
-    document.querySelectorAll("[data-sende]").forEach((knopf) =>
-      knopf.addEventListener("click", async () => {
-        try {
-          await api(`/api/email/sendungen/${knopf.dataset.sende}/senden`, "POST");
-          await aktualisiereListen();
-        } catch (err) {
-          inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
-        }
-      }),
-    );
-  }
-  bindSendeknoepfe();
+    <section class="block"><h2>Sendungen</h2><div id="sendungen-liste"></div></section>`;
+
   document.getElementById("sync").addEventListener("click", async () => {
     try {
       const ergebnis = await api("/api/email/synchronisieren", "POST");
@@ -657,18 +831,153 @@ async function ansichtEmail(inhalt) {
         `Neu: ${ergebnis.neu}, Zahlungen: ${ergebnis.zahlungen}, Steuer-Entwuerfe: ${ergebnis.steuerEntwuerfe} (Quelle: ${esc(ergebnis.quelle)}).`,
         false,
       );
-      await aktualisiereListen();
+      await aktualisiereMailBoard();
     } catch (err) {
       document.getElementById("sync-ergebnis").innerHTML = meldungBox(err.message, true);
     }
   });
+
+  await aktualisiereMailBoard();
 }
 
-// ---------------------------------------------------------------- Einstellungen
+function mailKarte(m) {
+  return `
+  <article class="mail-karte ${mailAusgewaehlt === m.id ? "offen" : ""}" data-mail="${m.id}">
+    <div class="mail-von">${esc(m.von)}</div>
+    <div class="mail-betreff">${esc(m.betreff)}</div>
+    <div class="mail-meta">${esc(datum(m.empfangen_am))}${m.routung ? ` · ${esc(m.routung)}` : ""}</div>
+  </article>`;
+}
+
+function sendungKarte(s) {
+  return `
+  <article class="karte">
+    <div class="rechnung-kopf">
+      <div class="rechnung-nummer">${esc(s.an)}</div>
+      <span class="status ${esc(s.status)}">${esc(s.status)}</span>
+    </div>
+    <div class="rechnung-meta">${esc(s.betreff)}${s.gesendet_am ? ` · gesendet ${esc(datum(s.gesendet_am))}` : ""}</div>
+    ${s.status === "GESENDET" ? "" : `<div class="rechnung-aktionen"><button data-sende="${s.id}">Senden</button></div>`}
+  </article>`;
+}
+
+async function aktualisiereMailBoard() {
+  const [mails, sendungen] = await Promise.all([api("/api/email"), api("/api/email/sendungen")]);
+  const board = document.getElementById("mail-board");
+  const sendungBox = document.getElementById("sendungen-liste");
+  if (!board) return;
+
+  let detail = "";
+  if (mailAusgewaehlt !== null) {
+    const m = mails.find((x) => x.id === mailAusgewaehlt);
+    if (!m) {
+      mailAusgewaehlt = null;
+    } else {
+      const voll = await api(`/api/email/${m.id}`);
+      detail = `
+      <div class="mail-detail">
+        <div class="mail-detail-kopf">
+          <strong>${esc(voll.betreff)}</strong>
+          <span>${esc(voll.von)} · ${esc(datum(voll.empfangen_am))} · ${esc(voll.klassifikation)}</span>
+        </div>
+        <pre class="mail-body">${esc(voll.body_text ?? "")}</pre>
+        <div class="mail-detail-aktionen">
+          ${istAdmin() ? `<button id="mail-antwort">Antwort-Entwurf</button>` : ""}
+          <button class="sekundaer" id="mail-schliessen">Schließen</button>
+        </div>
+      </div>`;
+    }
+  }
+
+  board.innerHTML = `
+    <div class="mail-board">${MAIL_KATEGORIEN.map(
+      (k) => `
+      <div class="mail-spalte ${k.farbe}">
+        <div class="mail-spalte-kopf">${esc(k.titel)} <span class="zaehler">${mails.filter((m) => m.klassifikation === k.key).length}</span></div>
+        ${
+          mails.filter((m) => m.klassifikation === k.key).length === 0
+            ? `<div class="leer">Leer.</div>`
+            : mails
+                .filter((m) => m.klassifikation === k.key)
+                .map(mailKarte)
+                .join("")
+        }
+      </div>`,
+    ).join("")}</div>
+    ${detail}`;
+
+  document.querySelectorAll("[data-mail]").forEach((karte) =>
+    karte.addEventListener("click", async () => {
+      const id = Number(karte.dataset.mail);
+      mailAusgewaehlt = mailAusgewaehlt === id ? null : id;
+      await aktualisiereMailBoard();
+    }),
+  );
+
+  const schliessen = document.getElementById("mail-schliessen");
+  if (schliessen) {
+    schliessen.addEventListener("click", async () => {
+      mailAusgewaehlt = null;
+      await aktualisiereMailBoard();
+    });
+  }
+
+  const antwort = document.getElementById("mail-antwort");
+  if (antwort) {
+    antwort.addEventListener("click", async () => {
+      try {
+        await api(`/api/email/${mailAusgewaehlt}/antwort-entwurf`, "POST");
+        mailAusgewaehlt = null;
+        await aktualisiereMailBoard();
+      } catch (err) {
+        document.getElementById("sync-ergebnis").innerHTML = meldungBox(err.message, true);
+      }
+    });
+  }
+
+  if (sendungBox) {
+    sendungBox.innerHTML =
+      sendungen.length === 0
+        ? `<div class="leer">Keine Sendungen.</div>`
+        : `<div class="karten-grid">${sendungen.map(sendungKarte).join("")}</div>`;
+    document.querySelectorAll("[data-sende]").forEach((knopf) =>
+      knopf.addEventListener("click", async () => {
+        try {
+          await api(`/api/email/sendungen/${knopf.dataset.sende}/senden`, "POST");
+          await aktualisiereMailBoard();
+        } catch (err) {
+          document.getElementById("sync-ergebnis").innerHTML = meldungBox(err.message, true);
+        }
+      }),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Einstellungen (Konfigurationszentrale)
+function hinweiseHtml(hinweise) {
+  if (!hinweise || hinweise.length === 0) return `<div class="leer">Keine Hinweise — alles im grünen Bereich.</div>`;
+  return `<div class="karten-grid">${hinweise
+    .map(
+      (h) => `
+    <div class="hinweis-karte ${esc(h.dringlichkeit.toLowerCase())}">
+      <div class="hinweis-code">${esc(h.code)}</div>
+      <div class="hinweis-text">${esc(h.text)}</div>
+    </div>`,
+    )
+    .join("")}</div>`;
+}
+
 async function ansichtEinstellungen(inhalt) {
-  const firma = await api("/api/einstellungen/firma");
+  const [firma, einstellungen, hinweise] = await Promise.all([
+    api("/api/einstellungen/firma"),
+    api("/api/einstellungen"),
+    api("/api/hinweise"),
+  ]);
+  const wert = (schluessel) => esc(einstellungen[schluessel] ?? "");
+  const admin = istAdmin();
+
   inhalt.innerHTML = `
-    <section class="block"><h2>Firmendaten</h2>
+    <section class="block"><h2>Firmendaten (Stammdaten)</h2>
       <form class="formular" id="firma-form">
         <label>Name <input name="name" value="${esc(firma.name)}" /></label>
         <label>Straße <input name="strasse" value="${esc(firma.strasse)}" /></label>
@@ -679,9 +988,66 @@ async function ansichtEinstellungen(inhalt) {
         <label>Steuer-Nr. <input name="steuer_nr" value="${esc(firma.steuer_nr)}" /></label>
         <label>USt-IdNr. <input name="ust_id" value="${esc(firma.ust_id)}" /></label>
         <label>Bank <input name="bank" value="${esc(firma.bank)}" /></label>
-        <button ${istAdmin() ? "" : "disabled"}>Speichern</button>
+        <button ${admin ? "" : "disabled"}>Speichern</button>
       </form>
+    </section>
+
+    <section class="block"><h2>Drucker &amp; NAS</h2>
+      <form class="formular" id="form-druck">
+        <label>Ausgabeordner (PDF) <input name="druck_ordner" value="${wert("druck_ordner")}" placeholder="drucksachen" /></label>
+        <label>Druckziel-Name <input name="druck_ziel" value="${wert("druck_ziel")}" placeholder="z.B. Netzwerkdrucker-Büro" /></label>
+        <label>NAS-Host <input name="nas_host" value="${wert("nas_host")}" placeholder="z.B. synology.local" /></label>
+        <label>Backup-Ordner <input name="backup_dir" value="${wert("backup_dir")}" placeholder="z.B. /volume1/backups" /></label>
+        <button ${admin ? "" : "disabled"}>Speichern</button>
+      </form>
+      <p class="hinweis-text">CalDAV (Kalender-NAS-Sync): URL/Benutzer/Passwort über CALDAV_* in .env — siehe README.</p>
+    </section>
+
+    <section class="block"><h2>E-Mail</h2>
+      <form class="formular" id="form-email">
+        <label>IMAP-Host <input name="email_imap_host" value="${wert("email_imap_host")}" placeholder="z.B. mail.example.de" /></label>
+        <label>SMTP-Host <input name="email_smtp_host" value="${wert("email_smtp_host")}" placeholder="z.B. mail.example.de" /></label>
+        <button ${admin ? "" : "disabled"}>Speichern</button>
+      </form>
+      <p class="hinweis-text">Benutzer/Passwort: MAIL_IMAP_USER, MAIL_IMAP_PASS, MAIL_SMTP_USER, MAIL_SMTP_PASS in .env.</p>
+    </section>
+
+    <section class="block"><h2>KI-Assistent</h2>
+      <form class="formular" id="form-ki">
+        <label>Provider
+          <select name="ki_provider">
+            <option value="" ${einstellungen.ki_provider === "" || !einstellungen.ki_provider ? "selected" : ""}>Umgebung / Auto (.env)</option>
+            <option value="ollama" ${einstellungen.ki_provider === "ollama" ? "selected" : ""}>Ollama (lokal)</option>
+            <option value="openai" ${einstellungen.ki_provider === "openai" ? "selected" : ""}>OpenAI-kompatibel</option>
+          </select>
+        </label>
+        <label>Base-URL <input name="ki_base_url" value="${wert("ki_base_url")}" placeholder="z.B. http://nas.local:11434/v1" /></label>
+        <label>Modell <input name="ki_model" value="${wert("ki_model")}" placeholder="z.B. qwen3.5:4b" /></label>
+        <button ${admin ? "" : "disabled"}>Speichern</button>
+      </form>
+      <p class="hinweis-text">API-Key: KI_API_KEY in .env.</p>
+    </section>
+
+    <section class="block"><h2>Erinnerungs-Loop (Hinweise &amp; Automation)</h2>
+      <form class="formular" id="form-loop">
+        <label>Rechnungslücke-Warnung ab (Tagen) <input name="erinnerung_rechnung_luecke_tage" type="number" min="0" value="${wert("erinnerung_rechnung_luecke_tage")}" /></label>
+        <label>Auto-Mahnung bei Überfälligkeit
+          <select name="erinnerung_mahn_auto">
+            <option value="1" ${einstellungen.erinnerung_mahn_auto === "0" ? "" : "selected"}>An</option>
+            <option value="0" ${einstellungen.erinnerung_mahn_auto === "0" ? "selected" : ""}>Aus</option>
+          </select>
+        </label>
+        <label>Zuordnung-Warnung ab (Tagen) <input name="erinnerung_zuordnung_tage" type="number" min="0" value="${wert("erinnerung_zuordnung_tage")}" /></label>
+        <label>Backup-Alt-Warnung ab (Tagen) <input name="erinnerung_backup_tage" type="number" min="0" value="${wert("erinnerung_backup_tage")}" /></label>
+        <button ${admin ? "" : "disabled"}>Speichern</button>
+      </form>
+      <div class="hinweis-kopf">
+        <h3>Aktuelle Hinweise</h3>
+        ${admin ? `<button id="hinweise-pruefen" class="sekundaer">Jetzt prüfen</button>` : ""}
+      </div>
+      <div id="hinweise-liste">${hinweiseHtml(hinweise)}</div>
     </section>`;
+
   document.getElementById("firma-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = new FormData(event.target);
@@ -693,6 +1059,36 @@ async function ansichtEinstellungen(inhalt) {
       inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
     }
   });
+
+  function bulkSpeichern(formId) {
+    document.getElementById(formId).addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = new FormData(event.target);
+      const werte = Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v ?? "").trim()]));
+      try {
+        await api("/api/einstellungen/bulk", "PUT", { werte });
+        document.getElementById(formId).insertAdjacentHTML("afterbegin", meldungBox("Gespeichert.", false));
+      } catch (err) {
+        document.getElementById(formId).insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
+      }
+    });
+  }
+  bulkSpeichern("form-druck");
+  bulkSpeichern("form-email");
+  bulkSpeichern("form-ki");
+  bulkSpeichern("form-loop");
+
+  const pruefen = document.getElementById("hinweise-pruefen");
+  if (pruefen) {
+    pruefen.addEventListener("click", async () => {
+      try {
+        const frisch = await api("/api/hinweise/pruefen", "POST");
+        document.getElementById("hinweise-liste").innerHTML = hinweiseHtml(frisch);
+      } catch (err) {
+        document.getElementById("hinweise-liste").innerHTML = meldungBox(err.message, true);
+      }
+    });
+  }
 }
 
 // ---------------------------------------------------------------- Start

@@ -1,132 +1,373 @@
-/* HandwerksPro PWA — bewusst schlicht und druckfreundlich. */
+/* HandwerksPro PWA — Apple-Style: helles Glas-Design, Blau/Orange als Akzente. */
 :root {
-  --gruen: #1f6f43;
-  --gelb: #d9a400;
-  --rot: #b3261e;
-  --hintergrund: #f4f6f4;
+  --blau: #0071e3;
+  --blau-dunkel: #0058b8;
+  --orange: #ff9500;
+  --orange-dunkel: #d97e00;
+  --rot: #ff3b30;
+  --gelb: #ff9500;
+  --gruen: #34c759;
+  --hintergrund: #f5f5f7;
   --karte: #ffffff;
-  --text: #1c1e1c;
-  --text-leicht: #5c635c;
-  --linie: #d7ddd7;
+  --text: #1d1d1f;
+  --text-leicht: #6e6e73;
+  --linie: #d2d2d7;
+  --rundung: 16px;
+  --schatten: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px rgba(0, 0, 0, 0.06);
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   background: var(--hintergrund);
   color: var(--text);
   font-size: 15px;
+  -webkit-font-smoothing: antialiased;
 }
 
 #app { min-height: 100vh; display: flex; flex-direction: column; }
 
 header.kopf {
-  background: var(--gruen);
-  color: #fff;
-  padding: 10px 16px;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  color: var(--text);
+  padding: 12px 20px;
   display: flex;
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
+  border-bottom: 1px solid var(--linie);
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 
-header.kopf h1 { font-size: 18px; margin: 0; flex: 1; }
+header.kopf h1 { font-size: 19px; margin: 0; flex: 1; font-weight: 700; letter-spacing: -0.02em; }
+header.kopf h1::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, var(--blau), var(--orange));
+  margin-right: 9px;
+  vertical-align: baseline;
+}
 
-header.kopf .benutzer { font-size: 13px; opacity: 0.9; }
+header.kopf .benutzer { font-size: 13px; color: var(--text-leicht); }
 
-nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; background: #e8ece8; padding: 6px 12px; border-bottom: 1px solid var(--linie); }
+/* Segment-Control-Navigation */
+nav.tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--linie);
+  position: sticky;
+  top: 57px;
+  z-index: 19;
+}
 
 nav.tabs a {
-  padding: 6px 12px;
-  border-radius: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
   text-decoration: none;
   color: var(--text);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.15s ease;
 }
 
-nav.tabs a.aktiv { background: var(--gruen); color: #fff; }
+nav.tabs a:hover { background: #e8e8ed; }
+nav.tabs a.aktiv { background: var(--blau); color: #fff; }
 
-main { flex: 1; padding: 16px; max-width: 1200px; width: 100%; margin: 0 auto; }
+main { flex: 1; padding: 20px 16px 40px; max-width: 1200px; width: 100%; margin: 0 auto; }
 
-.karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
 
 .karte {
   background: var(--karte);
-  border: 1px solid var(--linie);
-  border-radius: 10px;
-  padding: 12px;
+  border: none;
+  border-radius: var(--rundung);
+  padding: 16px;
+  box-shadow: var(--schatten);
 }
 
-.karte .wert { font-size: 22px; font-weight: 700; }
-.karte .titel { font-size: 12px; color: var(--text-leicht); text-transform: uppercase; letter-spacing: 0.04em; }
+.karte .wert { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.karte .titel {
+  font-size: 11px;
+  color: var(--text-leicht);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+}
 
 section.block {
   background: var(--karte);
-  border: 1px solid var(--linie);
-  border-radius: 10px;
-  padding: 14px;
-  margin-bottom: 16px;
+  border: none;
+  border-radius: var(--rundung);
+  padding: 18px;
+  margin-bottom: 18px;
+  box-shadow: var(--schatten);
 }
 
-section.block h2 { font-size: 15px; margin: 0 0 10px; }
+section.block h2 { font-size: 16px; margin: 0 0 12px; font-weight: 600; letter-spacing: -0.01em; }
 
 table.tabelle { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.tabelle th, table.tabelle td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--linie); vertical-align: top; }
-table.tabelle th { color: var(--text-leicht); font-weight: 600; }
+table.tabelle th, table.tabelle td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid #ebebf0;
+  vertical-align: top;
+}
+table.tabelle th {
+  color: var(--text-leicht);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+table.tabelle tbody tr:hover { background: #f5f5f7; }
 table.tabelle td.zahl, table.tabelle th.zahl { text-align: right; }
 
-.ampel { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+/* Ampel + Status-Pills */
+.ampel { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
 .ampel.rot { background: var(--rot); }
-.ampel.gelb { background: var(--gelb); }
+.ampel.gelb { background: var(--orange); }
 .ampel.gruen { background: var(--gruen); }
 
-.status { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--linie); }
-.status.BEZAHLT { background: #e3f1e8; border-color: var(--gruen); }
-.status.UEBERFAELLIG { background: #fdecea; border-color: var(--rot); }
+.status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+.status.BEZAHLT { background: #e6f8ec; color: #1c7c3c; }
+.status.UEBERFAELLIG { background: #ffe6e4; color: #c2261c; }
 
+/* Buttons: Pill-Form, Blau primaer, Orange fuer Sync/Aktionen */
 button, .knopf {
   font: inherit;
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--gruen);
-  background: var(--gruen);
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: none;
+  background: var(--blau);
   color: #fff;
   cursor: pointer;
   font-size: 13px;
+  font-weight: 500;
+  transition: background 0.15s ease;
 }
+button:hover, .knopf:hover { background: var(--blau-dunkel); }
+button.sekundaer, .knopf.sekundaer {
+  background: #e8e8ed;
+  color: var(--text);
+  font-weight: 500;
+}
+button.sekundaer:hover, .knopf.sekundaer:hover { background: #dededf; }
+button.orange, .knopf.orange { background: var(--orange); color: #fff; }
+button.orange:hover, .knopf.orange:hover { background: var(--orange-dunkel); }
+button:disabled { opacity: 0.45; cursor: default; }
 
-button.sekundär, .knopf.sekundär { background: #fff; color: var(--gruen); }
-
-button:disabled { opacity: 0.5; cursor: default; }
-
-form.formular { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
-form.formular label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-leicht); }
+form.formular { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
+form.formular label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-leicht); }
 form.formular input, form.formular select, form.formular textarea {
   font: inherit;
-  padding: 7px 9px;
+  padding: 9px 11px;
   border: 1px solid var(--linie);
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
 }
+form.formular input:focus, form.formular select:focus, form.formular textarea:focus {
+  outline: 2px solid var(--blau);
+  outline-offset: 1px;
+  border-color: var(--blau);
+}
 
-.meldung { padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; }
-.meldung.fehler { background: #fdecea; border: 1px solid var(--rot); color: var(--rot); }
-.meldung.ok { background: #e3f1e8; border: 1px solid var(--gruen); color: var(--gruen); }
+.meldung { padding: 11px 14px; border-radius: 12px; margin-bottom: 14px; font-size: 14px; }
+.meldung.fehler { background: #ffe6e4; color: #c2261c; }
+.meldung.ok { background: #e6f8ec; color: #1c7c3c; }
 
-.login-wrap { max-width: 380px; margin: 12vh auto; background: var(--karte); border: 1px solid var(--linie); border-radius: 12px; padding: 24px; }
-.login-wrap h1 { font-size: 20px; margin: 0 0 16px; }
-.login-wrap form { display: grid; gap: 10px; }
-.login-wrap label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-leicht); }
-.login-wrap input { font: inherit; padding: 9px; border: 1px solid var(--linie); border-radius: 8px; }
+.login-wrap {
+  max-width: 400px;
+  margin: 12vh auto;
+  background: var(--karte);
+  border: none;
+  border-radius: 20px;
+  padding: 30px;
+  box-shadow: var(--schatten);
+}
+.login-wrap h1 { font-size: 22px; margin: 0 0 18px; letter-spacing: -0.02em; }
+.login-wrap form { display: grid; gap: 12px; }
+.login-wrap label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--text-leicht); }
+.login-wrap input { font: inherit; padding: 10px; border: 1px solid var(--linie); border-radius: 10px; }
 
 .positionen-zeile { display: grid; grid-template-columns: 2fr 70px 90px 80px 32px; gap: 6px; margin-bottom: 6px; }
-.positionen-zeile input { font: inherit; padding: 6px; border: 1px solid var(--linie); border-radius: 6px; }
+.positionen-zeile input { font: inherit; padding: 7px; border: 1px solid var(--linie); border-radius: 8px; }
 
 .leer { color: var(--text-leicht); font-style: italic; padding: 8px 0; }
 
+/* ---------------------------------------------------------------- Kalender-App */
+.kalender-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.kalender-monat { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; flex: 1; text-align: center; }
+
+.kalender-woche {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-leicht);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+}
+
+.kalender-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+
+.kalender-tag {
+  background: #fbfbfd;
+  border: 1px solid #ebebf0;
+  border-radius: 12px;
+  min-height: 96px;
+  padding: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.kalender-tag:hover { border-color: var(--blau); box-shadow: 0 2px 10px rgba(0, 113, 227, 0.12); }
+.kalender-tag.fremd { background: transparent; border-color: transparent; }
+.kalender-tag.fremd .tagnummer { color: #b4b4b9; }
+.kalender-tag.heute { border: 2px solid var(--blau); }
+.kalender-tag.ausgewaehlt { border: 2px solid var(--orange); }
+.kalender-tag .tagnummer { font-size: 12px; font-weight: 600; color: var(--text-leicht); margin-bottom: 3px; }
+
+.chip {
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 2px 5px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.chip.rot { background: #ffe6e4; color: #c2261c; }
+.chip.gelb { background: #fff1dc; color: #9a6200; }
+.chip.gruen { background: #e6f8ec; color: #1c7c3c; }
+
+.termin-zeile {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 2px;
+  border-bottom: 1px solid #ebebf0;
+}
+.termin-zeile:last-child { border-bottom: none; }
+.termin-zeit { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--blau); min-width: 96px; font-size: 13px; }
+.termin-info { flex: 1; min-width: 0; }
+.termin-titel { font-weight: 600; font-size: 14px; }
+.termin-kunde { font-size: 12px; color: var(--text-leicht); margin-top: 2px; }
+
+@media (max-width: 720px) {
+  .kalender-tag { min-height: 64px; }
+  .chip { font-size: 9px; }
+  nav.tabs { top: 53px; }
+}
+
 @media print {
-  header.kopf, nav.tabs, button { display: none; }
+  header.kopf, nav.tabs, button, .kalender-toolbar { display: none; }
   main { padding: 0; }
+  section.block { box-shadow: none; border: 1px solid var(--linie); }
+}
+/* ---- Karten-Grids (Kunden, Rechnungen, Buchhaltung, Mahnwesen) ---- */
+.karten-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.kunde-karte { display: flex; flex-direction: column; gap: 12px; }
+.kunde-karte.vip { outline: 2px solid var(--rot); }
+.kunde-kopf { display: flex; gap: 12px; align-items: flex-start; }
+.avatar {
+  width: 44px; height: 44px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--blau), var(--orange));
+  color: #fff; display: flex; align-items: center; justify-content: center;
+  font-weight: 700; flex: none;
+}
+.kunde-kopf-text { flex: 1; min-width: 0; }
+.kunde-name { font-weight: 600; }
+.kunde-adresse, .kunde-kontakt { font-size: 12px; color: var(--text-leicht); margin-top: 2px; }
+.vip-knopf { background: transparent; color: #c9c9ce; font-size: 20px; padding: 2px 8px; }
+.vip-knopf:hover { background: transparent; color: var(--rot); }
+.vip-knopf.an { color: var(--rot); }
+.buch-info {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  background: #f5f5f7; border-radius: 12px; padding: 10px;
+}
+.buch-info-wert { text-align: center; }
+.buch-info-zahl { font-weight: 700; font-size: 14px; }
+.buch-info-zahl.offen { color: var(--rot); }
+.buch-info-label { font-size: 10px; color: var(--text-leicht); margin-top: 2px; }
+.bemerkungen { display: grid; gap: 8px; }
+.bemerkung { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-leicht); }
+.bemerkung textarea {
+  border: 1px solid #e3e3e8; border-radius: 10px; padding: 8px;
+  font: inherit; font-size: 13px; resize: vertical; background: #fafafc;
+}
+
+/* ---- Dokument-Karten (Rechnungen, Mahnungen) ---- */
+.rechnung-karte, .mahn-karte { display: flex; flex-direction: column; gap: 8px; }
+.rechnung-kopf { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.rechnung-nummer { font-weight: 600; }
+.rechnung-betrag { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.rechnung-meta { font-size: 12px; color: var(--text-leicht); }
+.rechnung-aktionen { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Status-Pillzen fuer alle Prozesse */
+.status.ENTWURF, .status.OFFEN, .status.ABGESAGT { background: #e8e8ed; color: #55555a; }
+.status.FINALISIERT, .status.VERSENDET { background: #e3f0fd; color: var(--blau); }
+.status.TEILBEZAHLT, .status.VORGESCHLAGEN, .status.GEPLACED { background: #fff1e0; color: #b25b00; }
+.status.BESTAETIGT, .status.GESENDET, .status.ERLEDIGT, .status.ABGESCHLOSSEN { background: #e6f8ec; color: #1c7c3c; }
+.status.FEHLER { background: #ffe6e4; color: #c2261c; }
+
+/* ---- E-Mail-Board (drei Kategorien) ---- */
+.mail-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.mail-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.mail-spalte {
+  background: #fff; border-radius: var(--rundung); padding: 12px;
+  box-shadow: var(--schatten); display: flex; flex-direction: column; gap: 10px; min-height: 120px;
+}
+.mail-spalte-kopf { font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+.mail-spalte.grau .mail-spalte-kopf { color: #55555a; }
+.mail-spalte.blau .mail-spalte-kopf { color: var(--blau); }
+.mail-spalte.orange .mail-spalte-kopf { color: #b25b00; }
+.zaehler { background: #f0f0f4; border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--text); }
+.mail-karte {
+  border: 1px solid #ececf1; border-radius: 12px; padding: 10px;
+  cursor: pointer; background: #fafafc; transition: border-color 0.15s ease;
+}
+.mail-karte:hover { border-color: var(--blau); }
+.mail-karte.offen { border-color: var(--orange); background: #fff8ef; }
+.mail-von { font-size: 12px; color: var(--text-leicht); }
+.mail-betreff { font-weight: 600; font-size: 14px; margin: 4px 0; }
+.mail-meta { font-size: 11px; color: var(--text-leicht); }
+.mail-detail { margin-top: 14px; background: #fff; border-radius: var(--rundung); box-shadow: var(--schatten); padding: 14px; }
+.mail-detail-kopf { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.mail-detail-kopf span { font-size: 12px; color: var(--text-leicht); }
+.mail-body {
+  white-space: pre-wrap; font: 13px/1.5 system-ui; background: #f5f5f7;
+  border-radius: 10px; padding: 10px; max-height: 260px; overflow: auto; margin: 0;
+}
+.mail-detail-aktionen { display: flex; gap: 8px; margin-top: 10px; }
+
+/* ---- Hinweise (Erinnerungs-Loop) ---- */
+.hinweis-kopf { display: flex; justify-content: space-between; align-items: center; margin: 14px 0 8px; }
+.hinweis-karte { border-radius: 12px; padding: 12px; background: #fff8ef; border: 1px solid #ffd9a8; }
+.hinweis-karte.info { background: #e3f0fd; border-color: #bcd8f7; }
+.hinweis-code { font-size: 11px; font-weight: 700; color: #b25b00; letter-spacing: 0.04em; }
+.hinweis-karte.info .hinweis-code { color: var(--blau); }
+.hinweis-text { font-size: 13px; margin-top: 4px; }
+
+@media (max-width: 900px) {
+  .mail-board { grid-template-columns: 1fr; }
+  .buch-info { grid-template-columns: repeat(2, 1fr); }
 }

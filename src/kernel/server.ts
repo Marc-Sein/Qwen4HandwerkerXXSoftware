@@ -25,8 +25,10 @@ import {
   holeEinstellung,
   alleEinstellungen,
   speichereEinstellung,
+  speichereEinstellungenBulk,
   type Firmendaten,
 } from "./settings/service.js";
+import { pruefeHinweise } from "./hinweise/service.js";
 import type { HandwerkerModul, ModulKontext } from "./modules/modul.js";
 
 const SIEBEN_TAGE_SEK = 7 * 24 * 60 * 60;
@@ -171,6 +173,37 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
       detail: { wert: parsed.data.wert },
     });
     return { ok: true };
+  });
+
+  // Mehrere Einstellungen auf einmal (Settings-Formular im Frontend).
+  app.put("/api/einstellungen/bulk", async (req, reply) => {
+    const parsed = z.object({ werte: z.record(z.string(), z.string()) }).safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "werte: Objekt mit String-Werten erforderlich" });
+    }
+    await speichereEinstellungenBulk(db, parsed.data.werte);
+    await logAudit(db, {
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "EINSTELLUNGEN_BULK_AENDERN",
+      objekt: `einstellungen:${Object.keys(parsed.data.werte).join(",")}`,
+    });
+    return { ok: true, geschluesselt: Object.keys(parsed.data.werte).length };
+  });
+
+  // ---- Hinweise / Erinnerungs-Loop ----
+  app.get("/api/hinweise", async () => pruefeHinweise(db));
+
+  app.post("/api/hinweise/pruefen", async (req, reply) => {
+    if (req.benutzer?.rolle !== "ADMIN") {
+      return reply.code(403).send({ fehler: "Nur für Administratoren" });
+    }
+    const hinweise = await pruefeHinweise(db);
+    await logAudit(db, {
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "HINWEISE_GEPRUEFT",
+      objekt: `hinweise:${hinweise.length}`,
+    });
+    return hinweise;
   });
 
   // ---- Audit-Log lesen (nur ADMIN) ----

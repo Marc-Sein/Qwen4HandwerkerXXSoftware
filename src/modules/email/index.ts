@@ -1,20 +1,94 @@
 /**
  * Modul "E-Mail" (Phase 9, Plan Kap. 4.10).
  *
- * POST /api/email/synchronisieren — IMAP-Quelle abholen, klassifizieren,
- *   Zahlungsmails als Buchung uebernehmen, Steuerberater-Mails mit
- *   vorbereitetem Antwort-Entwurf versehen (Mensch sendet).
+ * Drei Kategorien statt endloser Liste: WERBUNG (Grosshandler-Promos),
+ * KUNDE (Auftraege/Nachfragen bekannter Kunden, einzeln sichtbar),
+ * BUCHHALTUNG (eingehende Rechnungen, Steuerberater/Kommunikation,
+ * Zahlungsmails => Buchung + AUTO-Zuordnung).
+ *
+ * POST /api/email/synchronisieren — IMAP-Quelle abholen, klassifizieren, routen.
  * GET  /api/email[/:id]           — eingehende Mails.
+ * POST /api/email/:id/antwort-entwurf — Antwort-Entwurf als Sendung anlegen.
  * GET/POST /api/email/sendungen   — ausgehende Sendungen.
  * POST /api/email/sendungen/:id/senden — ueber den SMTP-Absender senden.
  */
 import type { FastifyInstance } from "fastify";
 import manifest from "./module.json" with { type: "json" };
 import * as email0001 from "./migrations/0001_email.js";
+import * as email0002 from "./migrations/0002_email_kategorien.js";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { MailQuelle, MailAbsender } from "../../kernel/mail/service.js";
-import { mailAusUmgebung, klassifiziere } from "../../kernel/mail/service.js";
+import { imapMailQuelle, smtpAbsender, stubMailQuelle, stubAbsender } from "../../kernel/mail/service.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+
+/**
+ * Quelle/Absender: Einstellungen (email_imap_host/email_smtp_host aus der
+ * DB) zuerst, danach Umgebung; Passwoerter bleiben in .env; ohne Konfiguration
+ * ehrliche Stubs.
+ */
+async function ausgebungAusKonfiguration(
+  hole: (schluessel: string) => Promise<string>,
+): Promise<{ quelle: MailQuelle; absender: MailAbsender }> {
+  const imapHost = (await hole("email_imap_host")).trim() || (process.env.MAIL_IMAP_HOST ?? "").trim();
+  const smtpHost = (await hole("email_smtp_host")).trim() || (process.env.MAIL_SMTP_HOST ?? "").trim();
+  const quelle = imapHost.length > 0
+    ? imapMailQuelle({
+        host: imapHost,
+        user: (process.env.MAIL_IMAP_USER ?? "").trim(),
+        pass: (process.env.MAIL_IMAP_PASS ?? "").trim(),
+        ordner: (process.env.MAIL_IMAP_ORDNER ?? "").trim() || undefined,
+      })
+    : stubMailQuelle([]);
+  const absender = smtpHost.length > 0
+    ? smtpAbsender({
+        host: smtpHost,
+        user: (process.env.MAIL_SMTP_USER ?? "").trim(),
+        pass: (process.env.MAIL_SMTP_PASS ?? "").trim(),
+      })
+    : stubAbsender();
+  return { quelle, absender };
+}
+
+type Kategorie = "WERBUNG" | "KUNDE" | "BUCHHALTUNG";
+
+interface Kundenzeile {
+  id: number;
+  vorname: string;
+  nachname: string;
+  email: string;
+}
+
+const WERBUNG_MUSTER =
+  /(aktion|action des tages|prospekt|rabatt|sonderangebot|sale|newsletter|abmelden|unsubscribe|katalog|flyer|gutschein|rabattcode)/i;
+const ZAHLUNG_MUSTER =
+  /(ueberweisung|überweisung|gutschrift|payum|zahlung eingegangen|ueberwiesen|überwiesen)/i;
+const STEUER_MUSTER =
+  /(steuerberater|steuerbuero|steuerbüro|buchhalter|buchhaltungsbuero|buchhaltungsbüro|jahresabschluss)/i;
+const BUCHHALTUNG_MUSTER =
+  /(rechnung|invoice|steuerberater|steuerbuero|steuerbüro|buchhaltung|buchhalter|ueberweisung|überweisung|gutschrift|zahlung|zahlungsavis|zahlungserinnerung|mahnung|bank|kredit)/i;
+
+/**
+ * Drei-Klassen-Klassifikation: bekannter Kunde (E-Mail-Adresse oder Name im
+ * Text) => KUNDE; Promo-Muster => WERBUNG; Geschaeftsmauster => BUCHHALTUNG;
+ * sonst KUNDE (menschliche Post faellt Rueckweise dem Kunden zu).
+ */
+export function klassifiziereMitKunden(
+  mail: { von: string; betreff: string; bodyText: string },
+  kunden: readonly Kundenzeile[],
+): Kategorie {
+  const text = `${mail.betreff}\n${mail.bodyText}`;
+  const vonLower = mail.von.toLowerCase().trim();
+  const kunde = kunden.find((k) => {
+    const email = (k.email ?? "").toLowerCase();
+    if (email.length > 0 && email === vonLower) return true;
+    const name = `${k.vorname} ${k.nachname}`.trim().toLowerCase();
+    return name.length > 3 && text.toLowerCase().includes(name);
+  });
+  if (kunde) return "KUNDE";
+  if (WERBUNG_MUSTER.test(text)) return "WERBUNG";
+  if (BUCHHALTUNG_MUSTER.test(text)) return "BUCHHALTUNG";
+  return "KUNDE";
+}
 
 interface Ersatz {
   quelle?: MailQuelle;
@@ -61,16 +135,17 @@ async function baueSteuerberaterBrief(db: ModulKontext["db"]): Promise<string> {
 }
 
 export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): void {
-  const { db, logAudit } = ctx;
+  const { db, logAudit, einstellung } = ctx;
 
   // ---- Synchronisieren: abholen, klassifizieren, routen ----
   app.post("/api/email/synchronisieren", async (req) => {
     const ers = ersatz();
-    const ausgebung = mailAusUmgebung();
+    const ausgebung = await ausgebungAusKonfiguration(einstellung);
     const quelle = ers.quelle ?? ausgebung.quelle;
     const wer = req.benutzer?.name ?? "SYSTEM";
 
     const mails = await quelle.holeUngelesene();
+    const kunden = await db.all<Kundenzeile>("SELECT id, vorname, nachname, email FROM kunde");
     let neu = 0;
     let zahlungen = 0;
     let steuerEntwuerfe = 0;
@@ -82,7 +157,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
       );
       if (vorhanden) continue;
 
-      const klassifikation = klassifiziere(mail);
+      const klassifikation = klassifiziereMitKunden(mail, kunden);
       const inserted = await db.one<{ id: number }>(
         `INSERT INTO email (externe_id, von, betreff, empfangen_am, body_text, klassifikation, routung, erstellt_am)
          VALUES (${placeholders(db.dialect, 8)})
@@ -101,53 +176,54 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
       const emailId = inserted?.id ?? 0;
       neu += 1;
 
-      if (klassifikation === "ZAHLUNG") {
-        const betrag = betragAusText(`${mail.betreff}\n${mail.bodyText}`);
-        if (betrag !== null && Number.isFinite(betrag)) {
+      if (klassifikation === "BUCHHALTUNG") {
+        const text = `${mail.betreff}\n${mail.bodyText}`;
+        if (ZAHLUNG_MUSTER.test(text)) {
+          const betrag = betragAusText(text);
+          if (betrag !== null && Number.isFinite(betrag)) {
+            await db.run(
+              `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von)
+               VALUES (${placeholders(db.dialect, 8)})`,
+              [
+                `email-${emailId}`,
+                mail.empfangenAm.slice(0, 10),
+                mail.von,
+                mail.betreff,
+                betrag,
+                `email-${emailId}`,
+                nowIso(),
+                "SYSTEM",
+              ],
+            );
+            await db.run(
+              `UPDATE email SET routung = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+              ["ZAHLUNG_UEBERNAMEN", emailId],
+            );
+            await logAudit({
+              benutzer: "SYSTEM",
+              aktion: "EMAIL_ZAHLUNG_UEBERNAMEN",
+              objekt: `email:${emailId} zahlung:${betrag}`,
+            });
+            zahlungen += 1;
+          }
+        } else if (STEUER_MUSTER.test(text)) {
+          const body = await baueSteuerberaterBrief(db);
           await db.run(
-            `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von)
-             VALUES (${placeholders(db.dialect, 8)})`,
-            [
-              `email-${emailId}`,
-              mail.empfangenAm.slice(0, 10),
-              mail.von,
-              mail.betreff,
-              betrag,
-              `email-${emailId}`,
-              nowIso(),
-              "SYSTEM",
-            ],
+            `INSERT INTO email_sendung (email_id, an, betreff, body, status, versuche, erstellt_am)
+             VALUES (${placeholders(db.dialect, 7)})`,
+            [emailId, mail.von, `Re: ${mail.betreff}`, body, "GEPLACED", 0, nowIso()],
           );
           await db.run(
             `UPDATE email SET routung = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
-            ["ZAHLUNG_UEBERNAMEN", emailId],
+            ["STEUERBERATER_VORBEREITET", emailId],
           );
           await logAudit({
             benutzer: "SYSTEM",
-            aktion: "EMAIL_ZAHLUNG_UEBERNAMEN",
-            objekt: `email:${emailId} zahlung:${betrag}`,
+            aktion: "EMAIL_STEUERBERATER_ENTWURF",
+            objekt: `email:${emailId}`,
           });
-          zahlungen += 1;
+          steuerEntwuerfe += 1;
         }
-      }
-
-      if (klassifikation === "STEUERBERATER") {
-        const body = await baueSteuerberaterBrief(db);
-        await db.run(
-          `INSERT INTO email_sendung (email_id, an, betreff, body, status, versuche, erstellt_am)
-           VALUES (${placeholders(db.dialect, 7)})`,
-          [emailId, mail.von, `Re: ${mail.betreff}`, body, "GEPLACED", 0, nowIso()],
-        );
-        await db.run(
-          `UPDATE email SET routung = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
-          ["STEUERBERATER_VORBEREITET", emailId],
-        );
-        await logAudit({
-          benutzer: "SYSTEM",
-          aktion: "EMAIL_STEUERBERATER_ENTWURF",
-          objekt: `email:${emailId}`,
-        });
-        steuerEntwuerfe += 1;
       }
     }
 
@@ -179,6 +255,38 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
     );
     if (!mail) return reply.code(404).send({ fehler: "Mail nicht gefunden" });
     return mail;
+  });
+
+  // ---- Antwort-Entwurf fuer eine eingehende Mail (Kunde/Buchhaltung) ----
+  app.post<{ Params: { id: string } }>("/api/email/:id/antwort-entwurf", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const mail = await db.one<{ id: number; von: string; betreff: string; klassifikation: string }>(
+      `SELECT id, von, betreff, klassifikation FROM email WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!mail) return reply.code(404).send({ fehler: "Mail nicht gefunden" });
+
+    const body =
+      "Sehr geehrte Damen und Herren,\n\nvielen Dank fuer Ihre Nachricht. " +
+      (mail.klassifikation === "KUNDE"
+        ? "Wir haben Ihren Auftrag bzw. Ihre Anfrage notiert und melden uns schnellstmoeglich mit einem Angebot zurueck."
+        : "Wir haben Ihre Nachricht erhalten und arbeiten sie in unserer Buchhaltung auf.") +
+      "\n\nMit freundlichen Gruessen";
+    const inserted = await db.one<{ id: number }>(
+      `INSERT INTO email_sendung (email_id, an, betreff, body, status, versuche, erstellt_am)
+       VALUES (${placeholders(db.dialect, 7)})
+       RETURNING id`,
+      [mail.id, mail.von, `Re: ${mail.betreff}`, body, "GEPLACED", 0, nowIso()],
+    );
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "EMAIL_ANTWORT_ENTWURF",
+      objekt: `email:${mail.id} sendung:${inserted?.id ?? 0}`,
+    });
+    return reply.code(201).send({ id: inserted?.id ?? 0 });
   });
 
   // ---- Ausgehende Sendungen ----
@@ -226,7 +334,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
     }
 
     const ers = ersatz();
-    const absender = ers.absender ?? mailAusUmgebung().absender;
+    const absender = ers.absender ?? (await ausgebungAusKonfiguration(einstellung)).absender;
     try {
       await absender.sende(sendung.an, sendung.betreff, sendung.body);
     } catch (err) {
@@ -252,6 +360,9 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
 
 export const emailModul: HandwerkerModul = {
   manifest: manifest as unknown as HandwerkerModul["manifest"],
-  migrationen: [{ name: email0001.name, sql: email0001.sql }],
+  migrationen: [
+    { name: email0001.name, sql: email0001.sql },
+    { name: email0002.name, sql: email0002.sql },
+  ],
   register: registerEmailModul,
 };

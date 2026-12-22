@@ -169,4 +169,75 @@ describe("Modul Kunden", () => {
     });
     expect(ohneFelder.statusCode).toBe(400);
   });
+
+  it("Bemerkungsfelder und VIP-Markierung anlegen/ändern", async () => {
+    const angelegt = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: {
+        nachname: "VipKunde",
+        vorname: "Traum",
+        bemerkung_1: "Stammtisch, zahlt bar",
+        vip: 1,
+      },
+    });
+    expect(angelegt.statusCode).toBe(201);
+    const id = (angelegt.json() as { id: number }).id;
+
+    const aktuell = (await app.inject({ method: "GET", url: `/api/kunden/${id}`, headers: { cookie } }))
+      .json() as Record<string, unknown>;
+    expect(aktuell.bemerkung_1).toBe("Stammtisch, zahlt bar");
+    expect(aktuell.vip).toBe(1);
+
+    const geaendert = await app.inject({
+      method: "PUT",
+      url: `/api/kunden/${id}`,
+      headers: { cookie },
+      payload: { bemerkung_2: "Ruft immer abends an", vip: 0 },
+    });
+    expect(geaendert.statusCode).toBe(200);
+
+    const nachher = (await app.inject({ method: "GET", url: `/api/kunden/${id}`, headers: { cookie } }))
+      .json() as Record<string, unknown>;
+    expect(nachher.bemerkung_2).toBe("Ruft immer abends an");
+    expect(nachher.vip).toBe(0);
+  });
+
+  it("Buchhalter-Infos: Umsatz, Bezahlt, Offen aggregiert", async () => {
+    const kunde = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { nachname: "Zahler", vorname: "Max" },
+    });
+    const kundeId = (kunde.json() as { id: number }).id;
+
+    const rechnung = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        faellig: "2027-01-15",
+        positionen: [{ beschreibung: "Montage", menge: 2, einzelpreis: 100, ustSatz: 19 }],
+      },
+    });
+    expect(rechnung.statusCode).toBe(201);
+    await app.inject({
+      method: "POST",
+      url: `/api/rechnungen/${(rechnung.json() as { id: number }).id}/finalisieren`,
+      headers: { cookie },
+      payload: {},
+    });
+
+    const liste = (await app.inject({ method: "GET", url: "/api/kunden", headers: { cookie } }))
+      .json() as Array<Record<string, unknown>>;
+    const zeile = liste.find((k) => k.id === kundeId);
+    expect(zeile).toBeDefined();
+    expect(Number(zeile!.gesamt_umsatz)).toBe(238); // 2*100 netto + 19% USt
+    expect(Number(zeile!.gesamt_bezahlt)).toBe(0);
+    expect(Number(zeile!.offener_betrag)).toBe(238);
+    expect(Number(zeile!.anzahl_rechnungen)).toBe(1);
+  });
 });

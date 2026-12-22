@@ -15,10 +15,15 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
-import { placeholders, placeholderAt } from "../../kernel/db/driver.js";
+import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import { EVENTS } from "../../kernel/events/bus.js";
+import {
+  kalenderClientAusUmgebung,
+  type KalenderClient,
+} from "../../kernel/caldav/service.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kalender.js";
+import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kalender_caldav.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
@@ -242,6 +247,108 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     });
     return { id };
   });
+
+  // ---- Synology-NAS-Sync (CalDAV, ADMIN) ----
+  app.post("/api/kalender/sync", async (req, reply) => {
+    const ersatzClient = (globalThis as Record<string, unknown>).__hwproKalenderClient as
+      | KalenderClient
+      | undefined;
+    const client = ersatzClient ?? kalenderClientAusUmgebung();
+    if (!client) {
+      return reply.code(409).send({
+        fehler: "CalDAV nicht konfiguriert (CALDAV_URL, CALDAV_USER, CALDAV_PASS, CALDAV_KALENDER setzen)",
+      });
+    }
+
+    // Import: NAS-Ereignisse werden zu lokalen Terminen; der Kunde wird
+    // ueber Vor-/Nachname im Event-Text zugeordnet.
+    const events = await client.holeEvents();
+    const kunden = await db.all<{ id: number; vorname: string; nachname: string }>(
+      "SELECT id, vorname, nachname FROM kunde",
+    );
+    let importiert = 0;
+    let ohneKunde = 0;
+    for (const ev of events) {
+      const vorhanden = await db.one<{ id: number }>(
+        `SELECT id FROM termin WHERE caldav_uid = ${placeholders(db.dialect, 1)}`,
+        [ev.uid],
+      );
+      if (vorhanden) continue;
+      const sucho = `${ev.titel} ${ev.beschreibung} ${ev.ort}`.toLowerCase();
+      const treffer = kunden.find(
+        (k) =>
+          sucho.includes(`${k.vorname} ${k.nachname}`.toLowerCase()) ||
+          (k.nachname.length > 2 && sucho.includes(k.nachname.toLowerCase())),
+      );
+      if (!treffer) {
+        ohneKunde += 1;
+        continue;
+      }
+      await db.run(
+        `INSERT INTO termin (kunde_id, titel, beschreibung, beginn, ende, ort_adresse, caldav_uid, erstellt_von, erstellt_am, farbe, status)
+         VALUES (${placeholders(db.dialect, 11)})`,
+        [
+          treffer.id,
+          ev.titel.length > 0 ? ev.titel : "(Kalendereintrag)",
+          ev.beschreibung,
+          ev.beginn,
+          ev.ende,
+          ev.ort,
+          ev.uid,
+          "CALDAV",
+          nowIso(),
+          "ROT",
+          "OFFEN",
+        ],
+      );
+      importiert += 1;
+    }
+
+    // Export: lokale Termine ohne CalDAV-Referenz als VEVENT aufs NAS.
+    const exportierbar = await db.all<{
+      id: number;
+      titel: string;
+      beschreibung: string;
+      beginn: string;
+      ende: string;
+      ort_adresse: string;
+      kunde_vorname: string;
+      kunde_nachname: string;
+    }>(
+      `SELECT t.id, t.titel, t.beschreibung, t.beginn, t.ende, t.ort_adresse,
+              k.vorname AS kunde_vorname, k.nachname AS kunde_nachname
+       FROM termin t JOIN kunde k ON k.id = t.kunde_id
+       WHERE t.caldav_uid IS NULL`,
+    );
+    let exportiert = 0;
+    for (const t of exportierbar) {
+      const uid = `handwerkspro-${t.id}@handwerkspro`;
+      const beschreibung =
+        t.beschreibung.length > 0
+          ? `${t.beschreibung}\nKunde: ${t.kunde_vorname} ${t.kunde_nachname}`
+          : `Kunde: ${t.kunde_vorname} ${t.kunde_nachname}`;
+      await client.schreibeEvent({
+        uid,
+        titel: t.titel,
+        beschreibung,
+        beginn: t.beginn,
+        ende: t.ende,
+        ort: t.ort_adresse,
+      });
+      await db.run(
+        `UPDATE termin SET caldav_uid = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+        [uid, t.id],
+      );
+      exportiert += 1;
+    }
+
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "SYSTEM",
+      aktion: "KALENDER_SYNC",
+      objekt: `import:${importiert} export:${exportiert} ohneKunde:${ohneKunde} client:${client.name}`,
+    });
+    return { importiert, exportiert, ohneKundeZurueckgewiesen: ohneKunde, client: client.name };
+  });
 }
 
 /** Vorläufiger Event-Vertrag: Payload trägt die betroffenen Termin-IDs. */
@@ -256,6 +363,9 @@ function extractTerminIds(payload: unknown): number[] {
 
 export const kalenderModul: HandwerkerModul = {
   manifest: manifest as unknown as HandwerkerModul["manifest"],
-  migrationen: [{ name: migrationName, sql: migrationSql }],
+  migrationen: [
+    { name: migrationName, sql: migrationSql },
+    { name: migration0002Name, sql: migration0002Sql },
+  ],
   register: registerKalenderModul,
 };

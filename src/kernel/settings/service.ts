@@ -91,6 +91,23 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
     "Sehr geehrte Damen und Herren,\n\n3. Mahnung: die Rechnung {nummer} über {betrag} ist seit {tage} Tagen überfällig. Wir behalten uns das Mahnverfahren vor. Zahlung bis {frist_ab}.\n\n{firma}",
   "modul.kunden.aktiv": "1",
   "modul.einstellungen.aktiv": "1",
+  // --- Druck / NAS / Backups ---
+  druck_ordner: "",
+  druck_ziel: "",
+  nas_host: "",
+  backup_dir: "",
+  // --- E-Mail (Passwoerter bleiben in .env) ---
+  email_imap_host: "",
+  email_smtp_host: "",
+  // --- KI (API-Key bleibt in .env) ---
+  ki_provider: "",
+  ki_base_url: "",
+  ki_model: "",
+  // --- Erinnerungs-Loop (Hinweise) ---
+  erinnerung_rechnung_luecke_tage: "2",
+  erinnerung_mahn_auto: "1",
+  erinnerung_zuordnung_tage: "7",
+  erinnerung_backup_tage: "14",
 });
 
 export async function holeEinstellung(db: Db, schluessel: string): Promise<string> {
@@ -119,4 +136,14 @@ export async function speichereEinstellung(db: Db, schluessel: string, wert: str
      ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert_am = excluded.geaendert_am`,
     [schluessel, wert, nowIso()],
   );
+}
+
+/** Mehrere Schlüssel auf einmal (Settings-Formular im Frontend). */
+export async function speichereEinstellungenBulk(
+  db: Db,
+  werte: Readonly<Record<string, string>>,
+): Promise<void> {
+  for (const [schluessel, wert] of Object.entries(werte)) {
+    await speichereEinstellung(db, schluessel, String(wert).slice(0, 2000));
+  }
 }

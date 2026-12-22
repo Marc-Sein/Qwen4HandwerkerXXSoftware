@@ -1,10 +1,11 @@
-/** E-Mail-Tests (Phase 9): Klassifikation, Routung, Entwurf, Versand. */
+/** E-Mail-Tests (Phase 9): Drei-Kategorien-Board, Routung, Antwort-Entwurf. */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
-import { stubMailQuelle, stubAbsender, klassifiziere, type eingehendeMail } from "../src/kernel/mail/service";
+import { stubMailQuelle, stubAbsender, type eingehendeMail } from "../src/kernel/mail/service";
+import { klassifiziereMitKunden } from "../src/modules/email/index";
 
 const MAILS: eingehendeMail[] = [
   {
@@ -23,28 +24,28 @@ const MAILS: eingehendeMail[] = [
   },
   {
     externeId: "INBOX:3",
-    von: "kunde@example.de",
-    betreff: "Zahlungserinnerung",
-    empfangenAm: "2026-12-22T11:00:00.000Z",
-    bodyText: "Mahnung: bitte offene Rechnung bezahlen.",
-  },
-  {
-    externeId: "INBOX:4",
     von: "steuer@kb.example.de",
     betreff: "Unterlagen",
-    empfangenAm: "2026-12-22T12:00:00.000Z",
+    empfangenAm: "2026-12-22T11:00:00.000Z",
     bodyText: "Bitte senden Sie die Unterlagen für den Steuerberater.",
   },
   {
+    externeId: "INBOX:4",
+    von: "promo@grosshandel.example.de",
+    betreff: "Action des Tages",
+    empfangenAm: "2026-12-22T12:00:00.000Z",
+    bodyText: "50% Rabatt auf alle Schrauben. Abmelden im Newsletter.",
+  },
+  {
     externeId: "INBOX:5",
-    von: "freund@example.de",
-    betreff: "Mittagessen",
+    von: "erika@example.de",
+    betreff: "Auftrag Montage",
     empfangenAm: "2026-12-22T13:00:00.000Z",
-    bodyText: "Gehen wir Mittagessen?",
+    bodyText: "Hallo, hier Erika Mahnfall: ich brauche einen Auftrag für die Montage am Freitag.",
   },
 ];
 
-describe("E-Mail-Assistent", () => {
+describe("E-Mail-Assistent (Drei-Kategorien-Board)", () => {
   let db: Db;
   let app: FastifyInstance;
   let cookie: string;
@@ -56,6 +57,20 @@ describe("E-Mail-Assistent", () => {
     const testApp = await createTestApp(db);
     app = testApp.app;
     cookie = await loginAdmin(app);
+    // Kunde fuer die Kunden-Mail (Name im Text + E-Mail-Adresse).
+    await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: {
+        vorname: "Erika",
+        nachname: "Mahnfall",
+        strasse: "Weg 1",
+        plz: "14467",
+        ort: "Potsdam",
+        email: "erika@example.de",
+      },
+    });
     absender = stubAbsender();
     (globalThis as Record<string, unknown>).__hwproMailErsatz = {
       quelle: stubMailQuelle(MAILS),
@@ -69,12 +84,17 @@ describe("E-Mail-Assistent", () => {
     if (db) await db.close();
   });
 
-  it("klassifiziere ordelt deterministisch zu", () => {
-    expect(klassifiziere(MAILS[0])).toBe("ZAHLUNG");
-    expect(klassifiziere(MAILS[1])).toBe("RECHNUNG");
-    expect(klassifiziere(MAILS[2])).toBe("MAHNUNG");
-    expect(klassifiziere(MAILS[3])).toBe("STEUERBERATER");
-    expect(klassifiziere(MAILS[4])).toBe("SONSTIGES");
+  it("klassifiziereMitKunden ordnet deterministisch zu", () => {
+    const kunden = [{ id: 1, vorname: "Erika", nachname: "Mahnfall", email: "erika@example.de" }];
+    expect(klassifiziereMitKunden(MAILS[0]!, kunden)).toBe("BUCHHALTUNG");
+    expect(klassifiziereMitKunden(MAILS[1]!, kunden)).toBe("BUCHHALTUNG");
+    expect(klassifiziereMitKunden(MAILS[2]!, kunden)).toBe("BUCHHALTUNG");
+    expect(klassifiziereMitKunden(MAILS[3]!, kunden)).toBe("WERBUNG");
+    expect(klassifiziereMitKunden(MAILS[4]!, kunden)).toBe("KUNDE");
+    // Unbekannter Absender ohne Geschaeftsmauster faellt Rueckweise dem Kunden zu.
+    expect(klassifiziereMitKunden({ von: "x@y.de", betreff: "Hallo", bodyText: "Kurze Notiz." }, kunden)).toBe(
+      "KUNDE",
+    );
   });
 
   it("synchronisieren: 5 neu, Zahlung wird zur Buchung, Steuerberater-Entwurf entsteht", async () => {
@@ -86,6 +106,11 @@ describe("E-Mail-Assistent", () => {
       Record<string, unknown>
     >;
     expect(mails.length).toBe(5);
+    const zaehlung = { WERBUNG: 0, KUNDE: 0, BUCHHALTUNG: 0 };
+    for (const m of mails) zaehlung[m.klassifikation as "WERBUNG" | "KUNDE" | "BUCHHALTUNG"] += 1;
+    expect(zaehlung.BUCHHALTUNG).toBe(3);
+    expect(zaehlung.WERBUNG).toBe(1);
+    expect(zaehlung.KUNDE).toBe(1);
 
     const zahlungen = (await app.inject({ method: "GET", url: "/api/buchhaltung/zahlungen", headers: { cookie } }))
       .json() as Array<Record<string, unknown>>;
@@ -127,6 +152,28 @@ describe("E-Mail-Assistent", () => {
       headers: { cookie },
     });
     expect(erneut.statusCode).toBe(409);
+  });
+
+  it("Kunden-Mail bekommt Antwort-Entwurf als eigene Sendung", async () => {
+    await app.inject({ method: "POST", url: "/api/email/synchronisieren", headers: { cookie } });
+    const mails = (await app.inject({ method: "GET", url: "/api/email", headers: { cookie } }))
+      .json() as Array<{ id: number; klassifikation: string }>;
+    const kundenMail = mails.find((m) => m.klassifikation === "KUNDE");
+    expect(kundenMail).toBeDefined();
+
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/email/${kundenMail!.id}/antwort-entwurf`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(201);
+
+    const sendungen = (await app.inject({ method: "GET", url: "/api/email/sendungen", headers: { cookie } }))
+      .json() as Array<Record<string, unknown>>;
+    // Sync legt den Steuerberater-Entwurf an; die Kunden-Antwort kommt dazu.
+    const erikaSendungen = sendungen.filter((s) => s.an === "erika@example.de");
+    expect(erikaSendungen.length).toBe(1);
+    expect(String(erikaSendungen[0].betreff)).toContain("Re:");
   });
 
   it("NUR_LESEN: listen ja, synchronisieren nein", async () => {

@@ -13,6 +13,7 @@ import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kunden.js";
+import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kunden_bemerkungen_vip.js";
 
 const KundeBasisSchema = z.object({
   anrede: z.string().max(20).optional(),
@@ -25,6 +26,10 @@ const KundeBasisSchema = z.object({
   telefon: z.string().max(40).optional(),
   email: z.string().max(120).optional(),
   notizen: z.string().max(2000).optional(),
+  bemerkung_1: z.string().max(500).optional(),
+  bemerkung_2: z.string().max(500).optional(),
+  bemerkung_3: z.string().max(500).optional(),
+  vip: z.coerce.number().int().min(0).max(1).optional(),
 });
 
 const KundeSchema = KundeBasisSchema.transform((k) => ({
@@ -38,6 +43,10 @@ const KundeSchema = KundeBasisSchema.transform((k) => ({
   telefon: k.telefon ?? "",
   email: k.email ?? "",
   notizen: k.notizen ?? "",
+  bemerkung_1: k.bemerkung_1 ?? "",
+  bemerkung_2: k.bemerkung_2 ?? "",
+  bemerkung_3: k.bemerkung_3 ?? "",
+  vip: k.vip ?? 0,
 }));
 
 const KundeAendernSchema = KundeBasisSchema.partial();
@@ -54,12 +63,36 @@ interface KundeZeile {
   telefon: string;
   email: string;
   notizen: string;
+  bemerkung_1: string;
+  bemerkung_2: string;
+  bemerkung_3: string;
+  vip: number;
   erstellt_am: string;
   erstellt_von: string;
+  gesamt_umsatz: number;
+  gesamt_bezahlt: number;
+  offener_betrag: number;
+  anzahl_rechnungen: number;
 }
 
-const AUSWAHL =
-  "id, anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email, notizen, erstellt_am, erstellt_von";
+// Buchhalter-Infos (Plan: "was der Kunde schon ausgegeben hat") als
+// Aggregat-Subqueries direkt in der Abfrage — keine N+1-Abfragen.
+const AUSWAHL = `k.id, k.anrede, k.vorname, k.nachname, k.strasse, k.hsnummer, k.plz, k.ort,
+       k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip,
+       k.erstellt_am, k.erstellt_von,
+       (SELECT COALESCE(SUM(r.brutto), 0) FROM rechnung r
+         WHERE r.kunde_id = k.id AND r.nummer IS NOT NULL) AS gesamt_umsatz,
+       (SELECT COALESCE(SUM(zzu.betrag), 0) FROM zahlung_zuordnung zzu
+         JOIN rechnung r2 ON r2.id = zzu.rechnung_id
+         WHERE r2.kunde_id = k.id) AS gesamt_bezahlt,
+       (SELECT COALESCE(SUM(r3.brutto), 0) FROM rechnung r3
+         WHERE r3.kunde_id = k.id AND r3.nummer IS NOT NULL
+           AND r3.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+           AND r3.zahlungsstatus <> 'BEZAHLT') AS offener_betrag,
+       (SELECT COUNT(*) FROM rechnung r4
+         WHERE r4.kunde_id = k.id AND r4.nummer IS NOT NULL) AS anzahl_rechnungen`;
+
+const VON = "FROM kunde k";
 
 function vollName(k: KundeZeile): string {
   return [k.anrede, k.vorname, k.nachname].filter((t) => t.length > 0).join(" ").trim();
@@ -74,16 +107,16 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
     if (q.length > 0) {
       const like = `%${q.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
       return db.all<KundeZeile>(
-        `SELECT ${AUSWAHL} FROM kunde
-         WHERE nachname LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
-            OR vorname LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
-            OR ort LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
-         ORDER BY nachname, vorname
+        `SELECT ${AUSWAHL} ${VON}
+         WHERE k.nachname LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
+            OR k.vorname LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
+            OR k.ort LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
+         ORDER BY k.vip DESC, k.nachname, k.vorname
          LIMIT 200`,
         [like, like, like],
       );
     }
-    return db.all<KundeZeile>(`SELECT ${AUSWAHL} FROM kunde ORDER BY nachname, vorname LIMIT 200`);
+    return db.all<KundeZeile>(`SELECT ${AUSWAHL} ${VON} ORDER BY k.vip DESC, k.nachname, k.vorname LIMIT 200`);
   });
 
   // ---- Einzel-Eintrag ----
@@ -93,7 +126,7 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
       return reply.code(400).send({ fehler: "Ungültige ID" });
     }
     const kunde = await db.one<KundeZeile>(
-      `SELECT ${AUSWAHL} FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+      `SELECT ${AUSWAHL} ${VON} WHERE k.id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
     if (!kunde) return reply.code(404).send({ fehler: "Kunde nicht gefunden" });
@@ -115,12 +148,13 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
     const id = await db.transaction(async (tx) => {
       // RETURNING id funktioniert auf SQLite (>= 3.35) und PostgreSQL alike.
       const inserted = await tx.one<{ id: number }>(
-        `INSERT INTO kunde (anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email, notizen, erstellt_am, erstellt_von)
-         VALUES (${placeholders(db.dialect, 12)})
+        `INSERT INTO kunde (anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email, notizen,
+                            bemerkung_1, bemerkung_2, bemerkung_3, vip, erstellt_am, erstellt_von)
+         VALUES (${placeholders(db.dialect, 16)})
          RETURNING id`,
         [
           k.anrede, k.vorname, k.nachname, k.strasse, k.hsnummer, k.plz, k.ort,
-          k.telefon, k.email, k.notizen, nowIso(), wer,
+          k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip, nowIso(), wer,
         ],
       );
       const neueId = inserted?.id ?? 0;
@@ -189,11 +223,23 @@ function zeileAusKunde(
   id: number,
   k: ReturnType<typeof KundeSchema.parse>,
 ): KundeZeile {
-  return { ...k, id, erstellt_am: "", erstellt_von: "" };
+  return {
+    ...k,
+    id,
+    erstellt_am: "",
+    erstellt_von: "",
+    gesamt_umsatz: 0,
+    gesamt_bezahlt: 0,
+    offener_betrag: 0,
+    anzahl_rechnungen: 0,
+  };
 }
 
 export const kundenModul: HandwerkerModul = {
   manifest: manifest as unknown as HandwerkerModul["manifest"],
-  migrationen: [{ name: migrationName, sql: migrationSql }],
+  migrationen: [
+    { name: migrationName, sql: migrationSql },
+    { name: migration0002Name, sql: migration0002Sql },
+  ],
   register: registerKundenModul,
 };

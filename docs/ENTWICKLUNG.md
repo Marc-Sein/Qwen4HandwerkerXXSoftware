@@ -34,7 +34,7 @@ Copy-Item .env.example .env        # oder: cp .env.example .env
 npm run migrate                    # Schema anlegen (idempotent)
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                        # http://localhost:3000
-npm test                           # 82 Tests, ohne externe Dienste
+npm test                           # 92 Tests, ohne externe Dienste
 ```
 
 Ohne `.env` läuft alles mit Defaults: SQLite-Datei `data/handwerkspro.sqlite`,
@@ -94,7 +94,7 @@ src/
 public/                  # PWA-Frontend (index.html, app.js, style.css,
                          #   sw.js, manifest.json, icon.svg) — statisch
                          #   über den Kernel ausgeliefert
-test/                      # Vitest-Suite (82 Tests)
+test/                      # Vitest-Suite (92 Tests)
 ```
 
 ### 5.1 Modul-Vertrag (Plan Kap. 3.3)
