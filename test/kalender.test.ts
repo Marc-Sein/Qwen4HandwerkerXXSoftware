@@ -1,0 +1,201 @@
+/** Kalender-Modul-Tests (Phase 2): CRUD, Zeitbereich, Ampelsystem via Events. */
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import type { Db } from "../src/kernel/db/driver";
+import type { FastifyInstance } from "fastify";
+import type { EventBus } from "../src/kernel/events/bus";
+import { enqueueEvent, EVENTS } from "../src/kernel/events/bus";
+import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+
+describe("Modul Kalender", () => {
+  let db: Db;
+  let app: FastifyInstance;
+  let events: EventBus;
+  let cookie: string;
+  let kundeId: number;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    await seedAdmin(db);
+    const testApp = await createTestApp(db);
+    app = testApp.app;
+    events = testApp.events;
+    cookie = await loginAdmin(app);
+
+    const kunde = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { vorname: "Anton", nachname: "Müller", ort: "Berlin", strasse: "Teststraße 1" },
+    });
+    expect(kunde.statusCode).toBe(201);
+    kundeId = kunde.json().id;
+  });
+
+  afterEach(async () => {
+    if (app) await app.close();
+    if (db) await db.close();
+  });
+
+  async function legeTerminAn(payload: Record<string, unknown>): Promise<number> {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload,
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json().id;
+  }
+
+  it("legt Termin an — startet ROT/OFFEN, wird auditiert", async () => {
+    const id = await legeTerminAn({
+      kundeId,
+      titel: "Heizungswartung",
+      beginn: "2026-12-23T14:00",
+      ende: "2026-12-23T16:00",
+      ortAdresse: "Teststraße 1, 12345 Berlin",
+    });
+
+    const termin = await app.inject({
+      method: "GET",
+      url: `/api/termine/${id}`,
+      headers: { cookie },
+    });
+    expect(termin.statusCode).toBe(200);
+    const body = termin.json();
+    expect(body.farbe).toBe("ROT");
+    expect(body.status).toBe("OFFEN");
+    expect(body.kunde_nachname).toBe("Müller");
+    expect(body.kunde_ort).toBe("Berlin");
+
+    const audit = await db.all<{ aktion: string }>("SELECT aktion FROM audit_log");
+    expect(audit.some((e) => e.aktion === "TERMIN_ANLEGEN")).toBe(true);
+  });
+
+  it("Validierung: ende vor beginn, unbekannter Kunde, fehlende Felder => 400", async () => {
+    const falschHergeordnet = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: { kundeId, titel: "X", beginn: "2026-12-23T16:00", ende: "2026-12-23T14:00" },
+    });
+    expect(falschHergeordnet.statusCode).toBe(400);
+
+    const fremderKunde = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: { kundeId: 99999, titel: "X", beginn: "2026-12-23T14:00", ende: "2026-12-23T15:00" },
+    });
+    expect(fremderKunde.statusCode).toBe(400);
+
+    const ohneTitel = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: { kundeId, beginn: "2026-12-23T14:00", ende: "2026-12-23T15:00" },
+    });
+    expect(ohneTitel.statusCode).toBe(400);
+  });
+
+  it("Zeitbereichs-Abfrage (von/bis) filtert korrekt", async () => {
+    await legeTerminAn({ kundeId, titel: "Morgen", beginn: "2026-12-23T09:00", ende: "2026-12-23T10:00" });
+    await legeTerminAn({ kundeId, titel: "Übermorgen", beginn: "2026-12-24T09:00", ende: "2026-12-24T10:00" });
+    await legeTerminAn({ kundeId, titel: "Später", beginn: "2027-01-05T09:00", ende: "2027-01-05T10:00" });
+
+    const bereich = await app.inject({
+      method: "GET",
+      url: "/api/termine?von=2026-12-23&bis=2026-12-25",
+      headers: { cookie },
+    });
+    expect(bereich.statusCode).toBe(200);
+    const treffer = bereich.json();
+    expect(treffer.length).toBe(2);
+    expect(treffer.map((t: { titel: string }) => t.titel)).toEqual(["Morgen", "Übermorgen"]);
+
+    const ungültig = await app.inject({
+      method: "GET",
+      url: "/api/termine?von=nicht-ein-datum",
+      headers: { cookie },
+    });
+    expect(ungültig.statusCode).toBe(400);
+  });
+
+  it("Einzelabruf: 200 / 404 / 400", async () => {
+    const id = await legeTerminAn({ kundeId, titel: "X", beginn: "2026-12-23T09:00", ende: "2026-12-23T10:00" });
+    const ok = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(ok.statusCode).toBe(200);
+
+    const fehl = await app.inject({ method: "GET", url: "/api/termine/999999", headers: { cookie } });
+    expect(fehl.statusCode).toBe(404);
+
+    const kaputt = await app.inject({ method: "GET", url: "/api/termine/abc", headers: { cookie } });
+    expect(kaputt.statusCode).toBe(400);
+  });
+
+  it("Ändern wirkt (inkl. Status), Farbe bleibt außen vor, Audit entsteht", async () => {
+    const id = await legeTerminAn({ kundeId, titel: "X", beginn: "2026-12-23T09:00", ende: "2026-12-23T10:00" });
+
+    const änderung = await app.inject({
+      method: "PUT",
+      url: `/api/termine/${id}`,
+      headers: { cookie },
+      payload: { titel: "Y", status: "ABGESCHLOSSEN", farbe: "GRUEN" },
+    });
+    expect(änderung.statusCode).toBe(200);
+
+    const termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(termin.json().titel).toBe("Y");
+    expect(termin.json().status).toBe("ABGESCHLOSSEN");
+    // Farbe wurde per API NICHT geändert (abgeleiteter Zustand)
+    expect(termin.json().farbe).toBe("ROT");
+
+    const audit = await db.all<{ aktion: string }>("SELECT aktion FROM audit_log");
+    expect(audit.some((e) => e.aktion === "TERMIN_AENDERN")).toBe(true);
+  });
+
+  it("PUT mit ende <= beginn => 400", async () => {
+    const id = await legeTerminAn({ kundeId, titel: "X", beginn: "2026-12-23T09:00", ende: "2026-12-23T10:00" });
+    const schlecht = await app.inject({
+      method: "PUT",
+      url: `/api/termine/${id}`,
+      headers: { cookie },
+      payload: { ende: "2026-12-23T08:00" },
+    });
+    expect(schlecht.statusCode).toBe(400);
+  });
+
+  it("Ampelsystem: Rechnung finalisiert => GELB; Zahlung zugeordnet => GRUEN; GRUEN fällt nicht zurück", async () => {
+    const id = await legeTerminAn({ kundeId, titel: "Wartung", beginn: "2026-12-23T09:00", ende: "2026-12-23T10:00" });
+
+    // Rechnung finalisiert (Event über Outbox, wie in Phase 3 vorgesehen)
+    await db.transaction(async (tx) => {
+      await enqueueEvent(tx, EVENTS.RECHNUNG_FINALISIERT, { rechnungId: 1, terminIds: [id] });
+    });
+    await events.dispatchPending(db);
+    let termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(termin.json().farbe).toBe("GELB");
+
+    // Zahlung zugeordnet
+    await db.transaction(async (tx) => {
+      await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, { zahlungId: 1, rechnungId: 1, terminIds: [id] });
+    });
+    await events.dispatchPending(db);
+    termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(termin.json().farbe).toBe("GRUEN");
+
+    // Späte Rechnung darf GRUEN nicht zurückdrehen
+    await db.transaction(async (tx) => {
+      await enqueueEvent(tx, EVENTS.RECHNUNG_FINALISIERT, { rechnungId: 2, terminIds: [id] });
+    });
+    await events.dispatchPending(db);
+    termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(termin.json().farbe).toBe("GRUEN");
+
+    // Alle Outbox-Einträge verarbeitet
+    const offen = await db.all<{ verarbeitet_am: string | null }>(
+      "SELECT verarbeitet_am FROM outbox WHERE verarbeitet_am IS NULL",
+    );
+    expect(offen.length).toBe(0);
+  });
+});

@@ -6,18 +6,22 @@ import { createSqliteDb } from "../src/kernel/db/sqlite";
 import { runMigrations } from "../src/kernel/db/migrate";
 import * as kernel0001 from "../src/kernel/migrations/0001_kernel";
 import { kundenModul } from "../src/modules/kunden/index";
+import { kalenderModul } from "../src/modules/kalender/index";
 import { buildServer } from "../src/kernel/server";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import type { FastifyInstance } from "fastify";
+import type { EventBus } from "../src/kernel/events/bus";
 import type { Db } from "../src/kernel/db/driver";
 
 export const TEST_PASSWORT = "TestGeheimnis123!";
+
+export const TEST_MODULE = [kundenModul, kalenderModul] as const;
 
 export async function createTestDb(): Promise<Db> {
   const db = createSqliteDb(":memory:");
   await runMigrations(db, [
     { name: kernel0001.name, sql: kernel0001.sql },
-    ...kundenModul.migrationen,
+    ...TEST_MODULE.flatMap((m) => m.migrationen),
   ]);
   return db;
 }
@@ -26,9 +30,14 @@ export async function seedAdmin(db: Db): Promise<void> {
   await legeBenutzerAn(db, { name: "admin", passwort: TEST_PASSWORT });
 }
 
-export async function createTestApp(db: Db): Promise<FastifyInstance> {
-  const { app } = await buildServer({ db, module: [kundenModul] });
-  return app;
+export interface TestApp {
+  app: FastifyInstance;
+  events: EventBus;
+}
+
+export async function createTestApp(db: Db): Promise<TestApp> {
+  const { app, events } = await buildServer({ db, module: [...TEST_MODULE] });
+  return { app, events };
 }
 
 export function cookieAusAntwort(res: { headers: Record<string, unknown> }): string {

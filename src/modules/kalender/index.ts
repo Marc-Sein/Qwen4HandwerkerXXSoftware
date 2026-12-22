@@ -1,0 +1,261 @@
+/**
+ * Modul "Kalender" (Phase 2, Plan Kap. 4.1): Terminkalender als Startbildschirm.
+ *
+ * - GET  /api/termine?von=&bis=  — Termine im Zeitbereich (Monats-/Wochenansicht)
+ * - GET  /api/termine/:id        — Einzel-Termin
+ * - POST /api/termine            — anlegen (ADMIN); Farbe startet bei ROT
+ * - PUT  /api/termine/:id        — ändern (ADMIN); Farbe ist hier NICHT änderbar
+ *
+ * Ampelsystem (automatisch, nie von Hand — Plan Kap. 4.1):
+ * - RechnungFinalisiert { terminIds } => ROT wird GELB
+ * - ZahlungZugeordnet   { terminIds } => wird GRUEN
+ * Producer-Module Rechnung/Zahlung folgen in Phase 3/4; das Abonnement steht
+ * bereits —ereignisgesteuert nach Plan Kap. 3.1 (Transactional-Outbox).
+ */
+import { z } from "zod";
+import type { FastifyInstance } from "fastify";
+import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
+import { placeholders, placeholderAt } from "../../kernel/db/driver.js";
+import { EVENTS } from "../../kernel/events/bus.js";
+import manifest from "./module.json" with { type: "json" };
+import { name as migrationName, sql as migrationSql } from "./migrations/0001_kalender.js";
+
+const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+const TerminAnlegenSchema = z.object({
+  kundeId: z.coerce.number().int().positive(),
+  titel: z.string().min(1).max(200),
+  beschreibung: z.string().max(2000).optional(),
+  beginn: z.string().regex(ISO_DATUM, "ISO-Datum erwartet (z. B. 2026-12-23T14:00)"),
+  ende: z.string().regex(ISO_DATUM, "ISO-Datum erwartet (z. B. 2026-12-23T16:00)"),
+  ortAdresse: z.string().max(200).optional(),
+});
+
+const TERMIN_AENDERN_FELDER = ["titel", "beschreibung", "beginn", "ende", "ortAdresse", "status"] as const;
+
+const TerminAendernSchema = z.object({
+  titel: z.string().min(1).max(200).optional(),
+  beschreibung: z.string().max(2000).optional(),
+  beginn: z.string().regex(ISO_DATUM).optional(),
+  ende: z.string().regex(ISO_DATUM).optional(),
+  ortAdresse: z.string().max(200).optional(),
+  status: z.enum(["OFFEN", "ABGESCHLOSSEN", "ABGESAGT"]).optional(),
+});
+
+interface TerminZeile {
+  id: number;
+  kunde_id: number;
+  titel: string;
+  beschreibung: string;
+  beginn: string;
+  ende: string;
+  ort_adresse: string;
+  farbe: "ROT" | "GELB" | "GRUEN";
+  status: "OFFEN" | "ABGESCHLOSSEN" | "ABGESAGT";
+  erstellt_von: string;
+  erstellt_am: string;
+  kunde_vorname: string;
+  kunde_nachname: string;
+  kunde_strasse: string;
+  kunde_plz: string;
+  kunde_ort: string;
+}
+
+const AUSWAHL = `t.id, t.kunde_id, t.titel, t.beschreibung, t.beginn, t.ende, t.ort_adresse,
+       t.farbe, t.status, t.erstellt_von, t.erstellt_am,
+       k.vorname AS kunde_vorname, k.nachname AS kunde_nachname,
+       k.strasse AS kunde_strasse, k.plz AS kunde_plz, k.ort AS kunde_ort`;
+
+const JOIN = "FROM termin t JOIN kunde k ON k.id = t.kunde_id";
+
+/** Platzhalterliste für eine IN-Liste (je Element ein eigener Parameter). */
+function inListe(dialect: "sqlite" | "postgres", anzahl: number): string {
+  return Array.from({ length: anzahl }, (_, i) => placeholderAt(dialect, i + 1)).join(", ");
+}
+
+export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): void {
+  const { db, logAudit, events } = ctx;
+
+  // ---- Ampelsystem: Events setzen die Farbe, nie Menschenhand (Plan Kap. 4.1) ----
+  events.subscribe(EVENTS.RECHNUNG_FINALISIERT, async (payload) => {
+    const terminIds = extractTerminIds(payload);
+    if (terminIds.length === 0) return;
+    // Nur ROT => GELB; ein bereits GRUEN termin darf nicht zurückfallen.
+    await db.run(
+      `UPDATE termin SET farbe = 'GELB'
+       WHERE id IN (${inListe(db.dialect, terminIds.length)}) AND farbe = 'ROT'`,
+      terminIds,
+    );
+  });
+
+  events.subscribe(EVENTS.ZAHLUNG_ZUGEORDNET, async (payload) => {
+    const terminIds = extractTerminIds(payload);
+    if (terminIds.length === 0) return;
+    await db.run(
+      `UPDATE termin SET farbe = 'GRUEN' WHERE id IN (${inListe(db.dialect, terminIds.length)})`,
+      terminIds,
+    );
+  });
+
+  // ---- Liste im Zeitbereich (Monats-/Wochen-/Tagesansicht) ----
+  app.get("/api/termine", async (req, reply) => {
+    const query = req.query as { von?: string; bis?: string };
+    const von = typeof query.von === "string" ? query.von.trim() : "";
+    const bis = typeof query.bis === "string" ? query.bis.trim() : "";
+    if (von.length > 0 && !ISO_DATUM.test(von)) {
+      return reply.code(400).send({ fehler: "von: ungültiges ISO-Datum" });
+    }
+    if (bis.length > 0 && !ISO_DATUM.test(bis)) {
+      return reply.code(400).send({ fehler: "bis: ungültiges ISO-Datum" });
+    }
+    if (von.length > 0 && bis.length > 0 && von > bis) {
+      return reply.code(400).send({ fehler: "von liegt nach bis" });
+    }
+
+    const bedingungen: string[] = [];
+    const params: unknown[] = [];
+    if (von.length > 0) {
+      params.push(von);
+      bedingungen.push(`t.beginn >= ${placeholderAt(db.dialect, params.length)}`);
+    }
+    if (bis.length > 0) {
+      params.push(bis);
+      bedingungen.push(`t.beginn < ${placeholderAt(db.dialect, params.length)}`);
+    }
+    const where = bedingungen.length > 0 ? `WHERE ${bedingungen.join(" AND ")}` : "";
+    return db.all<TerminZeile>(
+      `SELECT ${AUSWAHL} ${JOIN} ${where} ORDER BY t.beginn LIMIT 500`,
+      params,
+    );
+  });
+
+  // ---- Einzel-Termin ----
+  app.get<{ Params: { id: string } }>("/api/termine/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const termin = await db.one<TerminZeile>(
+      `SELECT ${AUSWAHL} ${JOIN} WHERE t.id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!termin) return reply.code(404).send({ fehler: "Termin nicht gefunden" });
+    return termin;
+  });
+
+  // ---- Anlegen (ADMIN) ----
+  app.post("/api/termine", async (req, reply) => {
+    const parsed = TerminAnlegenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        fehler: "Pflichtangaben fehlen/ungültig (kundeId, titel, beginn, ende)",
+        details: parsed.error.issues.map((i) => ({ feld: i.path.join("."), fehler: i.message })),
+      });
+    }
+    const t = parsed.data;
+    if (t.ende <= t.beginn) {
+      return reply.code(400).send({ fehler: "ende muss nach beginn liegen" });
+    }
+    const kunde = await db.one<{ id: number }>(
+      `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+      [t.kundeId],
+    );
+    if (!kunde) {
+      return reply.code(400).send({ fehler: `Kunde ${t.kundeId} existiert nicht` });
+    }
+
+    // Literale 'ROT'/'OFFEN' bewusst ans Ende der Werte-Liste, damit die
+    // 8 Parameter (kunde_id … erstellt_am) korrekt auf ihre Spalten fallen.
+    const inserted = await db.one<{ id: number }>(
+      `INSERT INTO termin (kunde_id, titel, beschreibung, beginn, ende, ort_adresse, erstellt_von, erstellt_am, farbe, status)
+       VALUES (${placeholders(db.dialect, 8)}, 'ROT', 'OFFEN')
+       RETURNING id`,
+      [
+        t.kundeId, t.titel, t.beschreibung ?? "", t.beginn, t.ende, t.ortAdresse ?? "",
+        req.benutzer?.name ?? "unbekannt", new Date().toISOString(),
+      ],
+    );
+    const id = inserted?.id ?? 0;
+
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "TERMIN_ANLEGEN",
+      objekt: `termin:${id}`,
+      detail: { kundeId: t.kundeId, titel: t.titel, beginn: t.beginn },
+    });
+    return reply.code(201).send({ id });
+  });
+
+  // ---- Ändern (ADMIN); Farbe bleibt außen vor (abgeleiteter Zustand) ----
+  app.put<{ Params: { id: string } }>("/api/termine/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const vorhanden = await db.one<{ id: number; beginn: string; ende: string }>(
+      `SELECT id, beginn, ende FROM termin WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!vorhanden) return reply.code(404).send({ fehler: "Termin nicht gefunden" });
+
+    const parsed = TerminAendernSchema.safeParse(req.body);
+    if (!parsed.success || Object.keys(parsed.data).length === 0) {
+      return reply.code(400).send({
+        fehler: "Mindestens ein zu änderndes Feld erforderlich",
+      });
+    }
+    const aenderungen = parsed.data;
+    const neuesBeginn = aenderungen.beginn ?? vorhanden.beginn;
+    const neuesEnde = aenderungen.ende ?? vorhanden.ende;
+    if (neuesEnde <= neuesBeginn) {
+      return reply.code(400).send({ fehler: "ende muss nach beginn liegen" });
+    }
+
+    const feldZuSpalte: Record<(typeof TERMIN_AENDERN_FELDER)[number], string> = {
+      titel: "titel",
+      beschreibung: "beschreibung",
+      beginn: "beginn",
+      ende: "ende",
+      ortAdresse: "ort_adresse",
+      status: "status",
+    };
+    const assignments: string[] = [];
+    const params: unknown[] = [];
+    for (const feld of TERMIN_AENDERN_FELDER) {
+      const wert = (aenderungen as Record<string, unknown>)[feld];
+      if (wert !== undefined) {
+        assignments.push(`${feldZuSpalte[feld]} = ${placeholderAt(db.dialect, params.length + 1)}`);
+        params.push(wert);
+      }
+    }
+    params.push(id);
+    await db.run(
+      `UPDATE termin SET ${assignments.join(", ")} WHERE id = ${placeholderAt(db.dialect, params.length)}`,
+      params,
+    );
+
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "TERMIN_AENDERN",
+      objekt: `termin:${id}`,
+      detail: aenderungen,
+    });
+    return { id };
+  });
+}
+
+/** Vorläufiger Event-Vertrag: Payload trägt die betroffenen Termin-IDs. */
+function extractTerminIds(payload: unknown): number[] {
+  if (typeof payload !== "object" || payload === null) return [];
+  const roh = (payload as { terminIds?: unknown }).terminIds;
+  if (!Array.isArray(roh)) return [];
+  return roh
+    .map((wert) => Number(wert))
+    .filter((wert) => Number.isInteger(wert) && wert > 0);
+}
+
+export const kalenderModul: HandwerkerModul = {
+  manifest: manifest as unknown as HandwerkerModul["manifest"],
+  migrationen: [{ name: migrationName, sql: migrationSql }],
+  register: registerKalenderModul,
+};

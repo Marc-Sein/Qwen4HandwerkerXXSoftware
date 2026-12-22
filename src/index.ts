@@ -7,13 +7,14 @@ import { createDb } from "./kernel/db/index.js";
 import { runMigrations } from "./kernel/db/migrate.js";
 import * as kernel0001 from "./kernel/migrations/0001_kernel.js";
 import { kundenModul } from "./modules/kunden/index.js";
+import { kalenderModul } from "./modules/kalender/index.js";
 import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
 import { legeBenutzerAn } from "./kernel/auth/service.js";
 import { logAudit } from "./kernel/audit/audit.js";
 import type { HandwerkerModul } from "./kernel/modules/modul.js";
 
-const moduleListe: readonly HandwerkerModul[] = [kundenModul];
+const moduleListe: readonly HandwerkerModul[] = [kundenModul, kalenderModul];
 
 export async function main(): Promise<void> {
   const db = await createDb({

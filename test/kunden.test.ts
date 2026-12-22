@@ -12,7 +12,7 @@ describe("Modul Kunden", () => {
   beforeEach(async () => {
     db = await createTestDb();
     await seedAdmin(db);
-    app = await createTestApp(db);
+    app = (await createTestApp(db)).app;
     cookie = await loginAdmin(app);
   });
 

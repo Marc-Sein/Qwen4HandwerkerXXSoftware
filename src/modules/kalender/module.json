@@ -1,0 +1,10 @@
+{
+  "name": "kalender",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Terminkalender mit Ampelsystem (Plan Kap. 4.1): Termine, Kundenverknüpfung, Zeitbereichs-Abfragen. Farbe (ROT/GELB/GRUEN) wird NUR durch Events gesetzt (Rechnung finalisiert => GELB, Zahlung zugeordnet => GRUEN), nie von Hand.",
+  "eventsVerbraucht": ["RechnungFinalisiert", "ZahlungZugeordnet", "TerminAbgeschlossen"],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: schreiben", "NUR_LESEN: lesen"],
+  "tabellen": ["termin"]
+}

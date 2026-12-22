@@ -19,7 +19,7 @@ describe("Auth (Kernel)", () => {
   beforeEach(async () => {
     db = await createTestDb();
     await seedAdmin(db);
-    app = await createTestApp(db);
+    app = (await createTestApp(db)).app;
   });
 
   afterEach(async () => {
