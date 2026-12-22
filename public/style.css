@@ -557,7 +557,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .zeit-spalte-datum:hover { background: rgba(0, 113, 227, 0.08); }
 .zeit-spalte.heute .zeit-spalte-datum { color: var(--blau); }
 .zeit-spalte-flaeche {
-  position: relative; min-height: 448px; border: 1px solid var(--linie); border-radius: 10px;
+  position: relative; min-height: 896px; border: 1px solid var(--linie); border-radius: 10px;
   background: repeating-linear-gradient(to bottom, transparent 0, transparent 55px, var(--linie) 55px, var(--linie) 56px);
   cursor: copy;
 }
@@ -576,6 +576,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 :root[data-theme="dark"] .ansicht-umschalter { background: #17191c; }
 @media (max-width: 900px) {
   .zeitgitter { grid-template-columns: 1fr; }
-  .zeit-spalte-flaeche { min-height: 260px; }
+  .zeit-spalte-flaeche { min-height: 560px; }
   .kalender-suche { width: 110px; }
 }
