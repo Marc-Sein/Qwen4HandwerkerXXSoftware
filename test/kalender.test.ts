@@ -198,4 +198,50 @@ describe("Modul Kalender", () => {
     );
     expect(offen.length).toBe(0);
   });
+
+  it("Verknüpfung: Rechnungen eines Termins via /api/termine/:id/rechnungen", async () => {
+    const terminId = await legeTerminAn({
+      kundeId,
+      titel: "Montage",
+      beginn: "2026-12-22T09:00",
+      ende: "2026-12-22T11:00",
+    });
+    const leer = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}/rechnungen`,
+      headers: { cookie },
+    });
+    expect(leer.statusCode).toBe(200);
+    expect(leer.json()).toEqual([]);
+
+    const entwurf = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        terminIds: [terminId],
+        positionen: [{ beschreibung: "Montage", menge: 1, einzelpreis: 100, ustSatz: 19 }],
+      },
+    });
+    expect(entwurf.statusCode).toBe(201);
+
+    const verbunden = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}/rechnungen`,
+      headers: { cookie },
+    });
+    expect(verbunden.statusCode).toBe(200);
+    const list = verbunden.json() as Array<{ id: number; status: string; brutto: number }>;
+    expect(list.length).toBe(1);
+    expect(list[0].status).toBe("ENTWURF");
+    expect(list[0].brutto).toBe(119);
+
+    const ungultig = await app.inject({
+      method: "GET",
+      url: "/api/termine/0/rechnungen",
+      headers: { cookie },
+    });
+    expect(ungultig.statusCode).toBe(400);
+  });
 });

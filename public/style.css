@@ -543,3 +543,39 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   header.kopf .benutzer { display: none; }
   .ki-nachricht { max-width: 92%; }
 }
+
+/* ================= Kalender-Zeitgitter: Woche/Tag (0.15.0) ================= */
+.kalender-toolbar { flex-wrap: wrap; }
+.ansicht-umschalter { display: flex; gap: 2px; background: var(--hintergrund); border-radius: 10px; padding: 3px; }
+.ansicht-umschalter button { border: none; background: transparent; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--text-leicht); cursor: pointer; transition: background 0.15s ease; }
+.ansicht-umschalter button.aktiv { background: var(--karte); color: var(--text); box-shadow: var(--schatten); }
+.kalender-suche { border: 1px solid var(--linie); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 13px; background: var(--karte); color: var(--text); width: 170px; }
+.zeitgitter { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.zeit-spalte { display: flex; flex-direction: column; min-width: 0; }
+.zeit-spalte-kopf { text-align: center; padding: 4px 0; }
+.zeit-spalte-datum { border: none; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--text); padding: 4px 8px; cursor: pointer; border-radius: 6px; }
+.zeit-spalte-datum:hover { background: rgba(0, 113, 227, 0.08); }
+.zeit-spalte.heute .zeit-spalte-datum { color: var(--blau); }
+.zeit-spalte-flaeche {
+  position: relative; min-height: 448px; border: 1px solid var(--linie); border-radius: 10px;
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent 55px, var(--linie) 55px, var(--linie) 56px);
+  cursor: copy;
+}
+.zeit-spalte.heute .zeit-spalte-flaeche { border-color: var(--blau); }
+.zeit-spalte-flaeche.drop-ziel { outline: 2px dashed var(--orange); outline-offset: -2px; }
+.zeit-block {
+  position: absolute; overflow: hidden; padding: 3px 6px; border-radius: 6px;
+  font-size: 11px; font-weight: 600; color: #fff; background: var(--rot);
+}
+.zeit-block.gelb { background: var(--gelb); color: #4a2f00; }
+.zeit-block.gruen { background: var(--gruen); color: #04320f; }
+.zeit-block.drag { opacity: 0.5; }
+.termin-rechnung { display: flex; align-items: center; gap: 6px; }
+.termin-rechnung a, .termin-rechnung button { font-size: 12px; }
+:root[data-theme="dark"] .zeit-spalte-flaeche { border-color: #373b40; background: repeating-linear-gradient(to bottom, transparent 0, transparent 55px, #2c2f34 55px, #2c2f34 56px); }
+:root[data-theme="dark"] .ansicht-umschalter { background: #17191c; }
+@media (max-width: 900px) {
+  .zeitgitter { grid-template-columns: 1fr; }
+  .zeit-spalte-flaeche { min-height: 260px; }
+  .kalender-suche { width: 110px; }
+}

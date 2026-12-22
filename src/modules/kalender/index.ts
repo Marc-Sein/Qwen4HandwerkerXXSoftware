@@ -148,6 +148,20 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     return termin;
   });
 
+  // ---- Direkte Verknüpfung Kalender <-> Rechnungen ----
+  app.get<{ Params: { id: string } }>("/api/termine/:id/rechnungen", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    return db.all<{ id: number; nummer: string | null; status: string; brutto: number }>(
+      `SELECT r.id, r.nummer, r.status, r.brutto
+         FROM rechnung r JOIN rechnung_termin rt ON rt.rechnung_id = r.id
+        WHERE rt.termin_id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+  });
+
   // ---- Anlegen (ADMIN) ----
   app.post("/api/termine", async (req, reply) => {
     const parsed = TerminAnlegenSchema.safeParse(req.body);

@@ -60,7 +60,8 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
   Skeleton-Loading und sanfte View-Übergänge, mobil Drawer-Navigation,
   installierbar ueber Service-Worker-Shell. Termine als echte Kalender-App
   (Monatsraster, Ampel-Chips, Tagesdetails, Drag & Drop verschiebt Termine,
-  CalDAV-Sync mit Synology Calendar). Kunden: links Anlegen + Livesuche,
+  Zeit-Raster in Woche/Tag, Klick auf freie Zeit = anlegen, Suche, ICS-Export,
+  Rechnungs-Verknüpfung je Termin. CalDAV-Sync mit Synology Calendar). Kunden: links Anlegen + Livesuche,
   rechts aufklappbare Zeilen mit VIP-Herz, drei internen Bemerkungsfeldern
   und Buchhalter-Infos (Umsatz/Bezahlt/Offen). E-Mail-Board in drei
   Kategorien (Werbung/Kunden/Buchhaltung) mit Antwort-Entwuerfen.
@@ -79,7 +80,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
    eingehende Mails landen regelbasiert in
     Werbung/Kunden/Buchhaltung; Zahlungsmails werden als Buchung uebernommen;
     Steuerberater- und Kunden-Mails erhalten vorbereitete Antwort-Entwuerfe.
-93 Tests laufen ohne externe Dienste.
+94 Tests laufen ohne externe Dienste.
 
 Betrieb: Der Docker-Compose-Stack (app + PostgreSQL + nginx) ist auf der
 Entwicklungsmaschine gebaut und getestet â€” kompletter Arbeitsfluss inklusive

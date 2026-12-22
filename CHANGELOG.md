@@ -15,6 +15,19 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
 
+## [0.15.0] - 2026-12-22
+
+### Hinzugefügt
+- Kalender zum Herzstück ausgebaut: Zeit-Raster-Gitter in Wochen- und
+  Tagesansicht (Termine als Blöcke, Überlappungen nebeneinander gestapelt),
+  Drag & Drop mit 30-Minuten-Snap im Zeitgitter, Klick auf freie Zeit öffnet
+  das Anlegen-Formular mit vorbelegtem Zeitfenster, Suche nach Kunde/Titel
+  filtert alle Ansichten, ICS-Export der sichtbaren Auswahl.
+- Rechnungs-Verknüpfung je Termin: vorhandene Rechnung öffnet die
+  Rechnungsliste, ohne Rechnung legt „Rechnung entwerfen" einen Entwurf mit
+  Kunden- und Terminbezug an (neuer Endpoint `GET /api/termine/:id/rechnungen`).
+- Roadmap-Doku `docs/KALENDER-PLAN.md`.
+
 ## [0.14.0] - 2026-12-22
 
 ### Hinzugefügt
