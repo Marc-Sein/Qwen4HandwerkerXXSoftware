@@ -1,7 +1,7 @@
 # Entwicklungsdoku — HandwerksPro
 
-Stand: 22.12.2026 (Phase 1–5 implementiert: Grundsystem, Kalender, Rechnung,
-Buchhaltung, Dashboard — Version 0.5.0).
+Stand: 22.12.2026 (Phase 1–6 implementiert: Grundsystem, Kalender, Rechnung,
+Buchhaltung, Dashboard, Mahnwesen — Version 0.6.0).
 Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie: `CHANGELOG.md`.
 
 ---
@@ -32,7 +32,7 @@ Copy-Item .env.example .env        # oder: cp .env.example .env
 npm run migrate                    # Schema anlegen (idempotent)
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                        # http://localhost:3000
-npm test                           # 49 Tests, ohne externe Dienste
+npm test                           # 53 Tests, ohne externe Dienste
 ```
 
 Ohne `.env` läuft alles mit Defaults: SQLite-Datei `data/handwerkspro.sqlite`,
@@ -77,9 +77,11 @@ src/
                            #   Finalisierung via Kernel-Nummern-Service + Outbox)
     buchung/               # Modul „Buchhaltung" (module.json, Migration, Routen,
                            #   CSV-Import + Abgleich-Engine + ZahlungZugeordnet-Event)
+    mahnwesen/             # Modul „Mahnwesen" (module.json, Migration, Routen,
+                           #   1-Monats-Regel-Scan + Mahnstufen + Druckwarteschlange)
     dashboard/             # Modul „Dashboard" (module.json, rein lesend,
                            #   Aggregat-Endpoint /api/dashboard, keine Migration)
-test/                      # Vitest-Suite (49 Tests)
+test/                      # Vitest-Suite (53 Tests)
 ```
 
 ### 5.1 Modul-Vertrag (Plan Kap. 3.3)
@@ -134,7 +136,7 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
   (sonst keine Atomicität). Der Hintergrund-Loop (`startEventLoop`, 5 s) stellt
   zu und markiert `verarbeitet_am`. Tests decken Rollback- und Zustell-Fälle ab.
 
-## 6. API-Überblick (Phase 1–5)
+## 6. API-Überblick (Phase 1–6)
 
 | Methode | Pfad | Zweck | Rolle |
 |---|---|---|---|
@@ -166,13 +168,22 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
 | PUT | `/api/buchhaltung/zuordnungen/:id/bestaetigen` | Betrags-Vorschlag bestätigen | ADMIN |
 | GET | `/api/buchhaltung/wer-hat-bezahlt` | Kundenübersicht offen/bezahlt | angemeldet |
 | GET | `/api/dashboard` | Finanz-Aggregat: KPIs, überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden | angemeldet |
+| GET | `/api/mahnwesen/vorschlaege` | mahnfaellige Rechnungen nach 1-Monats-Regel (mit gerendertem Text) | angemeldet |
+| POST | `/api/mahnwesen/vorschlaege/:rechnungId` | Mahnvorschlag anlegen (VORGESCHLAGEN) | ADMIN |
+| GET | `/api/mahnwesen` | Mahnungen auflisten | angemeldet |
+| POST | `/api/mahnwesen/:id/bestaetigen` | Mahnung bestätigen (Mahnstufe steigt) | ADMIN |
+| POST | `/api/mahnwesen/:id/druckauftrag` | Druckauftrag anlegen (nur für bestätigte Mahnungen) | ADMIN |
+| GET | `/api/mahnwesen/druckauftraege` | Druckwarteschlange | angemeldet |
 
 **Event-Verträge:** Das Kalender-Modul abonniert `RechnungFinalisiert` und
 `ZahlungZugeordnet`; Payloads tragen `{ terminIds: number[] }` (plus
-`rechnungId`/`zahlungId`). Beide werden seit Phase 3/4 tatsächlich gesendet —
+`rechnungId`/`zahlungId`). Beide werden tatsächlich gesendet —
 `RechnungFinalisiert` bei jeder Finalisierung (in derselben Transaktion wie die
 Nummernvergabe), `ZahlungZugeordnet` bei jeder bestätigten Zahlungszuordnung
-(auto oder manuell). Weitere Producer-Module andocken ohne Umbau —
+(auto oder manuell). Seit Phase 6 sendet der Mahn-Scan `RechnungUeberfaellig`
+(`{ rechnungId }`) für mahnfaellige Rechnungen; das Mahnwesen-Modul abonniert
+`RechnungUeberfaellig` (automatischer Mahnvorschlag) und `ZahlungZugeordnet`
+(Zahlung => Mahnung ERLEDIGT). Weitere Producer-Module andocken ohne Umbau —
 ereignisgesteuert nach Plan Kap. 3.1.
 
 ## 7. Betrieb auf dem Synology NAS

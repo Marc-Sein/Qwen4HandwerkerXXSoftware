@@ -657,7 +657,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung) — fertig, ereignisgesteuert über die Outbox (`RechnungFinalisiert`, `ZahlungZugeordnet`)
 - [x] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich — fertig für CSV (`/api/buchhaltung/*`, Abgleich über Rechnungsnummer im Zweck + Betrags-Vorschlag mit Bestätigung); CAMT.052/FinTS bleibt als steckbare Zahlungsquelle offen
 - [x] Dashboard mit Finanz-KPIs — fertig: `/api/dashboard` (KPI-Kacheln, überfällige + bald fällige Rechnungen, nicht zugeordnete Zahlungen, Kunden-Salden; rein lesend)
-- [ ] Mahnwesen-Automatik: 1-Monats-Regel + Mahnung direkt an den Drucker
+- [x] Mahnwesen-Automatik: 1-Monats-Regel — fertig: Scan meldet mahnfaellige Rechnungen (`RechnungUeberfaellig`), Mahnvorschlag mit Textvorlage, Mensch bestätigt, Zahlung beendet Mahnung; echter Drucktreiber/PDF offen
 - [ ] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools
 - [ ] Lokales Testmodell: Ollama auf dem NAS installieren, Qwen3.5 4B bewerten (Tempo + Tool-Calls)
 - [ ] KI-Audit-Log (Akteur KI + menschliche Bestätigung)
@@ -671,7 +671,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] ZahlungsZuordnung (m:n) statt direkter Zahlungsbindung — fertig (`zahlung_zuordnung`, AUTO/MANUELL, Bestätigung)
 - [x] Rechnungs-Snapshot bei Finalisierung (unveränderlich) — fertig (Kunde+Firma als JSON-Snapshots)
 - [x] Transactional-Outbox für Event-Bus — fertig (Outbox-Tabelle + Event-Loop)
-- [ ] Druckwarteschlange (DruckAuftrag)
+- [x] Druckwarteschlange (DruckAuftrag) — fertig als Tabelle + API (`/api/mahnwesen/:id/druckauftrag`, `/api/mahnwesen/druckauftraege`); echter Drucktreiber folgt mit dem Druck-Modul
 - [ ] Rechtliches Validierungsmodul (§ 14 UStG)
 - [ ] Verfahrensdokumentation + IKS (GoBD)
 - [ ] Kassenbuch als separates Buchungsmodul
@@ -680,7 +680,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.5.0 (Phase 1–5 implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.6.0 (Phase 1–6 implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -691,7 +691,7 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 | 3 — Rechnungssystem | **Implementiert** (Backend): Entwurf vom Termin (n:m `rechnung_termin`), Positionen mit Live-Summen, Finalisierung mit transaktionssicherer Nummer + Snapshots (GoBD) + `RechnungFinalisiert`-Event; PDF/Druck + Gutschrift offen |
 | 4 — Zahlungssystem | **Implementiert** (Backend): CSV-Import mit Spalten-Erkennung, m:n-ZahlungsZuordnung (AUTO über Rechnungsnummer im Zweck; Betrags-Vorschlag mit Menschenbestätigung; manuell), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?", `ZahlungZugeordnet`-Event ans Ampelsystem; CAMT.052/FinTS + Erstattungs-Edge-Cases offen |
 | 5 — Finanzübersicht | **Implementiert** (Backend): `/api/dashboard`-Aggregat (KPIs, überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden; rein lesend, ohne eigene Schreibpfade) |
-| 6 — Mahnwesen | Offen |
+| 6 — Mahnwesen | **Implementiert** (Backend): 1-Monats-Regel-Scan (`RechnungUeberfaellig`), automatische Mahnvorschläge mit Textvorlagen, Mensch bestätigt (Stufe steigt), Zahlung => ERLEDIGT, Druckwarteschlange; echter Drucktreiber + PDF offen |
 | 7 — Steuer- & Export | Offen |
 | 8 — KI-Assistent | Offen |
 | 9 — E-Mail-Assistent | Offen |
@@ -718,7 +718,11 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 - Modul Dashboard (Phase 5): umgesetzt — Aggregat-Endpoint mit KPI-Kacheln,
   Ueberfaellig- und Faellig-Bald-Listen, nicht zugeordnete Zahlungen und
   Kunden-Salden; rein lesend, mit Tests.
-- 12.5–12.7 (Mahnwesen, Steuer-Export) offen.
+- Modul Mahnwesen (Phase 6; Kap. 12.5): umgesetzt — 1-Monats-Regel-Scan,
+  Mahnstufen mit Textvorlagen aus Einstellungen, Mensch bestätigt die Mahnung,
+  Zahlung beendet die Mahnung (ERLEDIGT), Druckwarteschlange mit Statusprotokoll.
+  Echter Drucktreiber/PDF-Rendering als nächster Schritt offen.
+- 12.6–12.7 (Steuer-Export) offen.
 
 **Bekannte Limits:** Docker-Compose-Stack ist lokal gebaut und getestet
 (app + postgres:17 + nginx, kompletter Arbeitsfluss verifiziert); der NAS-Build

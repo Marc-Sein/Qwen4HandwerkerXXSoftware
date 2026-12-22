@@ -7,12 +7,35 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased]
 
 ### Geplant
-- Phase 6: Mahnwesen (1-Monats-Regel, Mahnstufen, Druckwarteschlange)
 - CAMT.052/053-Import und FinTS-Bank-API als steckbare Zahlungsquellen
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
-- PDF-Erzeugung & Druck (Rechnung als PDF, Druckwarteschlange)
+- PDF-Erzeugung & Druck (Rechnung als PDF; echter Drucktreiber hinter der
+  Druckwarteschlange)
 - PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+
+## [0.6.0] - 2026-12-22
+
+### Hinzugefügt
+- Modul „Mahnwesen" (Phase 6, Plan Kap. 4.6/12.5):
+  - 1-Monats-Regel als Scan (`pruefeMahnfaellig`, beim Start und alle
+    15 Minuten): meldet mahnfaellige Rechnungen per `RechnungUeberfaellig`
+    (Outbox-Event); der Subscriber erzeugt automatisch einen Mahnvorschlag.
+  - Mahnstufen 1–3 (freundlich / förmlich / Mahnverfahren) mit Textvorlagen
+    aus den Einstellungen (`mahn_text_stufe_1..3`, Platzhalter werden bei
+    der Erzeugung gerendert und auf der Mahnung eingefroren — GoBD).
+  - Mensch bestätigt die Mahnung (`BESTAETIGT`, `mahnstufe` steigt auf der
+    Rechnung); bestaetigte Zahlung beendet alle Mahnungen (`ERLEDIGT`).
+  - Druckwarteschlange (`druck_auftrag`) als Uebergabe an das kuenftige
+    Druck-Modul (Plan Kap. 2.3); Statusprotokoll mit Retry-Zaehler.
+- Tests: 4 weitere (1-Monats-Regel inkl. Doppelmeldung, Bestaetigung +
+  Druckauftrag + Audit, Zahlung => ERLEDIGT, Vorschlagsliste + NUR_LESEN) —
+  Suite jetzt 53 Tests.
+
+### Verifiziert
+- Kompletter Mahn-Fluss auf dem Docker-Compose-Stack gegen echtes
+  PostgreSQL: ueberfaellige Rechnung => automatischer Vorschlag =>
+  Bestaetigung => Druckauftrag (WARTET) => Warteschlange.
 
 ## [0.5.0] - 2026-12-22
 
