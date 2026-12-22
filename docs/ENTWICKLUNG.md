@@ -1,7 +1,7 @@
 # Entwicklungsdoku — HandwerksPro
 
-Stand: 22.12.2026 (Phase 1–3 implementiert: Grundsystem, Kalender, Rechnung —
-Version 0.3.0).
+Stand: 22.12.2026 (Phase 1–4 implementiert: Grundsystem, Kalender, Rechnung,
+Buchhaltung — Version 0.4.0).
 Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie: `CHANGELOG.md`.
 
 ---
@@ -32,7 +32,7 @@ Copy-Item .env.example .env        # oder: cp .env.example .env
 npm run migrate                    # Schema anlegen (idempotent)
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                        # http://localhost:3000
-npm test                           # 26 Tests, ohne externe Dienste
+npm test                           # 46 Tests, ohne externe Dienste
 ```
 
 Ohne `.env` läuft alles mit Defaults: SQLite-Datei `data/handwerkspro.sqlite`,
@@ -75,7 +75,9 @@ src/
                            #   Event-Abonnements für das Ampelsystem)
     rechnung/              # Modul „Rechnung" (module.json, Migration, Routen,
                            #   Finalisierung via Kernel-Nummern-Service + Outbox)
-test/                      # Vitest-Suite (40 Tests)
+    buchung/               # Modul „Buchhaltung" (module.json, Migration, Routen,
+                           #   CSV-Import + Abgleich-Engine + ZahlungZugeordnet-Event)
+test/                      # Vitest-Suite (46 Tests)
 ```
 
 ### 5.1 Modul-Vertrag (Plan Kap. 3.3)
@@ -123,12 +125,14 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
 
 - `audit_log` ist append-only (kein UPDATE/DELETE im Code). Getestet werden
   LOGIN/LOGOUT, KUNDEN_ANLEGEN/AENDERN, FIRMENDATEN_AENDERN,
-  EINSTELLUNG_AENDERN, TERMIN_ANLEGEN/TERMIN_AENDERN.
+  EINSTELLUNG_AENDERN, TERMIN_ANLEGEN/TERMIN_AENDERN, RECHNUNG_ANLEGEN/
+  AENDERN/FINALISIEREN, NUMMER_VERGEBEN, BANKIMPORT, ZAHLUNG_ZUORDNEN/
+  BESTAETIGEN.
 - Outbox: `enqueueEvent(tx, …)` nur **innerhalb** der fachlichen Transaktion
   (sonst keine Atomicität). Der Hintergrund-Loop (`startEventLoop`, 5 s) stellt
   zu und markiert `verarbeitet_am`. Tests decken Rollback- und Zustell-Fälle ab.
 
-## 6. API-Überblick (Phase 1)
+## 6. API-Überblick (Phase 1–4)
 
 | Methode | Pfad | Zweck | Rolle |
 |---|---|---|---|
@@ -154,13 +158,19 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
 | GET | `/api/rechnungen/:id` | Details (Positionen, Termine, Snapshots) | angemeldet |
 | PUT | `/api/rechnungen/:id` | Entwurf ändern (finalisiert: 409) | ADMIN |
 | POST | `/api/rechnungen/:id/finalisieren` | Finalisieren (Nummer + Snapshots + Event) | ADMIN |
+| POST | `/api/buchhaltung/csv-import` | Kontoauszug-CSV importieren (Abgleich läuft automatisch) | ADMIN |
+| GET | `/api/buchhaltung/zahlungen[?von=&bis=]` | Importierte Zahlungen (neueste 200) | angemeldet |
+| POST | `/api/buchhaltung/zuordnungen` | manuelle Zahlungszuordnung | ADMIN |
+| PUT | `/api/buchhaltung/zuordnungen/:id/bestaetigen` | Betrags-Vorschlag bestätigen | ADMIN |
+| GET | `/api/buchhaltung/wer-hat-bezahlt` | Kundenübersicht offen/bezahlt | angemeldet |
 
 **Event-Verträge:** Das Kalender-Modul abonniert `RechnungFinalisiert` und
 `ZahlungZugeordnet`; Payloads tragen `{ terminIds: number[] }` (plus
-`rechnungId`/`zahlungId`). `RechnungFinalisiert` wird seit Phase 3 tatsächlich
-gesendet (bei jeder Finalisierung, in derselben Transaktion wie die
-Nummernvergabe); `ZahlungZugeordnet` folgt mit Phase 4. Producer-Module andocken
-somit ohne Umbau —ereignisgesteuert nach Plan Kap. 3.1.
+`rechnungId`/`zahlungId`). Beide werden seit Phase 3/4 tatsächlich gesendet —
+`RechnungFinalisiert` bei jeder Finalisierung (in derselben Transaktion wie die
+Nummernvergabe), `ZahlungZugeordnet` bei jeder bestätigten Zahlungszuordnung
+(auto oder manuell). Weitere Producer-Module andocken ohne Umbau —
+ereignisgesteuert nach Plan Kap. 3.1.
 
 ## 7. Betrieb auf dem Synology NAS
 

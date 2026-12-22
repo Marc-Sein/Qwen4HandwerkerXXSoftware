@@ -25,7 +25,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1–3 sind implementiert** (Stand 22.12.2026, Version 0.3.0):
+**Phase 1–4 sind implementiert** (Stand 22.12.2026, Version 0.4.0):
 - Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
   Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
   Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),
@@ -39,10 +39,15 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
   Nummer (Kernel-Nummern-Service), eingefrorenen Kunde/Firma-Snapshots (GoBD)
   und `RechnungFinalisiert`-Event an das Ampelsystem; finalisierte Rechnungen
   sind nicht editierbar.
-40 Tests laufen ohne externe Dienste.
+- Phase 4 „Buchhaltung": Kontoauszug-CSV-Import (Header-Erkennung, deutsche
+   und US-Beträge), m:n-ZahlungsZuordnung mit Abgleich-Engine (Rechnungsnummer
+   im Zweck => automatisch; Betragsgleichheit => Vorschlag mit
+   Bestätigung), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?",
+   `ZahlungZugeordnet`-Event färbt Termine gruen.
+46 Tests laufen ohne externe Dienste.
 
-Noch offen: Zahlungssystem (Phase 4), Finanzübersicht (Phase 5), PDF/Druck,
-PWA-Frontend. Details und ehrliche Limits: `CHANGELOG.md` und
+Noch offen: Finanzübersicht/Dashboard (Phase 5), Mahnwesen (Phase 6),
+PDF/Druck, PWA-Frontend. Details und ehrliche Limits: `CHANGELOG.md` und
 `docs/ENTWICKLUNG.md` (Kap. 7 & 9).
 
 ## Schnellstart (Entwicklung)

@@ -654,8 +654,8 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Firmeneinstellungen & Briefkopf hinterlegen — CRUD fertig (`/api/einstellungen/firma`); echte Daten eintragen = Aufgabe des Nutzers
 - [x] Kundenanlage + Terminkalender (MVP) — fertig: `/api/kunden` + `/api/termine` mit Ampelsystem (Farbe ereignisgesteuert, nie von Hand)
 - [x] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion — fertig: `/api/rechnungen` (Entwurf vom Termin, Kunden-Pre-fill, finale Nummer transaktionssicher via Kernel-Nummern-Service; PDF/Druck fehlt noch)
-- [ ] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung)
-- [ ] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich (CSV/CAMT.052)
+- [x] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung) — fertig, ereignisgesteuert über die Outbox (`RechnungFinalisiert`, `ZahlungZugeordnet`)
+- [x] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich — fertig für CSV (`/api/buchhaltung/*`, Abgleich über Rechnungsnummer im Zweck + Betrags-Vorschlag mit Bestätigung); CAMT.052/FinTS bleibt als steckbare Zahlungsquelle offen
 - [ ] Dashboard mit Finanz-KPIs (Kontoauszüge + offene/überfällige Rechnungen)
 - [ ] Mahnwesen-Automatik: 1-Monats-Regel + Mahnung direkt an den Drucker
 - [ ] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools
@@ -668,9 +668,9 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [ ] LAN-Zugriff testen, danach VPN/Internet-Freigabe absichern
 - [ ] Jahreswechsel-Nummernkontrolle einplanen (01.01.)
 - [ ] ZUGFeRD-Export für E-Rechnung vorbereiten
-- [ ] ZahlungsZuordnung (m:n) statt direkter Zahlungsbindung
-- [ ] Rechnungs-Snapshot bei Finalisierung (unveränderlich)
-- [ ] Transactional-Outbox für Event-Bus
+- [x] ZahlungsZuordnung (m:n) statt direkter Zahlungsbindung — fertig (`zahlung_zuordnung`, AUTO/MANUELL, Bestätigung)
+- [x] Rechnungs-Snapshot bei Finalisierung (unveränderlich) — fertig (Kunde+Firma als JSON-Snapshots)
+- [x] Transactional-Outbox für Event-Bus — fertig (Outbox-Tabelle + Event-Loop)
 - [ ] Druckwarteschlange (DruckAuftrag)
 - [ ] Rechtliches Validierungsmodul (§ 14 UStG)
 - [ ] Verfahrensdokumentation + IKS (GoBD)
@@ -680,7 +680,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.3.0 (Phase 1–3 implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.4.0 (Phase 1–4 implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -689,7 +689,7 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 | 1 — Grundsystem | **Implementiert** (Backend): Login/Rollen, DB + Migrationen, Kunden-Modul, Firmeneinstellungen/Einstellungen, Audit-Log, Event-Bus mit Transactional-Outbox, Nummern-Service — Tests grün |
 | 2 — Kalender | **Implementiert** (Backend): Termine mit Kundenverknüpfung, Zeitbereichs-Abfragen, Ampelsystem ereignisgesteuert (ROT=>GELB=>GRUEN über Outbox-Events; Farbe nie von Hand) |
 | 3 — Rechnungssystem | **Implementiert** (Backend): Entwurf vom Termin (n:m `rechnung_termin`), Positionen mit Live-Summen, Finalisierung mit transaktionssicherer Nummer + Snapshots (GoBD) + `RechnungFinalisiert`-Event; PDF/Druck + Gutschrift offen |
-| 4 — Zahlungssystem | Offen |
+| 4 — Zahlungssystem | **Implementiert** (Backend): CSV-Import mit Spalten-Erkennung, m:n-ZahlungsZuordnung (AUTO über Rechnungsnummer im Zweck; Betrags-Vorschlag mit Menschenbestätigung; manuell), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?", `ZahlungZugeordnet`-Event ans Ampelsystem; CAMT.052/FinTS + Erstattungs-Edge-Cases offen |
 | 5 — Finanzübersicht | Offen |
 | 6 — Mahnwesen | Offen |
 | 7 — Steuer- & Export | Offen |
@@ -709,7 +709,13 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 - 12.3 Rechnung: Schritte 1–5 umgesetzt (Entwurfs-CRUD, Pre-fill aus Termin,
   Positionen + Live-Summen, Datenstruktur für Briefkopf; PDF-Layout/Druck als
   Schritt 6 offen), Finalisierung mit Nummernvergabe + Snapshots + Event.
-  12.4–12.7 (Druckwarteschlange, Zahlungssystem, Dashboard, Mahnwesen) offen.
+- Modul Buchhaltung (Phase 4; Kap. 12.4): Schritte 1–5 + 8 umgesetzt
+  (CSV-Upload append-only, Parsing mit Kopfzeilen-Erkennung, exakter Abgleich
+  über Rechnungsnummer, Betrags-Vorschlag, Bestätigungs-Flow => BEZAHLT +
+  Termin gruen, manuelle Zuordnung). Schritt 6 (Erstattungen) teilweise:
+  Negative Betrage werden importiert, aber noch nicht bei der Zuordnung
+  beruecksichtigt; Schritt 7 (CAMT.053) offen.
+- 12.5–12.7 (Mahnwesen, Dashboard, Steuer-Export) offen.
 
 **Bekannte Limits:** Kein Docker-Daemon auf der Entwicklungsmaschine zum
 Commit-Zeitpunkt → `Dockerfile`/`docker-compose.yml` wurden nicht gebaut/getestet

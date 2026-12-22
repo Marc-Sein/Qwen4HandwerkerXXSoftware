@@ -7,14 +7,38 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased]
 
 ### Geplant
-- Phase 4: Zahlungssystem (Kontoauszug-CSV/CAMT.052-Import, ZahlungsZuordnung
-  m:n, „Wer hat bezahlt?"-Abgleich)
-- Phase 5: Finanzübersicht/Dashboard
+- Phase 5: Finanzübersicht/Dashboard (KPI-Kacheln, überfällige Rechnungen,
+  nicht zugeordnete Zahlungen)
+- CAMT.052/053-Import und FinTS-Bank-API als steckbare Zahlungsquellen
+- Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
 - PDF-Erzeugung & Druck (Rechnung als PDF, Druckwarteschlange)
 - PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
 - Docker-Image auf dem NAS bauen und testen (Compose-Gerüst steht;
   Docker-Daemon auf der Entwicklungsmaschine: WSL-Registrierung defekt,
   Reboot steht aus)
+
+## [0.4.0] - 2026-12-22
+
+### Hinzugefügt
+- Modul „Buchhaltung" (Phase 4): `/api/buchhaltung/csv-import` —
+  Kontoauszug-CSV mit Header-Aliass-Erkennung (Datum/Buchungsdatum/Wertung,
+  Empfaenger/Auftraggeber, Zweck/Verwendungszweck), Trennzeichen-Erkennung
+  (; vs ,), deutschen und US-Betraegsen ("1.234,56", "1234.56"),
+  Datumsumstellung DD.MM.YYYY => ISO. Importe sind append-only (GoBD).
+- Abgleich-Engine: Rechnungsnummer im Verwendungszweck => AUTO-Zuordnung
+  (sofort bestaetigt); Betragsgleichheit mit genau einer offenen Rechnung =>
+  Vorschlag (Bestaetigung durch Menschen, kein Rateversuch bei Unklarheit).
+- `/api/buchhaltung/zuordnungen` (manuelle Zuordnung, ADMIN) und
+  `/api/buchhaltung/zuordnungen/:id/bestaetigen` (Vorschlag bestaetigen).
+- Jede bestaetigte Zuordnung berechnet den Zahlungsstatus der Rechnung neu
+  (OFFEN/TEILBEZAHLT/BEZAHLT) und sendet `ZahlungZugeordnet` in denselben
+  Transaktionsschritt — das Ampelsystem faerbt damit gelb => gruen.
+- `/api/buchhaltung/zahlungen[?von=&bis=]` (Importliste) und
+  `/api/buchhaltung/wer-hat-bezahlt` (Kundenuebersicht: offene/bezahlte
+  Betraege, Anzahl offener Rechnungen, Ueberfaellig-Flag).
+- Tests: 6 weitere (CSV-Parser/Datum/Betrag, Auto-Zuordnung, Vorschlag +
+  Bestaetigung, manuelle Zuordnung, Uebersicht, Fehlerfall) — Suite jetzt
+  46 Tests.
 
 ## [0.3.0] - 2026-12-22
 
