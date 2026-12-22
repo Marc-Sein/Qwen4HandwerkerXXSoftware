@@ -1,0 +1,10 @@
+{
+  "name": "mahnwesen",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Mahnwesen (Plan Kap. 4.6/12.5): 1-Monats-Regel als Scan (RechnungUeberfaellig), Mahnvorschlaege mit Textvorlagen aus den Einstellungen, Mensch bestaetigt (Mahnstufe steigt), Zahlung beendet Mahnung (ERLEDIGT), Druckwarteschlange als Uebergabe ans Druck-Modul.",
+  "eventsVerbraucht": ["RechnungUeberfaellig", "ZahlungZugeordnet"],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: Vorschlag anlegen/bestaetigen, Druckauftrag", "NUR_LESEN: lesen"],
+  "tabellen": ["mahnung", "druck_auftrag"]
+}

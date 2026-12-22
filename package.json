@@ -1,8 +1,8 @@
 {
   "name": "handwerkspro",
   "private": true,
-  "version": "0.5.0",
-  "description": "HandwerksPro — selbst gehostete Handwerker-Software (modularer Monolith; Phase 1: Grundsystem, Phase 2: Kalender, Phase 3: Rechnung, Phase 4: Buchhaltung, Phase 5: Dashboard)",
+  "version": "0.6.0",
+  "description": "HandwerksPro — selbst gehostete Handwerker-Software (modularer Monolith; Phase 1: Grundsystem, Phase 2: Kalender, Phase 3: Rechnung, Phase 4: Buchhaltung, Phase 5: Dashboard, Phase 6: Mahnwesen)",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {

@@ -80,6 +80,15 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   praefix_rechnung: "HN",
   faelligkeit_tage: "14",
   mahnfrist_tage: "30",
+  // Mahn-Textvorlagen (Plan Kap. 4.6): Platzhalter {firma}, {kunde},
+  // {nummer}, {betrag}, {tage}, {frist_ab} — werden bei der Erzeugung
+  // gerendert und auf der Mahnung eingefroren (GoBD).
+  mahn_text_stufe_1:
+    "Sehr geehrte Damen und Herren,\n\nfür die Rechnung {nummer} über {betrag} ist die Zahlung bis heute offen ({tage} Tage überfällig). Wir bitten um Überweisung bis {frist_ab}.\n\n{firma}",
+  mahn_text_stufe_2:
+    "Sehr geehrte Damen und Herren,\n\n2. Mahnung: die Rechnung {nummer} über {betrag} ist seit {tage} Tagen überfällig. Wir bitten um Zahlung bis {frist_ab}.\n\n{firma}",
+  mahn_text_stufe_3:
+    "Sehr geehrte Damen und Herren,\n\n3. Mahnung: die Rechnung {nummer} über {betrag} ist seit {tage} Tagen überfällig. Wir behalten uns das Mahnverfahren vor. Zahlung bis {frist_ab}.\n\n{firma}",
   "modul.kunden.aktiv": "1",
   "modul.einstellungen.aktiv": "1",
 });
