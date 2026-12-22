@@ -27,6 +27,10 @@ export interface ModulManifest {
 export interface ModulMigration {
   name: string;
   sql: string;
+  /** Optional: SQLite-eigener SQL (ersetzt `sql` auf SQLite) */
+  sqlite?: string;
+  /** Optional: PostgreSQL-eigener SQL (ersetzt `sql` auf PostgreSQL) */
+  postgres?: string;
 }
 
 /** Was der Kernel jedem Modul bereitstellt (nie direkter DB-Ingriff ins Kernelinnere). */

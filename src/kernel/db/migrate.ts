@@ -14,6 +14,20 @@ export interface Migration {
   name: string;
   /** SQL-Text; `{{AUTOINCREMENT}}` wird je Dialekt aufgelöst */
   sql: string;
+  /** Optionaler SQLite-eigener SQL-Text (ersetzt `sql` auf SQLite) */
+  sqlite?: string;
+  /** Optionaler PostgreSQL-eigener SQL-Text (ersetzt `sql` auf PostgreSQL) */
+  postgres?: string;
+}
+
+/** Dialekt-spezifischen SQL einer Migration auswerten (Override wins). */
+export function migrationSqlFuerDialect(
+  migration: Migration,
+  dialect: "sqlite" | "postgres",
+): string {
+  if (dialect === "postgres" && typeof migration.postgres === "string") return migration.postgres;
+  if (dialect === "sqlite" && typeof migration.sqlite === "string") return migration.sqlite;
+  return migration.sql;
 }
 
 function stripComments(sql: string): string {
@@ -42,7 +56,7 @@ export async function runMigrations(db: Db, migrations: readonly Migration[]): P
 
   for (const migration of migrations) {
     if (applied.has(migration.name)) continue;
-    const sql = renderSql(migration.sql, db.dialect);
+    const sql = renderSql(migrationSqlFuerDialect(migration, db.dialect), db.dialect);
     const statements = splitStatements(sql);
     if (statements.length === 0) {
       throw new Error(`Migration ${migration.name} ist leer.`);

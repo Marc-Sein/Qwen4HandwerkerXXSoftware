@@ -362,7 +362,7 @@ export const emailModul: HandwerkerModul = {
   manifest: manifest as unknown as HandwerkerModul["manifest"],
   migrationen: [
     { name: email0001.name, sql: email0001.sql },
-    { name: email0002.name, sql: email0002.sql },
+    { name: email0002.name, sql: email0002.sql, sqlite: email0002.sqlite, postgres: email0002.postgres },
   ],
   register: registerEmailModul,
 };
