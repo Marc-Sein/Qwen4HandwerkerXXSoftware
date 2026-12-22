@@ -13,6 +13,7 @@ import { mahnwesenModul } from "../src/modules/mahnwesen/index";
 import { exportModul } from "../src/modules/export/index";
 import { druckModul } from "../src/modules/druck/index";
 import { kiModul } from "../src/modules/ki/index";
+import { emailModul } from "../src/modules/email/index";
 import { dashboardModul } from "../src/modules/dashboard/index";
 import { buildServer } from "../src/kernel/server";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
@@ -22,7 +23,7 @@ import type { Db } from "../src/kernel/db/driver";
 
 export const TEST_PASSWORT = "TestGeheimnis123!";
 
-export const TEST_MODULE = [kundenModul, kalenderModul, rechnungModul, buchungModul, mahnwesenModul, exportModul, druckModul, kiModul, dashboardModul] as const;
+export const TEST_MODULE = [kundenModul, kalenderModul, rechnungModul, buchungModul, mahnwesenModul, exportModul, druckModul, kiModul, emailModul, dashboardModul] as const;
 
 export async function createTestDb(): Promise<Db> {
   const db = createSqliteDb(":memory:");

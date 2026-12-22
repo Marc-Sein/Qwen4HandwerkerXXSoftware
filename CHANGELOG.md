@@ -11,9 +11,30 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
 - E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen (Plan Kap. 12.6)
 - Echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3
-- Phase 9 E-Mail-Assistent (IMAP/SMTP + KI-Klassifizierung)
+- KI-Klassifikation der E-Mails (regelbasierte Klassifikation steht)
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+
+## [0.11.0] - 2026-12-22
+
+### Hinzugefügt
+- Modul „E-Mail" (Phase 9, Plan Kap. 4.10):
+  - Kernel-Dienst `src/kernel/mail/service.ts`: austauschbare `MailQuelle`
+    (imapflow + mailparser) und `MailAbsender` (nodemailer); Stub-
+    Implementationen ohne Konfiguration; regelbasierte, deterministische
+    Klassifikation (RECHNUNG/ZAHLUNG/MAHNUNG/STEUERBERATER/SONSTIGES).
+  - `POST /api/email/synchronisieren`: eingehende Mails abholen,
+    klassifizieren, routen — Zahlungsmails werden als Buchung übernommen,
+    Steuerberater-Anfragen erhalten einen vorbereiteten Antwort-Entwurf
+    (mit Uebersicht offener Rechnungen), den der Mensch sendet.
+  - `GET /api/email[/:id]`, `GET/POST /api/email/sendungen`,
+    `POST /api/email/sendungen/:id/senden` (Statusprotokoll mit Retry-Zaehler).
+  - E-Mail-Tab im PWA-Frontend; `.env.example` um MAIL_*-Schluessel ergaenzt.
+- Tests: 5 weitere — Suite jetzt 82 Tests.
+
+### Verifiziert
+- E-Mail-Endpunkte auf dem Docker-Compose-Stack gegen echtes PostgreSQL:
+  Synchronisieren mit Stub-Quelle liefert ehrliche Nullwerte, Listen leer.
 
 ## [0.10.0] - 2026-12-22
 

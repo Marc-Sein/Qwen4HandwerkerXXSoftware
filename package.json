@@ -1,8 +1,8 @@
 {
   "name": "handwerkspro",
   "private": true,
-  "version": "0.10.0",
-  "description": "HandwerksPro — selbst gehostete Handwerker-Software (modularer Monolith; Phase 1: Grundsystem, Phase 2: Kalender, Phase 3: Rechnung, Phase 4: Buchhaltung, Phase 5: Dashboard, Phase 6: Mahnwesen, Phase 7: Steuer- & Export, PDF-Druck, PWA-Frontend, Phase 8: KI-Assistent)",
+  "version": "0.11.0",
+  "description": "HandwerksPro — selbst gehostete Handwerker-Software (modularer Monolith; Phase 1: Grundsystem, Phase 2: Kalender, Phase 3: Rechnung, Phase 4: Buchhaltung, Phase 5: Dashboard, Phase 6: Mahnwesen, Phase 7: Steuer- & Export, PDF-Druck, PWA-Frontend, Phase 8: KI-Assistent, Phase 9: E-Mail-Assistent)",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
@@ -21,12 +21,17 @@
     "@fastify/cookie": "^11.0.2",
     "fastify": "^5.2.0",
     "hash-wasm": "^4.12.0",
+    "imapflow": "^2.15.1",
+    "mailparser": "^3.15.8",
+    "nodemailer": "^11.1.0",
     "pdfkit": "^0.21.0",
     "pg": "^8.13.0",
     "zod": "^3.24.0"
   },
   "devDependencies": {
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^22.10.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.11.10",
     "tsx": "^4.19.0",

@@ -100,6 +100,7 @@ const NAV = [
   ["#buchhaltung", "Buchhaltung"],
   ["#mahnwesen", "Mahnwesen"],
   ["#ki", "KI"],
+  ["#email", "E-Mail"],
   ["#einstellungen", "Einstellungen"],
 ];
 
@@ -138,6 +139,7 @@ async function render() {
     else if (hash === "#buchhaltung") await ansichtBuchhaltung(inhalt);
     else if (hash === "#mahnwesen") await ansichtMahnwesen(inhalt);
     else if (hash === "#ki") await ansichtKi(inhalt);
+    else if (hash === "#email") await ansichtEmail(inhalt);
     else if (hash === "#einstellungen") await ansichtEinstellungen(inhalt);
     else inhalt.innerHTML = meldungBox(`Unbekannte Ansicht: ${hash}`, true);
   } catch (err) {
@@ -580,6 +582,60 @@ async function ansichtKi(inhalt) {
       document.getElementById("ki-antwort").innerHTML = meldungBox(err.message, true);
     }
   });
+}
+
+// ---------------------------------------------------------------- E-Mail
+async function ansichtEmail(inhalt) {
+  const [mails, sendungen] = await Promise.all([api("/api/email"), api("/api/email/sendungen")]);
+  inhalt.innerHTML = `
+    <section class="block"><h2>E-Mail-Assistent <button id="sync" class="sekundaer">Synchronisieren</button></h2>
+      <div id="sync-ergebnis"></div>
+      ${tabelle(
+        [
+          { titel: "Datum", wert: (m) => esc(datum(m.empfangen_am)) },
+          { titel: "Von", feld: "von" },
+          { titel: "Betreff", feld: "betreff" },
+          { titel: "Klassifikation", feld: "klassifikation" },
+          { titel: "Routung", feld: "routung" },
+        ],
+        mails,
+        "Noch keine Mails."
+      )}
+    </section>
+    <section class="block"><h2>Sendungen</h2>${tabelle(
+      [
+        { titel: "ID", feld: "id" },
+        { titel: "An", feld: "an" },
+        { titel: "Betreff", feld: "betreff" },
+        { titel: "Status", feld: "status" },
+        { titel: "Versuche", feld: "versuche" },
+        { titel: "Aktion", wert: (s) => (s.status === "GESENDET" ? "" : `<button data-sende="${s.id}">Senden</button>`) },
+      ],
+      sendungen,
+      "Keine Sendungen."
+    )}</section>`;
+  document.getElementById("sync").addEventListener("click", async () => {
+    try {
+      const ergebnis = await api("/api/email/synchronisieren", "POST");
+      document.getElementById("sync-ergebnis").innerHTML = meldungBox(
+        `Neu: ${ergebnis.neu}, Zahlungen: ${ergebnis.zahlungen}, Steuer-Entwuerfe: ${ergebnis.steuerEntwuerfe} (Quelle: ${esc(ergebnis.quelle)}).`,
+        false,
+      );
+      await render();
+    } catch (err) {
+      document.getElementById("sync-ergebnis").innerHTML = meldungBox(err.message, true);
+    }
+  });
+  document.querySelectorAll("[data-sende]").forEach((knopf) =>
+    knopf.addEventListener("click", async () => {
+      try {
+        await api(`/api/email/sendungen/${knopf.dataset.sende}/senden`, "POST");
+        await render();
+      } catch (err) {
+        inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
+      }
+    }),
+  );
 }
 
 // ---------------------------------------------------------------- Einstellungen

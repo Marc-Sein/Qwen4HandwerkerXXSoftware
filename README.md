@@ -25,7 +25,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1–8 sind implementiert** (Stand 22.12.2026, Version 0.10.0):
+**Phase 1–9 sind implementiert** (Stand 22.12.2026, Version 0.11.0):
 - Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
   Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
   Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),
@@ -63,14 +63,19 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
    Ollama; Stub ohne Konfiguration), Agent-Schleife nur über Kernel-Tools
    (Termine anlegen, Rechnungen abfragen, Zahlungen vorschlagen, Dashboard
    fragen); Audit-Log mit Akteur „KI"; menschliche Bestätigung bleibt Pflicht.
-77 Tests laufen ohne externe Dienste.
+- Phase 9 „E-Mail-Assistent": IMAP-Quelle und SMTP-Absender als
+   austauschbare Interfaces (imapflow/nodemailer, Stub ohne Konfiguration);
+   eingehende Mails werden regelbasiert klassifiziert; Zahlungsmails werden
+   als Buchung übernommen; Steuerberater-Anfragen erhalten einen
+   vorbereiteten Antwort-Entwurf.
+82 Tests laufen ohne externe Dienste.
 
 Betrieb: Der Docker-Compose-Stack (app + PostgreSQL + nginx) ist auf der
 Entwicklungsmaschine gebaut und getestet — kompletter Arbeitsfluss inklusive
 Ampelsystem gegen echtes PostgreSQL verifiziert.
 
 Noch offen: echter Netzwerkdrucker, ZUGFeRD-Einbettung in PDF/A-3,
-E-Rechnungs-Empfang, E-Mail-Assistent (Phase 9), NAS-Deployment. Details und ehrliche
+E-Rechnungs-Empfang, NAS-Deployment. Details und ehrliche
 Limits: `CHANGELOG.md` und `docs/ENTWICKLUNG.md` (Kap. 7 & 9).
 
 ## Schnellstart (Entwicklung)

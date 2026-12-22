@@ -661,7 +661,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools — fertig: `src/kernel/ki/` (Provider-Interface + 4 Kernel-Tools) und Modul „KI" mit Agent-Schleife; Stub-Provider ohne Konfiguration, Evaluation auf echtem Ollama/Cloud-Modell ausstehend
 - [ ] Lokales Testmodell: Ollama auf dem NAS installieren, Qwen3.5 4B bewerten (Tempo + Tool-Calls)
 - [ ] KI-Audit-Log (Akteur KI + menschliche Bestätigung)
-- [ ] E-Mail-Anbindung (IMAP/SMTP, eigener App-Account) + KI-Klassifizierung
+- [x] E-Mail-Anbindung (IMAP/SMTP, eigener App-Account) + KI-Klassifizierung — fertig: Modul „E-Mail" mit Kernel-Dienst (imapflow/nodemailer + Stub), regelbasierte Klassifikation als Deterministen-Kern; KI-Klassifikation darueber liegt offen
 - [ ] Steuerberater-Modus: autonomer Unterlagenversand mit Autonomie-Stufen (auto/approval/read-only)
 - [x] PDF-Erzeugung & Drucktest — fertig: `/api/druck/rechnung/:id/pdf` und `/api/druck/mahnung/:id/pdf` (pdfkit), Consumer `POST /api/druck/arbeiten` mit Retry bis 3 Versuchen; echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3 offen
 - [x] Backup-Automatisierung — fertig lokal: `scripts/backup.ps1` (pg_dump/SQLite-Kopie, Aufbewahrung) + `scripts/restore.ps1` (idempotent, Restore-Test via `-ZielDb` verifiziert); NAS-Ziel via `BACKUP_DIR` später einhängen, Hyper Backup/Offsite bleiben NAS-Aufgabe
@@ -680,7 +680,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.10.0 (Phase 1–8 + PDF-Druck + PWA-Frontend implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.11.0 (Phase 1–9 + PDF-Druck + PWA-Frontend implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -694,7 +694,7 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 | 6 — Mahnwesen | **Implementiert** (Backend): 1-Monats-Regel-Scan (`RechnungUeberfaellig`), automatische Mahnvorschläge mit Textvorlagen, Mensch bestätigt (Stufe steigt), Zahlung => ERLEDIGT, Druckwarteschlange; echter Drucktreiber + PDF offen |
 | 7 — Steuer- & Export | **Implementiert** (Backend): CSV-Export für den Steuerberater (USt-Zusammenfassung + Rechnungsdetail, DATEV-fähig), ZUGFeRD/Factur-X-XML (EN16931) je finalisierter Rechnung, § 14 UStG-Prüfung vor dem Druck; E-Rechnungs-Empfang + PDF/A-3-Einbettung offen |
 | 8 — KI-Assistent | **Implementiert** (Backend): steckbarer LLM-Provider (OpenAI-kompatibel/Ollama/Stub), Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen), Agent-Schleife, Audit mit Akteur KI; Evaluation auf echtem Modell ausstehend |
-| 9 — E-Mail-Assistent | Offen |
+| 9 — E-Mail-Assistent | **Implementiert** (Backend): IMAP/SMTP als austauschbare Interfaces (imapflow/nodemailer, Stub ohne Konfiguration), regelbasierte Klassifikation, Zahlungsmails als Buchung uebernommen, Steuerberater-Entwurf mit Uebersicht offener Rechnungen; KI-Klassifikation als naechster Schritt offen |
 
 **Bauphasen (Kap. 12) — abgeschlossen:**
 - 12.1 Kernel: Schritte 1–6 umgesetzt (Gerüst+Compose, Benutzer/Login/Argon2id,
@@ -734,6 +734,12 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
   `DRUCK_AUSGABE`; Netzwerkdrucker/E-Mail/Portal später steckbar),
   Consumer `POST /api/druck/arbeiten` mit Retry bis 3 Versuchen und
   Statusprotokoll. Echter Netzwerkdrucker + ZUGFeRD-Einbettung in PDF/A-3 offen.
+- Modul KI (Phase 8; Kap. 12.6): umgesetzt — Kernel-Dienst mit LLMProvider-
+  Interface (OpenAI-kompatibel/Ollama/Stub), vier Kernel-Tools, Agent-Schleife,
+  Audit mit Akteur „KI"; Evaluation auf echtem Modell ausstehend.
+- Modul E-Mail (Phase 9; Kap. 12.8/4.10): umgesetzt — IMAP/SMTP-Interfaces
+  (imapflow/nodemailer + Stub), regelbasierte Klassifikation, Zahlungsmails
+  als Buchung, Steuerberater-Entwurf; KI-Klassifikation offen.
 - 12.7 (Kassenbuch/Verfahrensdokumentation) offen.
 - 12.9 PWA-Frontend: umgesetzt (Public-Ordner `public/`: Login, Dashboard,
   Kunden, Termine mit Ampel, Rechnungen, Buchhaltung, Mahnwesen,

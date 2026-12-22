@@ -1,0 +1,10 @@
+{
+  "name": "email",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "E-Mail-Assistent (Phase 9, Plan Kap. 4.10): IMAP-Quelle und SMTP-Absender als austauschbare Interfaces (imapflow/nodemailer, Stub ohne Konfiguration); eingehende Mails werden regelbasiert klassifiziert (RECHNUNG/ZAHLUNG/MAHNUNG/STEUERBERATER/SONSTIGES); Zahlungsmails werden als Buchung uebernommen; Steuerberater-Anfragen erhalten einen vorbereiteten Antwort-Entwurf, der Mensch sendet ihn.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: synchronisieren und senden", "NUR_LESEN: listen"],
+  "tabellen": ["email", "email_sendung"]
+}
