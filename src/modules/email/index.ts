@@ -22,28 +22,32 @@ import { imapMailQuelle, smtpAbsender, stubMailQuelle, stubAbsender } from "../.
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 
 /**
- * Quelle/Absender: Einstellungen (email_imap_host/email_smtp_host aus der
- * DB) zuerst, danach Umgebung; Passwoerter bleiben in .env; ohne Konfiguration
- * ehrliche Stubs.
+ * Quelle/Absender: Einstellungen (Hosts und Zugangsdaten aus der DB, im
+ * Browser eintippbar) zuerst, danach Umgebung; ohne Konfiguration ehrliche Stubs.
  */
 async function ausgebungAusKonfiguration(
   hole: (schluessel: string) => Promise<string>,
 ): Promise<{ quelle: MailQuelle; absender: MailAbsender }> {
   const imapHost = (await hole("email_imap_host")).trim() || (process.env.MAIL_IMAP_HOST ?? "").trim();
   const smtpHost = (await hole("email_smtp_host")).trim() || (process.env.MAIL_SMTP_HOST ?? "").trim();
+  // Zugangsdaten kommen aus den Einstellungen (Tastatur im Browser), .env nur als Fallback.
+  const imapUser = (await hole("email_imap_user")).trim() || (process.env.MAIL_IMAP_USER ?? "").trim();
+  const imapPass = (await hole("email_imap_pass")).trim() || (process.env.MAIL_IMAP_PASS ?? "").trim();
+  const smtpUser = (await hole("email_smtp_user")).trim() || (process.env.MAIL_SMTP_USER ?? "").trim();
+  const smtpPass = (await hole("email_smtp_pass")).trim() || (process.env.MAIL_SMTP_PASS ?? "").trim();
   const quelle = imapHost.length > 0
     ? imapMailQuelle({
         host: imapHost,
-        user: (process.env.MAIL_IMAP_USER ?? "").trim(),
-        pass: (process.env.MAIL_IMAP_PASS ?? "").trim(),
+        user: imapUser,
+        pass: imapPass,
         ordner: (process.env.MAIL_IMAP_ORDNER ?? "").trim() || undefined,
       })
     : stubMailQuelle([]);
   const absender = smtpHost.length > 0
     ? smtpAbsender({
         host: smtpHost,
-        user: (process.env.MAIL_SMTP_USER ?? "").trim(),
-        pass: (process.env.MAIL_SMTP_PASS ?? "").trim(),
+        user: smtpUser,
+        pass: smtpPass,
       })
     : stubAbsender();
   return { quelle, absender };

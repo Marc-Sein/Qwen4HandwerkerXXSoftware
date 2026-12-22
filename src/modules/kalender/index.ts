@@ -80,7 +80,7 @@ function inListe(dialect: "sqlite" | "postgres", anzahl: number): string {
 }
 
 export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): void {
-  const { db, logAudit, events } = ctx;
+  const { db, logAudit, events, einstellung } = ctx;
 
   // ---- Ampelsystem: Events setzen die Farbe, nie Menschenhand (Plan Kap. 4.1) ----
   events.subscribe(EVENTS.RECHNUNG_FINALISIERT, async (payload) => {
@@ -268,7 +268,13 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     const ersatzClient = (globalThis as Record<string, unknown>).__hwproKalenderClient as
       | KalenderClient
       | undefined;
-    const client = ersatzClient ?? kalenderClientAusUmgebung();
+    const client =
+      ersatzClient ??
+      kalenderClientAusUmgebung({
+        url: await einstellung("caldav_url"),
+        user: await einstellung("caldav_user"),
+        pass: await einstellung("caldav_pass"),
+      });
     if (!client) {
       return reply.code(409).send({
         fehler: "CalDAV nicht konfiguriert (CALDAV_URL, CALDAV_USER, CALDAV_PASS, CALDAV_KALENDER setzen)",

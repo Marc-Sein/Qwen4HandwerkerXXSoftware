@@ -106,10 +106,13 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             druck_ziel: "Druckziel-Name",
             nas_host: "NAS-Host",
             backup_dir: "Backup-Ordner",
+            caldav_url: "CalDAV-URL",
+            caldav_user: "CalDAV-Benutzer",
+            caldav_pass: "CalDAV-Passwort",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="CalDAV (Kalender-NAS-Sync): URL/Benutzer/Passwort über CALDAV_* in .env."
+          hinweis="Kalender-NAS-Sync (CalDAV): Werte direkt hier eintippen — keine .env nötig."
         />
       </Abschnitt>
 
@@ -120,11 +123,15 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           laeuft={speichernLaeuft}
           werte={{
             email_imap_host: "IMAP-Host",
+            email_imap_user: "IMAP-Benutzer",
+            email_imap_pass: "IMAP-Passwort",
             email_smtp_host: "SMTP-Host",
+            email_smtp_user: "SMTP-Benutzer",
+            email_smtp_pass: "SMTP-Passwort",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Benutzer/Passwort: MAIL_IMAP_USER, MAIL_IMAP_PASS, MAIL_SMTP_USER, MAIL_SMTP_PASS in .env."
+          hinweis="Zugangsdaten direkt hier eintippen — keine .env nötig."
         />
       </Abschnitt>
 
@@ -328,7 +335,16 @@ function KiForm({
   onSpeichern: (w: Record<string, string>) => void;
 }) {
   const [felder, setFelder] = useState<Record<string, string>>({});
-  useEffect(() => setFelder({ ki_provider: current.ki_provider ?? "", ki_base_url: current.ki_base_url ?? "", ki_model: current.ki_model ?? "" }), [current]);
+  useEffect(
+    () =>
+      setFelder({
+        ki_provider: current.ki_provider ?? "",
+        ki_base_url: current.ki_base_url ?? "",
+        ki_model: current.ki_model ?? "",
+        ki_api_key: current.ki_api_key ?? "",
+      }),
+    [current],
+  );
   return (
     <form
       className="grid grid-cols-2 gap-3"
@@ -348,8 +364,11 @@ function KiForm({
       <div className="col-span-2">
         <Feld label="Base-URL"><input className={eingabeKlasse} value={felder.ki_base_url ?? ""} onChange={(e) => setFelder((f) => ({ ...f, ki_base_url: e.target.value }))} placeholder="z. B. http://nas.local:11434/v1" /></Feld>
       </div>
+      <div className="col-span-2">
+        <Feld label="API-Key"><input className={eingabeKlasse} value={felder.ki_api_key ?? ""} onChange={(e) => setFelder((f) => ({ ...f, ki_api_key: e.target.value }))} placeholder="schlüssel hier eintippen" /></Feld>
+      </div>
       <div className="col-span-2 flex items-end justify-end gap-2">
-        <p className="flex-1 text-[11.5px] text-muted">API-Key: KI_API_KEY in .env.</p>
+        <p className="flex-1 text-[11.5px] text-muted">Alle Werte direkt hier speichern — keine .env nötig.</p>
         {admin ? <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button> : <span className="text-[12px] text-muted">Nur Admin kann ändern.</span>}
       </div>
     </form>

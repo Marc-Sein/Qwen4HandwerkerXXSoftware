@@ -25,15 +25,16 @@ Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen)
 rate nicht ueber Zahlen. Zahlungsvorschlaege bestaetigt spaeter der Mensch.`;
 
 /**
- * Provider-Auswahl: Einstellungen (ki_provider/ki_base_url/ki_model aus der
- * DB) zuerst, danach Umgebung, sonst ehrlicher Stub. API-Key bleibt in .env.
+ * Provider-Auswahl: Einstellungen (ki_provider/ki_base_url/ki_model/ki_api_key
+ * aus der DB) zuerst, danach Umgebung, sonst ehrlicher Stub.
  */
 async function providerAusKonfiguration(db: Db, hole: (k: string) => Promise<string>): Promise<LlmProvider> {
   const providerSchluessel = (await hole("ki_provider")).trim();
   if (providerSchluessel.length === 0) return providerAusUmgebung();
   const baseUrl = (await hole("ki_base_url")).trim();
   const model = (await hole("ki_model")).trim();
-  const apiKey = process.env.KI_API_KEY;
+  // API-Key aus den Einstellungen (Tastatur im Browser), .env nur als Fallback.
+  const apiKey = (await hole("ki_api_key")).trim() || process.env.KI_API_KEY;
   if (providerSchluessel === "openai") {
     return openaiProvider({
       baseUrl: baseUrl.length > 0 ? baseUrl : "https://api.openai.com/v1",

@@ -202,14 +202,19 @@ export function stubKalenderClient(
   };
 }
 
-/** Client aus Umgebung oder null, wenn CALDAV_URL leer ist. */
-export function kalenderClientAusUmgebung(): KalenderClient | null {
-  const url = (process.env.CALDAV_URL ?? "").trim();
+/**
+ * Client aus den Einstellungen (ueberschreibungen, im Browser eintippbar) oder
+ * aus der Umgebung; null, wenn keine URL bekannt ist.
+ */
+export function kalenderClientAusUmgebung(
+  ueberschreibungen: { url?: string; user?: string; pass?: string; kalender?: string } = {},
+): KalenderClient | null {
+  const url = (ueberschreibungen.url ?? "").trim() || (process.env.CALDAV_URL ?? "").trim();
   if (url.length === 0) return null;
   return calDavClient({
     url,
-    user: (process.env.CALDAV_USER ?? "").trim(),
-    pass: (process.env.CALDAV_PASS ?? "").trim(),
-    kalender: (process.env.CALDAV_KALENDER ?? "Kalender").trim(),
+    user: (ueberschreibungen.user ?? "").trim() || (process.env.CALDAV_USER ?? "").trim(),
+    pass: (ueberschreibungen.pass ?? "").trim() || (process.env.CALDAV_PASS ?? "").trim(),
+    kalender: (ueberschreibungen.kalender ?? "").trim() || (process.env.CALDAV_KALENDER ?? "Kalender").trim(),
   });
 }

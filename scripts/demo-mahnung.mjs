@@ -10,7 +10,7 @@ async function req(pfad, methode = "GET", body) {
   if (!res.ok) throw new Error(`${pfad} -> ${res.status} ${await res.text()}`);
   return res.status === 204 ? null : res.json();
 }
-await req("/api/auth/login", "POST", { name: "admin", passwort: "vg49rm8wuk7lfaqzpio5" });
+await req("/api/auth/login", "POST", { name: "admin", passwort: "admin" });
 const k = await req("/api/mahnwesen/vorschlaege");
 console.log("Kandidaten:", k.kandidaten.map((x) => `${x.nummer} (${x.tageUeberfaellig} Tage)`));
 for (const c of k.kandidaten) await req(`/api/mahnwesen/vorschlaege/${c.rechnungId}`, "POST", {});

@@ -21,7 +21,7 @@ async function req(pfad, methode = "GET", body) {
 
 (async () => {
   // Login
-  await req("/api/auth/login", "POST", { name: "admin", passwort: "vg49rm8wuk7lfaqzpio5" });
+  await req("/api/auth/login", "POST", { name: "admin", passwort: "admin" });
 
   // Firma
   await req("/api/einstellungen/firma", "PUT", {
