@@ -1,4 +1,4 @@
-?# Qwen4HandwerkerXXSoftware
+# Qwen4HandwerkerXXSoftware
 
 Selbstgebaute Handwerker-Software („HandwerksPro") — theoretisches Design,
 Wartungs- & Erweiterungsplan **und** die Umsetzung als modularer Monolith.
@@ -26,7 +26,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1–9 sind implementiert** (Stand 22.12.2026, Version 0.14.0):
+**Phase 1–9 sind implementiert** (Stand 22.12.2026, Version 0.15.0):
 - Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
   Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
   Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),
