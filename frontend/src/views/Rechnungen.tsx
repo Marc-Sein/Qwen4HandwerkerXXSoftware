@@ -141,6 +141,8 @@ function RechnungsEditor({
   const [gate, setGate] = useState(false);
   const [nummer, setNummer] = useState<string | null>(null);
   const [schreibbar, setSchreibbar] = useState(true);
+  const [empfaangerText, setEmpfaangerText] = useState("");
+  const [sucheOffen, setSucheOffen] = useState(false);
   const briefRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -193,6 +195,27 @@ function RechnungsEditor({
 
   const kunde = kunden.find((k) => String(k.id) === kundeId);
   const kleinunternehmer = firma?.kleinunternehmer === true;
+
+  // Das Eingabefeld zeigt den Namen des gewählten Kunden; Tippen macht die Auswahl
+  // wieder zunichte, bis ein Treffer bestätigt wird.
+  useEffect(() => {
+    const k = kunden.find((x) => String(x.id) === kundeId);
+    if (k) setEmpfaangerText(`${k.vorname} ${k.nachname}`);
+  }, [kunden, kundeId]);
+
+  const kundenTreffer = useMemo(() => {
+    const q = empfaangerText.trim().toLowerCase();
+    if (!q || !sucheOffen) return [] as Kunde[];
+    const aktuell = kunden.find((x) => String(x.id) === kundeId);
+    if (aktuell && `${aktuell.vorname} ${aktuell.nachname}`.toLowerCase() === q) return [];
+    return kunden
+      .filter((x) => {
+        const name = `${x.vorname} ${x.nachname}`.toLowerCase();
+        const nr = (x.nummer ?? "").toLowerCase();
+        return name.includes(q) || nr.includes(q);
+      })
+      .slice(0, 8);
+  }, [empfaangerText, kunden, kundeId, sucheOffen]);
 
   const summen = useMemo(() => {
     let netto = 0;
@@ -294,22 +317,51 @@ function RechnungsEditor({
     <>
       {/* Leiste: Empfänger und Formatierung — ohne Belehrung */}
       <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
-        <div className="min-w-[200px] flex-1">
+        <div className="relative min-w-[200px] flex-1">
           <Feld label="Empfänger">
-            <select
+            <input
               className={eingabeKlasse}
-              value={kundeId}
-              onChange={(e) => setKundeId(e.target.value)}
+              value={empfaangerText}
+              placeholder="Kundenname oder Kundennummer — ein Wort tippen"
               disabled={!schreibbar}
-            >
-              <option value="">— wählen —</option>
-              {kunden.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.vorname} {k.nachname}
-                </option>
-              ))}
-            </select>
+              onChange={(e) => {
+                setEmpfaangerText(e.target.value);
+                setKundeId("");
+                setSucheOffen(true);
+              }}
+              onFocus={() => setSucheOffen(true)}
+              onBlur={() => setSucheOffen(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && kundenTreffer[0]) {
+                  e.preventDefault();
+                  setKundeId(String(kundenTreffer[0].id));
+                  setSucheOffen(false);
+                }
+                if (e.key === "Escape") setSucheOffen(false);
+              }}
+            />
           </Feld>
+          {sucheOffen && kundenTreffer.length > 0 && (
+            <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-xl border border-line bg-surface p-1 shadow-pop">
+              {kundenTreffer.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] hover:bg-surface-soft"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setKundeId(String(k.id));
+                    setSucheOffen(false);
+                  }}
+                >
+                  <span className="font-medium">
+                    {k.vorname} {k.nachname}
+                  </span>
+                  <span className="text-muted">{k.nummer ?? ""}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {schreibbar && (
