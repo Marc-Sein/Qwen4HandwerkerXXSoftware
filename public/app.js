@@ -657,14 +657,14 @@ function zeitGitterHtml(von, tage, nachTag, admin, heuteSchluessel, ausgewaehlt)
     const gewaehlt = schluessel === ausgewaehlt ? "ausgewaehlt" : "";
     spalten.push(
       `<div class="zeit-spalte ${heute} ${gewaehlt}" data-tag="${schluessel}">` +
-        `<div class="zeit-spalte-kopf"><button class="zeit-spalte-datum" data-tagwahl="${schluessel}">${worte[i % 7]} ${tag.getDate()}.${String(tag.getMonth() + 1).padStart(2, "0")}.</button></div>` +
+        `<div class="zeit-spalte-kopf"><button class="zeit-spalte-datum" data-tagwahl="${schluessel}">${worte[tage === 1 ? (tag.getDay() + 6) % 7 : i % 7]} ${tag.getDate()}.${String(tag.getMonth() + 1).padStart(2, "0")}.</button></div>` +
         `<div class="zeit-spalte-flaeche" data-tag="${schluessel}">` +
           events.map((t) => terminBlockHtml(t, admin, layout)).join("") +
         `</div>` +
         `</div>`,
     );
   }
-  return `<div class="zeitgitter">${spalten.join("")}</div>`;
+  return `<div class="zeitgitter${tage === 1 ? " eins" : ""}">${spalten.join("")}</div>`;
 }
 
 async function ansichtTermine(inhalt) {

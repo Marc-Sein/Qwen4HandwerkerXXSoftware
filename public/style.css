@@ -579,3 +579,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .zeit-spalte-flaeche { min-height: 560px; }
   .kalender-suche { width: 110px; }
 }
+
+.zeitgitter.eins { grid-template-columns: 1fr; }
+:root[data-theme="dark"] button.sekundaer, :root[data-theme="dark"] .sekundaer { background: #2a2d31; color: var(--text); border: 1px solid #45484d; }
+:root[data-theme="dark"] .sekundaer:hover { background: #34373c; }
+:root[data-theme="dark"] .side-nav a.aktiv { background: #1d6fd8; }
