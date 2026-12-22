@@ -1,6 +1,6 @@
 /** Rechnungen — Office-Tabelle mit Filtern, Detail-Drawer und Rechnungs-Editor. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bold, FileText, Italic, List, Plus, Trash2, Underline, Wand2 } from "lucide-react";
+import { Bold, FileText, Italic, List, Trash2, Underline, Wand2 } from "lucide-react";
 import { api } from "../api";
 import { useRoute } from "../router";
 import { datum, money } from "../format";
@@ -379,6 +379,7 @@ function RechnungsEditor({
   const [fehler, setFehler] = useState<string | null>(null);
   const [lade, setLade] = useState(false);
   const [geladen, setGeladen] = useState(false);
+  const [gate, setGate] = useState(false);
   const briefRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -458,7 +459,6 @@ function RechnungsEditor({
   };
 
   const checks = rechtlicheChecks({ kunde, firma, datum, leistung, positionen });
-  const alleOk = checks.every((c) => c.ok);
 
   const speichern = async (finalisieren: boolean) => {
     setLade(true);
@@ -507,216 +507,238 @@ function RechnungsEditor({
   if (!offen) return null;
 
   const firmaZeilen = [firma?.strasse, `${firma?.plz ?? ""} ${firma?.ort ?? ""}`.trim()].filter(Boolean);
+  const firmaKontakt = [firma?.telefon, firma?.email].filter(Boolean).join(" · ");
   const kundeZeilen = [
     kunde?.hsnummer ? `${kunde.strasse ?? ""} ${kunde.hsnummer}` : kunde?.strasse,
     `${kunde?.plz ?? ""} ${kunde?.ort ?? ""}`.trim(),
   ].filter(Boolean);
   const erstePos = positionen.find((p) => p.beschreibung.trim());
+  const fehlend = checks.filter((c) => !c.ok);
+  const footerZeilen = [
+    firma?.bank ? `Bankverbindung: ${firma.bank}` : "",
+    firma?.steuer_nr ? `Steuernummer: ${firma.steuer_nr}` : "",
+    firma?.ust_id ? `USt-IdNr.: ${firma.ust_id}` : "",
+  ].filter(Boolean);
+
+  const finalisierenKlick = () => {
+    if (fehlend.length > 0) {
+      setGate(true);
+      return;
+    }
+    void speichern(true);
+  };
 
   return (
     <Dialog
       offen
       onSchliessen={onSchliessen}
-      titel={bearbeitungId === null ? "Neue Rechnung schreiben" : "Rechnung schreiben"}
-      breite="sm:max-w-5xl"
+      titel={bearbeitungId === null ? "Neue Rechnung" : "Rechnung"}
+      breite="sm:max-w-4xl"
     >
-      <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
-        {/* ---- Links: Kopf, Brief-Editor, Positionen ---- */}
-        <div className="flex flex-col gap-3">
-          {fehler && (
-            <p className="rounded-xl border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger">{fehler}</p>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <Feld label="Empfänger">
-              <select className={eingabeKlasse} value={kundeId} onChange={(e) => setKundeId(e.target.value)}>
-                <option value="">— wählen —</option>
-                {kunden.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.vorname} {k.nachname}
-                  </option>
-                ))}
-              </select>
-            </Feld>
-            <Feld label="Leistungsdatum">
-              <input type="date" className={eingabeKlasse} value={leistung} onChange={(e) => setLeistung(e.target.value)} />
-            </Feld>
-            <Feld label="Rechnungsdatum">
-              <input type="date" className={eingabeKlasse} value={datum} onChange={(e) => setDatum(e.target.value)} />
-            </Feld>
-            <Feld label="Fällig am">
-              <input type="date" className={eingabeKlasse} value={faellig} onChange={(e) => setFaellig(e.target.value)} />
-            </Feld>
-          </div>
-
-          <div className="rounded-[20px] border border-line bg-surface p-3">
-            <div className="mb-2 flex flex-wrap items-center gap-1.5">
-              <IconButton label="Fett" icon={Bold} onClick={() => formatieren("bold")} />
-              <IconButton label="Kursiv" icon={Italic} onClick={() => formatieren("italic")} />
-              <IconButton label="Unterstreichen" icon={Underline} onClick={() => formatieren("underline")} />
-              <IconButton label="Aufzählung" icon={List} onClick={() => formatieren("insertUnorderedList")} />
-              <span className="flex-1" />
-              <Button klein variante="sekundaer" onClick={() => einfuegen(`${anredeText(kunde)},<br><br>`)}>
-                Anrede
-              </Button>
-              <Button
-                klein
-                variante="sekundaer"
-                onClick={() => einfuegen(`<br><br>Mit freundlichen Grüßen<br>${firma?.name ?? ""}`)}
-              >
-                Gruß
-              </Button>
-            </div>
-            <div
-              ref={briefRef}
-              contentEditable
-              suppressContentEditableWarning
-              role="textbox"
-              aria-multiline="true"
-              aria-label="Brief an den Kunden"
-              className={cx(eingabeKlasse, "min-h-[200px] whitespace-pre-wrap p-3 text-[13.5px] leading-relaxed")}
-              onInput={(e) => setBriefHtml((e.target as HTMLDivElement).innerHTML)}
-            />
-            <p className="mt-1.5 text-[11.5px] text-muted">
-              Hier schreiben Sie dem Kunden einen echten Brief — Anrede, Text, Gruß. Die Leistungen stehen darunter
-              als Tabelle.
-            </p>
-          </div>
-
-          <div className="rounded-[20px] border border-line">
-            <div className="grid grid-cols-[1fr_70px_110px_70px_36px] gap-2 border-b border-line bg-surface-soft px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              <span>Leistung</span>
-              <span className="text-right">Menge</span>
-              <span className="text-right">Einzelpreis</span>
-              <span className="text-right">USt %</span>
-              <span />
-            </div>
-            {positionen.map((p, i) => (
-              <div key={i} className="grid grid-cols-[1fr_70px_110px_70px_36px] items-center gap-2 px-2 py-1.5">
-                <input
-                  className={cx(eingabeKlasse, "h-9")}
-                  placeholder="z. B. Sanierungsarbeiten Badezimmer"
-                  value={p.beschreibung}
-                  onChange={(e) => setzen(i, "beschreibung", e.target.value)}
-                />
-                <input className={cx(eingabeKlasse, "h-9 text-right")} inputMode="decimal" value={p.menge} onChange={(e) => setzen(i, "menge", e.target.value)} />
-                <input className={cx(eingabeKlasse, "h-9 text-right")} inputMode="decimal" placeholder="0,00" value={p.einzelpreis} onChange={(e) => setzen(i, "einzelpreis", e.target.value)} />
-                <input className={cx(eingabeKlasse, "h-9 text-right")} inputMode="numeric" value={p.ustSatz} onChange={(e) => setzen(i, "ustSatz", e.target.value)} />
-                <IconButton
-                  label="Position entfernen"
-                  icon={Trash2}
-                  onClick={() => setPositionen((ps) => ps.filter((_, idx) => idx !== i))}
-                />
-              </div>
-            ))}
-          </div>
-          <Button
-            variante="sekundaer"
-            klein
-            icon={Plus}
-            className="self-start"
-            onClick={() => setPositionen((ps) => [...ps, { beschreibung: "", menge: "1", einzelpreis: "", ustSatz: "19" }])}
-          >
-            Position hinzufügen
-          </Button>
-
-          <div className="flex justify-end gap-6 rounded-xl bg-surface-soft px-4 py-3 text-[13.5px]">
-            <p><span className="text-muted">Netto:</span> <span className="font-semibold">{money(summen.netto)}</span></p>
-            <p><span className="text-muted">USt:</span> <span className="font-semibold">{money(summen.ust)}</span></p>
-            <p><span className="text-muted">Brutto:</span> <span className="font-semibold">{money(summen.brutto)}</span></p>
-          </div>
+      {/* Leiste: Empfänger, Datum, Formatierung — ohne Belehrung */}
+      <div className="mb-3 flex flex-wrap items-end gap-2">
+        <div className="min-w-[200px] flex-1">
+          <Feld label="Empfänger">
+            <select className={eingabeKlasse} value={kundeId} onChange={(e) => setKundeId(e.target.value)}>
+              <option value="">— wählen —</option>
+              {kunden.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.vorname} {k.nachname}
+                </option>
+              ))}
+            </select>
+          </Feld>
         </div>
-
-        {/* ---- Rechts: Rechtscheck + Live-Vorschau ---- */}
-        <div className="flex flex-col gap-3">
-          <div className="rounded-[20px] border border-line bg-surface p-3">
-            <p className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-muted">Recht (Finanzamt)</p>
-            <ul className="flex flex-col gap-1">
-              {checks.map((c, i) => (
-                <li key={i} className="flex items-center gap-2 text-[12.5px]">
-                  <span className={cx("h-2 w-2 shrink-0 rounded-full", c.ok ? "bg-success" : "bg-danger")} />
-                  <span className={c.ok ? "text-ink-soft" : "text-danger"}>{c.text}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="rounded-[20px] border border-line bg-surface-soft p-4 text-[12.5px] leading-relaxed">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Vorschau</p>
-            <p className="mt-2 font-semibold">{firma?.name ?? ""}</p>
-            {firmaZeilen.map((z, i) => (
-              <p key={i} className="text-muted">{z}</p>
-            ))}
-            <div className="mt-3 text-right">
-              <p className="font-semibold">{kunde ? `${kunde.vorname} ${kunde.nachname}` : "Empfänger"}</p>
-              {kundeZeilen.map((z, i) => (
-                <p key={i} className="text-muted">{z}</p>
-              ))}
-            </div>
-            <p className="mt-3 text-right text-muted">
-              {firma?.ort ? `${firma.ort}, ` : ""}
-              {datum ? datum.split("-").reverse().join(".") : ""}
-            </p>
-            <p className="mt-3 font-semibold">
-              Rechnung — {erstePos?.beschreibung ?? "Leistung"}
-            </p>
-            <div
-              className="mt-2"
-              dangerouslySetInnerHTML={{
-                __html: briefHtml || '<span class="text-muted">Ihr Brief an den Kunden erscheint hier.</span>',
-              }}
-            />
-            <table className="mt-3 w-full text-[11.5px]">
-              <thead>
-                <tr className="text-muted">
-                  <th className="text-left">Leistung</th>
-                  <th className="text-right">Menge</th>
-                  <th className="text-right">Netto</th>
-                </tr>
-              </thead>
-              <tbody>
-                {positionen
-                  .filter((p) => p.beschreibung.trim())
-                  .map((p, i) => (
-                    <tr key={i}>
-                      <td>{p.beschreibung}</td>
-                      <td className="text-right tabular-nums">{p.menge}</td>
-                      <td className="text-right tabular-nums">
-                        {money(Number(p.menge || 0) * Number(p.einzelpreis || 0))}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-            <div className="mt-2 flex justify-end gap-4">
-              <span>Netto {money(summen.netto)}</span>
-              <span>USt {money(summen.ust)}</span>
-              <span className="font-semibold">Brutto {money(summen.brutto)}</span>
-            </div>
-            {kleinunternehmer && (
-              <p className="mt-2 text-muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
-            )}
-          </div>
+        <div className="w-[150px]">
+          <Feld label="Datum">
+            <input type="date" className={eingabeKlasse} value={datum} onChange={(e) => setDatum(e.target.value)} />
+          </Feld>
+        </div>
+        <div className="w-[150px]">
+          <Feld label="Leistung am">
+            <input type="date" className={eingabeKlasse} value={leistung} onChange={(e) => setLeistung(e.target.value)} />
+          </Feld>
+        </div>
+        <div className="w-[150px]">
+          <Feld label="Fällig">
+            <input type="date" className={eingabeKlasse} value={faellig} onChange={(e) => setFaellig(e.target.value)} />
+          </Feld>
+        </div>
+        <span className="mb-1 hidden h-8 w-px bg-line sm:block" />
+        <div className="flex items-center gap-1 pb-1">
+          <IconButton label="Fett" icon={Bold} onClick={() => formatieren("bold")} />
+          <IconButton label="Kursiv" icon={Italic} onClick={() => formatieren("italic")} />
+          <IconButton label="Unterstreichen" icon={Underline} onClick={() => formatieren("underline")} />
+          <IconButton label="Aufzählung" icon={List} onClick={() => formatieren("insertUnorderedList")} />
+          <span className="mx-1 h-6 w-px bg-line" />
+          <Button klein variante="sekundaer" onClick={() => einfuegen(`${anredeText(kunde)},<br><br>`)}>
+            Anrede
+          </Button>
+          <Button
+            klein
+            variante="sekundaer"
+            onClick={() => einfuegen(`<br><br>Mit freundlichen Grüßen<br>${firma?.name ?? ""}`)}
+          >
+            Gruß
+          </Button>
         </div>
       </div>
 
-      {!alleOk && (
-        <p className="mt-3 text-[12px] text-amber">
-          Rechtscheck noch unvollständig — Finalisieren ist möglich, aber bitte die roten Punkte oben beachten.
-        </p>
+      {fehler && (
+        <p className="mb-3 rounded-xl border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger">{fehler}</p>
       )}
+
+      {/* Das Blatt: die Rechnung selbst — wie in einem Textverarbeitungsprogramm */}
+      <div className="glanz panel-glow rounded-[20px] border border-line bg-surface px-5 py-5 sm:px-9 sm:py-7">
+        <div className="flex flex-wrap justify-between gap-6">
+          <div>
+            <p className="text-[15px] font-semibold tracking-tight">{firma?.name ?? ""}</p>
+            {firmaZeilen.map((z, i) => (
+              <p key={i} className="text-[12.5px] text-muted">{z}</p>
+            ))}
+            {firmaKontakt && <p className="text-[12.5px] text-muted">{firmaKontakt}</p>}
+          </div>
+          <div className="text-right">
+            <p className="text-[13px] font-semibold">{kunde ? `${kunde.vorname} ${kunde.nachname}` : ""}</p>
+            {kundeZeilen.map((z, i) => (
+              <p key={i} className="text-[12.5px] text-muted">{z}</p>
+            ))}
+          </div>
+        </div>
+
+        <p className="mt-5 text-right text-[13px] text-muted">
+          {firma?.ort ? `${firma.ort}, ` : ""}
+          {datum ? datum.split("-").reverse().join(".") : ""}
+        </p>
+
+        <p className="mt-5 text-[14px] font-semibold tracking-tight">Rechnung — {erstePos?.beschreibung ?? ""}</p>
+
+        <div
+          ref={briefRef}
+          contentEditable
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Rechnungstext"
+          className="mt-3 min-h-[180px] w-full whitespace-pre-wrap text-[13.5px] leading-relaxed outline-none"
+          onInput={(e) => setBriefHtml((e.target as HTMLDivElement).innerHTML)}
+        />
+
+        <table className="mt-5 w-full border-collapse text-[12.5px]">
+          <thead>
+            <tr className="border-b border-line text-[10.5px] uppercase tracking-wider text-muted">
+              <th className="py-1.5 text-left font-medium">Leistung</th>
+              <th className="w-[64px] text-right font-medium">Menge</th>
+              <th className="w-[92px] text-right font-medium">Einzelpreis</th>
+              <th className="w-[56px] text-right font-medium">USt %</th>
+              <th className="w-[92px] text-right font-medium">Netto</th>
+              <th className="w-[30px]" />
+            </tr>
+          </thead>
+          <tbody>
+            {positionen.map((p, i) => (
+              <tr key={i} className="border-b border-line/60 align-top">
+                <td className="py-1 pr-2">
+                  <input
+                    className="w-full bg-transparent text-[12.5px] outline-none placeholder:text-muted/50"
+                    placeholder="Leistung"
+                    value={p.beschreibung}
+                    onChange={(e) => setzen(i, "beschreibung", e.target.value)}
+                  />
+                </td>
+                <td className="py-1">
+                  <input
+                    className="w-full bg-transparent text-right text-[12.5px] outline-none"
+                    inputMode="decimal"
+                    value={p.menge}
+                    onChange={(e) => setzen(i, "menge", e.target.value)}
+                  />
+                </td>
+                <td className="py-1">
+                  <input
+                    className="w-full bg-transparent text-right text-[12.5px] outline-none"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={p.einzelpreis}
+                    onChange={(e) => setzen(i, "einzelpreis", e.target.value)}
+                  />
+                </td>
+                <td className="py-1">
+                  <input
+                    className="w-full bg-transparent text-right text-[12.5px] outline-none"
+                    inputMode="numeric"
+                    value={p.ustSatz}
+                    onChange={(e) => setzen(i, "ustSatz", e.target.value)}
+                  />
+                </td>
+                <td className="py-1 text-right tabular-nums">
+                  {money(Number(p.menge || 0) * Number(p.einzelpreis || 0))}
+                </td>
+                <td className="py-1 text-right">
+                  <IconButton
+                    label="Zeile entfernen"
+                    icon={Trash2}
+                    onClick={() => setPositionen((ps) => ps.filter((_, idx) => idx !== i))}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <button
+          type="button"
+          className="mt-1.5 text-[12px] text-muted transition hover:text-ink"
+          onClick={() => setPositionen((ps) => [...ps, { beschreibung: "", menge: "1", einzelpreis: "", ustSatz: "19" }])}
+        >
+          + Zeile
+        </button>
+
+        <div className="mt-4 flex flex-col items-end gap-0.5 text-[13px]">
+          <p className="text-muted">
+            Netto: <span className="tabular-nums text-ink">{money(summen.netto)}</span>
+          </p>
+          {!kleinunternehmer && (
+            <p className="text-muted">
+              Umsatzsteuer: <span className="tabular-nums text-ink">{money(summen.ust)}</span>
+            </p>
+          )}
+          <p className="font-semibold">
+            Gesamtbetrag: <span className="tabular-nums">{money(summen.brutto)}</span>
+          </p>
+          {kleinunternehmer && (
+            <p className="text-[11.5px] text-muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+          )}
+        </div>
+
+        {footerZeilen.length > 0 && (
+          <p className="mt-6 border-t border-line pt-2 text-[11px] text-muted">{footerZeilen.join(" · ")}</p>
+        )}
+      </div>
 
       <div className="mt-4 flex justify-end gap-2">
         <Button variante="sekundaer" onClick={onSchliessen}>
           Schließen
         </Button>
         <Button variante="sekundaer" lade={lade} onClick={() => speichern(false)}>
-          Als Entwurf speichern
+          Entwurf speichern
         </Button>
-        <Button lade={lade} onClick={() => speichern(true)}>
-          Speichern &amp; finalisieren
+        <Button lade={lade} onClick={finalisierenKlick}>
+          Finalisieren
         </Button>
       </div>
+
+      <BestaetigungsDialog
+        offen={gate}
+        titel="Pflichtangaben fehlen noch"
+        text={`Für eine ordnungsgemäße Rechnung fehlen: ${fehlend.map((f) => f.text).join(", ")}.`}
+        bestaetigenLabel="Trotzdem finalisieren"
+        lade={lade}
+        onAbbrechen={() => setGate(false)}
+        onBestaetige={async () => {
+          setGate(false);
+          await speichern(true);
+        }}
+      />
     </Dialog>
   );
 }
