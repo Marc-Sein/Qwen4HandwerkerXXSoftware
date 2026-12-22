@@ -8,6 +8,7 @@ export interface AnsichtProps {
 
 export interface Kunde {
   id: number;
+  nummer?: string;
   anrede?: string;
   vorname: string;
   nachname: string;

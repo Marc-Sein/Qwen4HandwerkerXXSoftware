@@ -172,16 +172,19 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     const faellig = e.faellig ?? plusTage(datum, Number.isFinite(faelligkeitTage) && faelligkeitTage > 0 ? faelligkeitTage : 14);
     const jahr = Number(datum.slice(0, 4));
     const summen = berechneSummen(e.positionen);
+    const praefix = (await einstellung("praefix_rechnung")).trim() || "HN";
 
-    const id = await db.transaction(async (tx) => {
+    const angelegt = await db.transaction(async (tx) => {
+      // Einmalige, fortlaufende Rechnungsnummer — schon beim Entwurf (GoBD: nie doppelt).
+      const vergabe = await naechsteNummer(tx, jahr, praefix);
       const inserted = await tx.one<{ id: number }>(
         `INSERT INTO rechnung (kunde_id, datum, leistung_datum, faellig, jahr, netto, ust, brutto,
-                               waehrung, notiz, brief, erstellt_von, erstellt_am, status, druck_status, zahlungsstatus, mahnstufe)
-         VALUES (${placeholders(db.dialect, 13)}, 'ENTWURF', 'OFFEN', 'OFFEN', 0)
+                               waehrung, notiz, brief, nummer, erstellt_von, erstellt_am, status, druck_status, zahlungsstatus, mahnstufe)
+         VALUES (${placeholders(db.dialect, 14)}, 'ENTWURF', 'OFFEN', 'OFFEN', 0)
          RETURNING id`,
         [
           kundeId, datum, e.leistungDatums ?? null, faellig, jahr,
-          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "", e.brief ?? "",
+          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "", e.brief ?? "", vergabe.nummer,
           wer, nowIso(),
         ],
       );
@@ -202,8 +205,9 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
           [neueId, terminId],
         );
       }
-      return neueId;
+      return { id: neueId, nummer: vergabe.nummer };
     });
+    const id = angelegt.id;
 
     await logAudit({
       benutzer: wer,
@@ -211,7 +215,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       objekt: `rechnung:${id}`,
       detail: { kundeId, summen },
     });
-    return reply.code(201).send({ id, nummer: null, status: "ENTWURF", ...summen });
+    return reply.code(201).send({ id, nummer: angelegt.nummer, status: "ENTWURF", ...summen });
   });
 
   // ---- Liste ----
@@ -402,7 +406,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       return reply.code(400).send({ fehler: "Ungültige ID" });
     }
     const vorhanden = await db.one<RechnungZeile>(
-      `SELECT id, status, datum, kunde_id FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
+      `SELECT id, status, datum, kunde_id, nummer FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
     if (!vorhanden) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
@@ -415,12 +419,14 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     const jahr = Number(vorhanden.datum.slice(0, 4));
 
     const vergabe = await db.transaction(async (tx) => {
-      // 1) Nummer transaktionssicher vergeben (Zeilen-Sperre, UNIQUE)
-      const nummer = await naechsteNummer(tx, jahr, praefix);
+      // 1) Nummer transaktionssicher — schon beim Entwurf vergeben, hier nur halten.
+      const nummer = vorhanden.nummer
+        ? { nummer: vorhanden.nummer, laufnummer: 0 }
+        : await naechsteNummer(tx, jahr, praefix);
 
       // 2) Snapshots einfrieren (GoBD: spätere Stammdatenänderungen ändern nichts)
       const kundeZeile = await tx.one<Record<string, unknown>>(
-        `SELECT id, anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email
+        `SELECT id, nummer, anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email
          FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
         [vorhanden.kunde_id],
       );

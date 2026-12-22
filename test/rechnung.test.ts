@@ -99,9 +99,10 @@ describe("Modul Rechnung", () => {
     expect(String(rechnung2.brief ?? "")).toBe("<p>Neuer Brieftext.</p>");
   });
 
-  it("Entwurf vom Termin: Kunde vorbelegt, Summen korrekt, keine Nummer", async () => {
+  it("Entwurf vom Termin: Kunde vorbelegt, Summen korrekt, Nummer schon beim Entwurf", async () => {
     const entwurf = await legeEntwurfAn({ terminIds: [terminId], positionen: POSITIONEN_ZWEI });
-    expect(entwurf.nummer).toBeNull();
+    expect(typeof entwurf.nummer).toBe("string");
+    expect(String(entwurf.nummer)).toMatch(/-/);
     expect(entwurf.status).toBe("ENTWURF");
     // 2*60 + 1*50 = 170 netto; 19% USt = 32.30; brutto 202.30
     expect(entwurf.netto).toBe(170);

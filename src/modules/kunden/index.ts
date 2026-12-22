@@ -14,6 +14,7 @@ import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kunden.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kunden_bemerkungen_vip.js";
+import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_kunden_nummer.js";
 
 const KundeBasisSchema = z.object({
   anrede: z.string().max(20).optional(),
@@ -53,6 +54,7 @@ const KundeAendernSchema = KundeBasisSchema.partial();
 
 interface KundeZeile {
   id: number;
+  nummer: string;
   anrede: string;
   vorname: string;
   nachname: string;
@@ -77,7 +79,7 @@ interface KundeZeile {
 
 // Buchhalter-Infos (Plan: "was der Kunde schon ausgegeben hat") als
 // Aggregat-Subqueries direkt in der Abfrage — keine N+1-Abfragen.
-const AUSWAHL = `k.id, k.anrede, k.vorname, k.nachname, k.strasse, k.hsnummer, k.plz, k.ort,
+const AUSWAHL = `k.id, k.nummer, k.anrede, k.vorname, k.nachname, k.strasse, k.hsnummer, k.plz, k.ort,
        k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip,
        k.erstellt_am, k.erstellt_von,
        (SELECT COALESCE(SUM(r.brutto), 0) FROM rechnung r
@@ -174,14 +176,22 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
     const k = parsed.data;
     const wer = req.benutzer?.name ?? "unbekannt";
 
-    const id = await db.transaction(async (tx) => {
+    const angelegt = await db.transaction(async (tx) => {
+      // Kundennummer vergeben: K-0001 aufwärts, einmalig.
+      const maxZeile = await tx.one<{ max: number | null }>(
+        `SELECT MAX(CAST(SUBSTR(nummer, 3) AS INTEGER)) AS max FROM kunde WHERE nummer LIKE 'K-%'`,
+      );
+      const nextNummer = (Number(maxZeile?.max ?? 0) || 0) + 1;
+      const kundeNummer = `K-${String(nextNummer).padStart(4, "0")}`;
+
       // RETURNING id funktioniert auf SQLite (>= 3.35) und PostgreSQL alike.
       const inserted = await tx.one<{ id: number }>(
-        `INSERT INTO kunde (anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email, notizen,
+        `INSERT INTO kunde (nummer, anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email, notizen,
                             bemerkung_1, bemerkung_2, bemerkung_3, vip, erstellt_am, erstellt_von)
-         VALUES (${placeholders(db.dialect, 16)})
+         VALUES (${placeholders(db.dialect, 17)})
          RETURNING id`,
         [
+          kundeNummer,
           k.anrede, k.vorname, k.nachname, k.strasse, k.hsnummer, k.plz, k.ort,
           k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip, nowIso(), wer,
         ],
@@ -190,10 +200,11 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
       // Transactional-Outbox: Event im selben Transaktionsschritt (Plan Kap. 3.1)
       await enqueueEvent(tx, EVENTS.KUNDEN_ANGELEGT, {
         kundeId: neueId,
-        name: vollName(zeileAusKunde(neueId, k)),
+        name: vollName(zeileAusKunde(neueId, kundeNummer, k)),
       });
-      return neueId;
+      return { id: neueId, nummer: kundeNummer };
     });
+    const id = angelegt.id;
 
     await logAudit({
       benutzer: wer,
@@ -201,7 +212,7 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
       objekt: `kunde:${id}`,
       detail: { vorname: k.vorname, nachname: k.nachname, ort: k.ort },
     });
-    return reply.code(201).send({ id });
+    return reply.code(201).send({ id, nummer: angelegt.nummer });
   });
 
   // ---- Ändern (ADMIN) ----
@@ -250,11 +261,13 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
 /** Hilfsfunktion für das Event-Payload (vollständiger Name aus Rohdaten). */
 function zeileAusKunde(
   id: number,
+  nummer: string,
   k: ReturnType<typeof KundeSchema.parse>,
 ): KundeZeile {
   return {
     ...k,
     id,
+    nummer,
     erstellt_am: "",
     erstellt_von: "",
     gesamt_umsatz: 0,
@@ -269,6 +282,7 @@ export const kundenModul: HandwerkerModul = {
   migrationen: [
     { name: migrationName, sql: migrationSql },
     { name: migration0002Name, sql: migration0002Sql },
+    { name: migration0003Name, sql: migration0003Sql },
   ],
   register: registerKundenModul,
 };

@@ -380,6 +380,7 @@ function RechnungsEditor({
   const [lade, setLade] = useState(false);
   const [geladen, setGeladen] = useState(false);
   const [gate, setGate] = useState(false);
+  const [nummer, setNummer] = useState<string | null>(null);
   const briefRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -398,6 +399,7 @@ function RechnungsEditor({
           setFaellig(String(r.faellig ?? "").slice(0, 10));
           setLeistung(String(r.leistung_datum ?? "").slice(0, 10));
           setBriefHtml(String(r.brief ?? ""));
+          setNummer(String(r.nummer ?? "") || null);
           setPositionen(
             ((d.positionen as Array<Record<string, unknown>>) ?? []).map((p) => ({
               beschreibung: String(p.beschreibung ?? ""),
@@ -417,6 +419,7 @@ function RechnungsEditor({
       setFaellig(spaeter.toISOString().slice(0, 10));
       setLeistung("");
       setBriefHtml("");
+      setNummer(null);
       setKundeId(query.get("kunde") ?? (kunden[0] ? String(kunden[0].id) : ""));
       const titel = query.get("titel") ?? "";
       setPositionen([{ beschreibung: titel, menge: "1", einzelpreis: "", ustSatz: "19" }]);
@@ -549,22 +552,7 @@ function RechnungsEditor({
             </select>
           </Feld>
         </div>
-        <div className="w-[150px]">
-          <Feld label="Datum">
-            <input type="date" className={eingabeKlasse} value={datum} onChange={(e) => setDatum(e.target.value)} />
-          </Feld>
-        </div>
-        <div className="w-[150px]">
-          <Feld label="Leistung am">
-            <input type="date" className={eingabeKlasse} value={leistung} onChange={(e) => setLeistung(e.target.value)} />
-          </Feld>
-        </div>
-        <div className="w-[150px]">
-          <Feld label="Fällig">
-            <input type="date" className={eingabeKlasse} value={faellig} onChange={(e) => setFaellig(e.target.value)} />
-          </Feld>
-        </div>
-        <span className="mb-1 hidden h-8 w-px bg-line sm:block" />
+
         <div className="flex items-center gap-1 pb-1">
           <IconButton label="Fett" icon={Bold} onClick={() => formatieren("bold")} />
           <IconButton label="Kursiv" icon={Italic} onClick={() => formatieren("italic")} />
@@ -600,6 +588,9 @@ function RechnungsEditor({
           </div>
           <div className="text-right">
             <p className="text-[13px] font-semibold">{kunde ? `${kunde.vorname} ${kunde.nachname}` : ""}</p>
+            {kunde?.nummer && (
+              <p className="text-[12.5px] text-muted">Kundennummer: {kunde.nummer}</p>
+            )}
             {kundeZeilen.map((z, i) => (
               <p key={i} className="text-[12.5px] text-muted">{z}</p>
             ))}
@@ -611,20 +602,11 @@ function RechnungsEditor({
           {datum ? datum.split("-").reverse().join(".") : ""}
         </p>
 
-        <p className="mt-5 text-[14px] font-semibold tracking-tight">Rechnung — {erstePos?.beschreibung ?? ""}</p>
+        <p className="mt-5 text-[14px] font-semibold tracking-tight">
+          Rechnung{nummer ? ` Nr. ${nummer}` : ""} — {erstePos?.beschreibung ?? ""}
+        </p>
 
-        <div
-          ref={briefRef}
-          contentEditable
-          suppressContentEditableWarning
-          role="textbox"
-          aria-multiline="true"
-          aria-label="Rechnungstext"
-          className="mt-3 min-h-[180px] w-full whitespace-pre-wrap text-[13.5px] leading-relaxed outline-none"
-          onInput={(e) => setBriefHtml((e.target as HTMLDivElement).innerHTML)}
-        />
-
-        <table className="mt-5 w-full border-collapse text-[12.5px]">
+        <table className="mt-3 w-full border-collapse text-[12.5px]">
           <thead>
             <tr className="border-b border-line text-[10.5px] uppercase tracking-wider text-muted">
               <th className="py-1.5 text-left font-medium">Leistung</th>
@@ -709,6 +691,17 @@ function RechnungsEditor({
             <p className="text-[11.5px] text-muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
           )}
         </div>
+
+        <div
+          ref={briefRef}
+          contentEditable
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Rechnungstext"
+          className="mt-5 min-h-[160px] w-full whitespace-pre-wrap text-[13.5px] leading-relaxed outline-none"
+          onInput={(e) => setBriefHtml((e.target as HTMLDivElement).innerHTML)}
+        />
 
         {footerZeilen.length > 0 && (
           <p className="mt-6 border-t border-line pt-2 text-[11px] text-muted">{footerZeilen.join(" · ")}</p>

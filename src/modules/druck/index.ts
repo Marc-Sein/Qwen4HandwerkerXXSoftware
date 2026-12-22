@@ -61,6 +61,7 @@ function isoZuDe(iso: string): string {
 }
 
 interface Snapshot {
+  nummer?: string;
   name?: string;
   strasse?: string;
   plz?: string;
@@ -133,6 +134,7 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
   doc.fontSize(10).font("Helvetica-Bold").text(kundeName, { align: "right" });
   doc.fontSize(9).font("Helvetica");
+  if (kunde.nummer) doc.text(`Kundennummer: ${String(kunde.nummer)}`, { align: "right" });
   for (const zeile of [String(kunde.strasse ?? ""), `${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim()]) {
     if (zeile) doc.text(zeile, { align: "right" });
   }
