@@ -658,7 +658,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich — fertig für CSV (`/api/buchhaltung/*`, Abgleich über Rechnungsnummer im Zweck + Betrags-Vorschlag mit Bestätigung); CAMT.052/FinTS bleibt als steckbare Zahlungsquelle offen
 - [x] Dashboard mit Finanz-KPIs — fertig: `/api/dashboard` (KPI-Kacheln, überfällige + bald fällige Rechnungen, nicht zugeordnete Zahlungen, Kunden-Salden; rein lesend)
 - [x] Mahnwesen-Automatik: 1-Monats-Regel — fertig: Scan meldet mahnfaellige Rechnungen (`RechnungUeberfaellig`), Mahnvorschlag mit Textvorlage, Mensch bestätigt, Zahlung beendet Mahnung; echter Drucktreiber/PDF offen
-- [ ] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools
+- [x] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools — fertig: `src/kernel/ki/` (Provider-Interface + 4 Kernel-Tools) und Modul „KI" mit Agent-Schleife; Stub-Provider ohne Konfiguration, Evaluation auf echtem Ollama/Cloud-Modell ausstehend
 - [ ] Lokales Testmodell: Ollama auf dem NAS installieren, Qwen3.5 4B bewerten (Tempo + Tool-Calls)
 - [ ] KI-Audit-Log (Akteur KI + menschliche Bestätigung)
 - [ ] E-Mail-Anbindung (IMAP/SMTP, eigener App-Account) + KI-Klassifizierung
@@ -680,7 +680,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.9.0 (Phase 1–7 + PDF-Druck + PWA-Frontend implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.10.0 (Phase 1–8 + PDF-Druck + PWA-Frontend implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -693,7 +693,7 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 | 5 — Finanzübersicht | **Implementiert** (Backend): `/api/dashboard`-Aggregat (KPIs, überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden; rein lesend, ohne eigene Schreibpfade) |
 | 6 — Mahnwesen | **Implementiert** (Backend): 1-Monats-Regel-Scan (`RechnungUeberfaellig`), automatische Mahnvorschläge mit Textvorlagen, Mensch bestätigt (Stufe steigt), Zahlung => ERLEDIGT, Druckwarteschlange; echter Drucktreiber + PDF offen |
 | 7 — Steuer- & Export | **Implementiert** (Backend): CSV-Export für den Steuerberater (USt-Zusammenfassung + Rechnungsdetail, DATEV-fähig), ZUGFeRD/Factur-X-XML (EN16931) je finalisierter Rechnung, § 14 UStG-Prüfung vor dem Druck; E-Rechnungs-Empfang + PDF/A-3-Einbettung offen |
-| 8 — KI-Assistent | Offen |
+| 8 — KI-Assistent | **Implementiert** (Backend): steckbarer LLM-Provider (OpenAI-kompatibel/Ollama/Stub), Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen), Agent-Schleife, Audit mit Akteur KI; Evaluation auf echtem Modell ausstehend |
 | 9 — E-Mail-Assistent | Offen |
 
 **Bauphasen (Kap. 12) — abgeschlossen:**

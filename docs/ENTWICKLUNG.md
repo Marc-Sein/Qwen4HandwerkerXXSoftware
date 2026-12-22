@@ -1,8 +1,9 @@
-# Entwicklungsdoku — HandwerksPro
+﻿# Entwicklungsdoku — HandwerksPro
 
-Stand: 22.12.2026 (Phase 1–7 + PDF-Druck + PWA-Frontend implementiert:
+Stand: 22.12.2026 (Phase 1–8 + PDF-Druck + PWA-Frontend implementiert:
 Grundsystem, Kalender, Rechnung, Buchhaltung, Dashboard, Mahnwesen,
-Steuer- & Export, PDF-Erzeugung, Browser-Oberfläche — Version 0.9.0).
+Steuer- & Export, PDF-Erzeugung, Browser-Oberfläche, KI-Assistent —
+Version 0.10.0).
 Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie: `CHANGELOG.md`.
 
 ---
@@ -33,7 +34,7 @@ Copy-Item .env.example .env        # oder: cp .env.example .env
 npm run migrate                    # Schema anlegen (idempotent)
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                        # http://localhost:3000
-npm test                           # 70 Tests, ohne externe Dienste
+npm test                           # 77 Tests, ohne externe Dienste
 ```
 
 Ohne `.env` läuft alles mit Defaults: SQLite-Datei `data/handwerkspro.sqlite`,
@@ -84,12 +85,14 @@ src/
                            #   Steuer-CSV + ZUGFeRD-XML + § 14 UStG-Pruefung)
     druck/                 # Modul „Druck" (module.json, PDF per pdfkit,
                            #   Druckziel-Interface + Warteschlangen-Consumer)
+    ki/                    # Modul „KI" (module.json, Agent-Schleife ueber
+                           #   Kernel-Tools; Provider steckbar)
     dashboard/             # Modul „Dashboard" (module.json, rein lesend,
                            #   Aggregat-Endpoint /api/dashboard, keine Migration)
 public/                  # PWA-Frontend (index.html, app.js, style.css,
                          #   sw.js, manifest.json, icon.svg) — statisch
                          #   über den Kernel ausgeliefert
-test/                      # Vitest-Suite (70 Tests)
+test/                      # Vitest-Suite (77 Tests)
 ```
 
 ### 5.1 Modul-Vertrag (Plan Kap. 3.3)
@@ -193,6 +196,8 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | GET | `/api/druck/mahnung/:id/pdf` | Mahnung als PDF (Stufe, Frist, eingefrorener Text) | angemeldet |
 | POST | `/api/druck/arbeiten` | Druckwarteschlange abarbeiten (Retry bis 3 Versuche, Ziel via `DRUCK_AUSGABE`) | ADMIN |
 | GET | `/api/buchhaltung/zuordnungen` | Zuordnungen listen (Vorschläge zuerst, mit Rechnungs-/Zahlungsbezug) | angemeldet |
+| GET | `/api/ki/tools` | Kernel-Tool-Definitionen + aktiver LLM-Provider | angemeldet |
+| POST | `/api/ki/anfrage` | KI-Agent-Schleife (max. 5 Tool-Runden; Audit mit Akteur KI) | ADMIN |
 
 **Event-Verträge:** Das Kalender-Modul abonniert `RechnungFinalisiert` und
 `ZahlungZugeordnet`; Payloads tragen `{ terminIds: number[] }` (plus

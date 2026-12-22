@@ -1,0 +1,10 @@
+{
+  "name": "ki",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "KI-Assistent (Phase 8, Plan Kap. 4.9/12.6): steckbarer LLM-Provider (OpenAI-kompatible Cloud-API oder lokales Ollama; Stub ohne Konfiguration), Agent-Schleife nur ueber Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen); Audit-Log mit Akteur KI; menschliche Bestaetigung bleibt bei Zahlungsvorschlaegen.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: Anfragen (Tools duerfen schreiben)", "NUR_LESEN: blocked durch Rollen-Gate"],
+  "tabellen": []
+}

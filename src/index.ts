@@ -13,6 +13,7 @@ import { buchungModul } from "./modules/buchhaltung/index.js";
 import { mahnwesenModul, pruefeMahnfaellig } from "./modules/mahnwesen/index.js";
 import { exportModul } from "./modules/export/index.js";
 import { druckModul } from "./modules/druck/index.js";
+import { kiModul } from "./modules/ki/index.js";
 import { dashboardModul } from "./modules/dashboard/index.js";
 import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
@@ -29,6 +30,7 @@ const moduleListe: readonly HandwerkerModul[] = [
   mahnwesenModul,
   exportModul,
   druckModul,
+  kiModul,
   dashboardModul,
 ];
 

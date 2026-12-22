@@ -15,6 +15,7 @@
  */
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
+import type { Db } from "../../kernel/db/driver.js";
 import { placeholderAt } from "../../kernel/db/driver.js";
 import manifest from "./module.json" with { type: "json" };
 
@@ -58,7 +59,11 @@ function rund2(wert: number | string): number {
 export function registerDashboardModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db } = ctx;
 
-  app.get("/api/dashboard", async () => {
+  app.get("/api/dashboard", async () => baueDashboardAggregat(db));
+}
+
+/** Aggregat fuer /api/dashboard — wird auch vom KI-Tool "dashboardFragen" genutzt. */
+export async function baueDashboardAggregat(db: Db): Promise<Record<string, unknown>> {
     const heute = heuteIso();
 
     // Umsatz: finalisierte (nicht stornierte) Rechnungen per Rechnungsdatum
@@ -183,7 +188,6 @@ export function registerDashboardModul(app: FastifyInstance, ctx: ModulKontext):
       offeneBuchungen,
       kundenSalden,
     };
-  });
 }
 
 export const dashboardModul: HandwerkerModul = {

@@ -99,6 +99,7 @@ const NAV = [
   ["#rechnungen", "Rechnungen"],
   ["#buchhaltung", "Buchhaltung"],
   ["#mahnwesen", "Mahnwesen"],
+  ["#ki", "KI"],
   ["#einstellungen", "Einstellungen"],
 ];
 
@@ -136,6 +137,7 @@ async function render() {
     else if (hash === "#rechnungen") await ansichtRechnungen(inhalt);
     else if (hash === "#buchhaltung") await ansichtBuchhaltung(inhalt);
     else if (hash === "#mahnwesen") await ansichtMahnwesen(inhalt);
+    else if (hash === "#ki") await ansichtKi(inhalt);
     else if (hash === "#einstellungen") await ansichtEinstellungen(inhalt);
     else inhalt.innerHTML = meldungBox(`Unbekannte Ansicht: ${hash}`, true);
   } catch (err) {
@@ -550,6 +552,34 @@ function mahnAktionen(m) {
     teile.push(`<a class="knopf sekundaer" href="/api/druck/mahnung/${m.id}/pdf" target="_blank" rel="noopener">PDF</a>`);
   }
   return teile.join(" ");
+}
+
+// ---------------------------------------------------------------- KI-Assistent
+async function ansichtKi(inhalt) {
+  const info = await api("/api/ki/tools");
+  inhalt.innerHTML = `
+    <section class="block"><h2>KI-Assistent</h2>
+      <div class="leer">Aktiver Provider: ${esc(info.provider)} — Kernel-Tools: ${info.tools.map((t) => esc(t.name)).join(", ")}</div>
+      <form id="ki-form" class="formular">
+        <label style="flex:1">Frage <textarea name="frage" rows="3" required></textarea></label>
+        <button ${istAdmin() ? "" : "disabled"}>Fragen</button>
+      </form>
+      <div id="ki-antwort"></div>
+    </section>`;
+  document.getElementById("ki-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const frage = String(new FormData(event.target).get("frage") ?? "");
+    try {
+      const ergebnis = await api("/api/ki/anfrage", "POST", { frage });
+      const tools = (ergebnis.toolAufrufe ?? [])
+        .map((t) => `<li>${esc(t.name)}: ${esc(JSON.stringify(t.ergebnis).slice(0, 300))}</li>`)
+        .join("");
+      document.getElementById("ki-antwort").innerHTML =
+        `<div class="meldung ok">${esc(ergebnis.antwort ?? "(keine Antwort)")}</div>${tools ? `<ul>${tools}</ul>` : ""}`;
+    } catch (err) {
+      document.getElementById("ki-antwort").innerHTML = meldungBox(err.message, true);
+    }
+  });
 }
 
 // ---------------------------------------------------------------- Einstellungen

@@ -11,9 +11,31 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
 - E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen (Plan Kap. 12.6)
 - Echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3
-- Phase 8 KI-Assistent und Phase 9 E-Mail-Assistent
+- Phase 9 E-Mail-Assistent (IMAP/SMTP + KI-Klassifizierung)
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+
+## [0.10.0] - 2026-12-22
+
+### Hinzugefügt
+- Modul „KI" (Phase 8, Plan Kap. 4.9/12.6):
+  - Kernel-Dienst `src/kernel/ki/provider.ts`: austauschbares `LLMProvider`
+    (OpenAI-kompatible Cloud-API oder lokales Ollama via
+    `KI_PROVIDER`/`KI_BASE_URL`/`KI_API_KEY`/`KI_MODEL`; deterministischer
+    Stub ohne Konfiguration).
+  - Kernel-Tools `src/kernel/ki/tools.ts`: `terminAnlegen`,
+    `rechnungAbfragen`, `zahlungZuordnen` (Vorschlag, Mensch bestätigt),
+    `dashboardFragen` — das LLM arbeitet nur darüber (kein direkter
+    DB-Zugriff); jedes Tool-Protokoll im Audit-Log mit Akteur „KI".
+  - `POST /api/ki/anfrage` (Agent-Schleife, max. 5 Tool-Runden) und
+    `GET /api/ki/tools`; KI-Tab im PWA-Frontend.
+  - Dashboard-Aggregat als exportierte Funktion (geteilt von Route und Tool).
+- Tests: 7 weitere — Suite jetzt 77 Tests.
+
+### Verifiziert
+- KI-Endpunkte auf dem Docker-Compose-Stack gegen echtes PostgreSQL:
+  Tool-Liste und Agent-Schleife mit Stub-Provider liefern die ehrliche
+  Konfigurations-Hinweis-Antwort.
 
 ## [0.9.0] - 2026-12-22
 
