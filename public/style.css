@@ -437,3 +437,6 @@ form.formular input:focus, form.formular select:focus, form.formular textarea:fo
   .bemerkungen { grid-template-columns: 1fr; }
   .vorgang-zeile { grid-template-columns: 1fr 1fr; }
 }
+
+.kunden-detail[hidden] { display: none; }
+.vorgange[hidden] { display: none; }
