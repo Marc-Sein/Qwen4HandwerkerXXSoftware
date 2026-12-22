@@ -205,7 +205,9 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
       const ext = safe.slice(safe.lastIndexOf(".")).toLowerCase();
       return reply
         .header("content-type", MIME[ext] ?? "application/octet-stream")
-        .header("cache-control", ext === ".html" ? "no-cache" : "public, max-age=300")
+        // HTML und JS (inkl. sw.js) immer frisch, damit PWA-Updates greifen;
+        // alles andere 5 Minuten cachen.
+        .header("cache-control", ext === ".html" || ext === ".js" ? "no-cache" : "public, max-age=300")
         .send(inhalt);
     } catch {
       return reply.code(404).send({ fehler: "Nicht gefunden" });

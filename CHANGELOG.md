@@ -15,6 +15,30 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
 
+## [0.11.1] - 2026-12-22
+
+### Behoben
+- PWA-Update-Mechanik: `sw.js` und `app.js` werden jetzt mit
+  `cache-control: no-cache` ausgeliefert (zuvor max-age=300, wodurch der
+  Service-Worker-Update fuer bis zu 5 Minuten unentdeckt blieb); Service-
+  Worker-Cache auf v2 gehoben; `index.html` referenziert `app.js` mit
+  Versions-Query (Cache-Bust bei jedem Release).
+- E-Mail-Ansicht im PWA-Frontend: Das Synchronisieren-Ergebnis wurde durch
+  ein direktes `render()` sofort wieder ueberschrieben; stattdessen werden
+  nur die Listen (#mail-liste/#sendungen-liste) aktualisiert, die Meldung
+  bleibt stehen.
+
+### Verifiziert
+- Kompletter Endpunkt-Smoke auf dem Docker-Compose-Stack gegen echtes
+  PostgreSQL: Health, Login, Kunden, Termine, Rechnung-Draft+Finalisierung
+  (HN-2026-00003/00004), CSV-Import mit AUTO-Zuordnung, Zuordnungsliste,
+  Mahn-Vorschlag/Bestaetigung/Druckauftrag, Druck-Consumer (verarbeitet:1),
+  Mahnungs-PDF, Steuer-CSV, ZUGFeRD-XML, § 14 UStG-Pruefung, KI-Tools/Anfrage
+  (Stub), E-Mail-Synchronisieren (Stub), Dashboard.
+- Backup (45 KB Dump) und Restore in eine Testdatenbank erneut verifiziert.
+- Frontend visuell geprueft: KI- und E-Mail-Tab rendern live, Sync-Meldung
+  bleibt stehen.
+
 ## [0.11.0] - 2026-12-22
 
 ### Hinzugefügt

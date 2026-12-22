@@ -1,4 +1,4 @@
-# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
+﻿# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
 
 **Arbeitsname:** „HandwerksPro" (selbstgebaute Handwerker-Software)
 **Status:** Theoretisches Konzept / Planungsdokument — **Version 2.0 (technisch korrigiert nach externer Review)**
@@ -680,7 +680,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.11.0 (Phase 1–9 + PDF-Druck + PWA-Frontend implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.11.1 (Phase 1–9 + PDF-Druck + PWA-Frontend implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 

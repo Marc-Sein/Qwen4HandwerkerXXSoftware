@@ -590,7 +590,7 @@ async function ansichtEmail(inhalt) {
   inhalt.innerHTML = `
     <section class="block"><h2>E-Mail-Assistent <button id="sync" class="sekundaer">Synchronisieren</button></h2>
       <div id="sync-ergebnis"></div>
-      ${tabelle(
+      <div id="mail-liste">${tabelle(
         [
           { titel: "Datum", wert: (m) => esc(datum(m.empfangen_am)) },
           { titel: "Von", feld: "von" },
@@ -600,9 +600,9 @@ async function ansichtEmail(inhalt) {
         ],
         mails,
         "Noch keine Mails."
-      )}
+      )}</div>
     </section>
-    <section class="block"><h2>Sendungen</h2>${tabelle(
+    <section class="block"><h2>Sendungen</h2><div id="sendungen-liste">${tabelle(
       [
         { titel: "ID", feld: "id" },
         { titel: "An", feld: "an" },
@@ -613,7 +613,43 @@ async function ansichtEmail(inhalt) {
       ],
       sendungen,
       "Keine Sendungen."
-    )}</section>`;
+    )}</div></section>`;
+  const mailSpalten = [
+    { titel: "Datum", wert: (m) => esc(datum(m.empfangen_am)) },
+    { titel: "Von", feld: "von" },
+    { titel: "Betreff", feld: "betreff" },
+    { titel: "Klassifikation", feld: "klassifikation" },
+    { titel: "Routung", feld: "routung" },
+  ];
+  const sendungSpalten = [
+    { titel: "ID", feld: "id" },
+    { titel: "An", feld: "an" },
+    { titel: "Betreff", feld: "betreff" },
+    { titel: "Status", feld: "status" },
+    { titel: "Versuche", feld: "versuche" },
+    { titel: "Aktion", wert: (s) => (s.status === "GESENDET" ? "" : `<button data-sende="${s.id}">Senden</button>`) },
+  ];
+  async function aktualisiereListen() {
+    const [frischeMails, frischeSendungen] = await Promise.all([api("/api/email"), api("/api/email/sendungen")]);
+    const mailBox = document.getElementById("mail-liste");
+    const sendungBox = document.getElementById("sendungen-liste");
+    if (mailBox) mailBox.innerHTML = tabelle(mailSpalten, frischeMails, "Noch keine Mails.");
+    if (sendungBox) sendungBox.innerHTML = tabelle(sendungSpalten, frischeSendungen, "Keine Sendungen.");
+    if (sendungBox) bindSendeknoepfe();
+  }
+  function bindSendeknoepfe() {
+    document.querySelectorAll("[data-sende]").forEach((knopf) =>
+      knopf.addEventListener("click", async () => {
+        try {
+          await api(`/api/email/sendungen/${knopf.dataset.sende}/senden`, "POST");
+          await aktualisiereListen();
+        } catch (err) {
+          inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
+        }
+      }),
+    );
+  }
+  bindSendeknoepfe();
   document.getElementById("sync").addEventListener("click", async () => {
     try {
       const ergebnis = await api("/api/email/synchronisieren", "POST");
@@ -621,21 +657,11 @@ async function ansichtEmail(inhalt) {
         `Neu: ${ergebnis.neu}, Zahlungen: ${ergebnis.zahlungen}, Steuer-Entwuerfe: ${ergebnis.steuerEntwuerfe} (Quelle: ${esc(ergebnis.quelle)}).`,
         false,
       );
-      await render();
+      await aktualisiereListen();
     } catch (err) {
       document.getElementById("sync-ergebnis").innerHTML = meldungBox(err.message, true);
     }
   });
-  document.querySelectorAll("[data-sende]").forEach((knopf) =>
-    knopf.addEventListener("click", async () => {
-      try {
-        await api(`/api/email/sendungen/${knopf.dataset.sende}/senden`, "POST");
-        await render();
-      } catch (err) {
-        inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
-      }
-    }),
-  );
 }
 
 // ---------------------------------------------------------------- Einstellungen
