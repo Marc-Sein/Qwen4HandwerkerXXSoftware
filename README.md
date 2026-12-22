@@ -21,7 +21,8 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
   Wartungsplan, Roadmap, Risiken, Checkliste, Umsetzungsstand (Kap. 15).
 - `docs/ENTWICKLUNG.md` — Entwicklungsdoku: Setup, Architektur, Modul-Vertrag,
   API-Überblick, NAS-Deployment, Wartung.
-- `CHANGELOG.md` — VersionsHistorie (semantische Versionierung).
+- docs/KALENDER-PLAN.md — Roadmap für das Herzstück (Kalender).
+- CHANGELOG.md — VersionsHistorie (semantische Versionierung).
 
 ## Umsetzungsstand
 
