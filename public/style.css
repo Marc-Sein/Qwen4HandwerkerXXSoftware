@@ -1,0 +1,132 @@
+/* HandwerksPro PWA — bewusst schlicht und druckfreundlich. */
+:root {
+  --gruen: #1f6f43;
+  --gelb: #d9a400;
+  --rot: #b3261e;
+  --hintergrund: #f4f6f4;
+  --karte: #ffffff;
+  --text: #1c1e1c;
+  --text-leicht: #5c635c;
+  --linie: #d7ddd7;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  background: var(--hintergrund);
+  color: var(--text);
+  font-size: 15px;
+}
+
+#app { min-height: 100vh; display: flex; flex-direction: column; }
+
+header.kopf {
+  background: var(--gruen);
+  color: #fff;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+header.kopf h1 { font-size: 18px; margin: 0; flex: 1; }
+
+header.kopf .benutzer { font-size: 13px; opacity: 0.9; }
+
+nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; background: #e8ece8; padding: 6px 12px; border-bottom: 1px solid var(--linie); }
+
+nav.tabs a {
+  padding: 6px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: var(--text);
+  font-size: 14px;
+}
+
+nav.tabs a.aktiv { background: var(--gruen); color: #fff; }
+
+main { flex: 1; padding: 16px; max-width: 1200px; width: 100%; margin: 0 auto; }
+
+.karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+
+.karte {
+  background: var(--karte);
+  border: 1px solid var(--linie);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.karte .wert { font-size: 22px; font-weight: 700; }
+.karte .titel { font-size: 12px; color: var(--text-leicht); text-transform: uppercase; letter-spacing: 0.04em; }
+
+section.block {
+  background: var(--karte);
+  border: 1px solid var(--linie);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+section.block h2 { font-size: 15px; margin: 0 0 10px; }
+
+table.tabelle { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.tabelle th, table.tabelle td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--linie); vertical-align: top; }
+table.tabelle th { color: var(--text-leicht); font-weight: 600; }
+table.tabelle td.zahl, table.tabelle th.zahl { text-align: right; }
+
+.ampel { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.ampel.rot { background: var(--rot); }
+.ampel.gelb { background: var(--gelb); }
+.ampel.gruen { background: var(--gruen); }
+
+.status { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--linie); }
+.status.BEZAHLT { background: #e3f1e8; border-color: var(--gruen); }
+.status.UEBERFAELLIG { background: #fdecea; border-color: var(--rot); }
+
+button, .knopf {
+  font: inherit;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--gruen);
+  background: var(--gruen);
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+button.sekundär, .knopf.sekundär { background: #fff; color: var(--gruen); }
+
+button:disabled { opacity: 0.5; cursor: default; }
+
+form.formular { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
+form.formular label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-leicht); }
+form.formular input, form.formular select, form.formular textarea {
+  font: inherit;
+  padding: 7px 9px;
+  border: 1px solid var(--linie);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.meldung { padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; }
+.meldung.fehler { background: #fdecea; border: 1px solid var(--rot); color: var(--rot); }
+.meldung.ok { background: #e3f1e8; border: 1px solid var(--gruen); color: var(--gruen); }
+
+.login-wrap { max-width: 380px; margin: 12vh auto; background: var(--karte); border: 1px solid var(--linie); border-radius: 12px; padding: 24px; }
+.login-wrap h1 { font-size: 20px; margin: 0 0 16px; }
+.login-wrap form { display: grid; gap: 10px; }
+.login-wrap label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-leicht); }
+.login-wrap input { font: inherit; padding: 9px; border: 1px solid var(--linie); border-radius: 8px; }
+
+.positionen-zeile { display: grid; grid-template-columns: 2fr 70px 90px 80px 32px; gap: 6px; margin-bottom: 6px; }
+.positionen-zeile input { font: inherit; padding: 6px; border: 1px solid var(--linie); border-radius: 6px; }
+
+.leer { color: var(--text-leicht); font-style: italic; padding: 8px 0; }
+
+@media print {
+  header.kopf, nav.tabs, button { display: none; }
+  main { padding: 0; }
+}

@@ -25,7 +25,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1–7 sind implementiert** (Stand 22.12.2026, Version 0.8.0):
+**Phase 1–7 sind implementiert** (Stand 22.12.2026, Version 0.9.0):
 - Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
   Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
   Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),
@@ -55,13 +55,18 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 - PDF-Druck: Rechnungen und Mahnungen als PDF (pdfkit), austauschbares
    Druckziel-Interface, Consumer für die Druckwarteschlange mit Retry.
    Echter Netzwerkdrucker und ZUGFeRD-Einbettung in PDF/A-3 offen.
-64 Tests laufen ohne externe Dienste.
+- PWA-Frontend: Browser-Oberfläche über alle Module (Login, Dashboard,
+   Kunden, Termine mit Ampel, Rechnungen, Buchhaltung, Mahnwesen,
+   Firmendaten) — installierbar, Service-Worker-Shell; statische
+   Auslieferung über den Kernel.
+70 Tests laufen ohne externe Dienste.
 
 Betrieb: Der Docker-Compose-Stack (app + PostgreSQL + nginx) ist auf der
 Entwicklungsmaschine gebaut und getestet — kompletter Arbeitsfluss inklusive
 Ampelsystem gegen echtes PostgreSQL verifiziert.
 
-Noch offen: PDF/Druck, PWA-Frontend. Details und ehrliche
+Noch offen: echter Netzwerkdrucker, ZUGFeRD-Einbettung in PDF/A-3,
+E-Rechnungs-Empfang, KI-/E-Mail-Assistent (Phase 8–9), NAS-Deployment. Details und ehrliche
 Limits: `CHANGELOG.md` und `docs/ENTWICKLUNG.md` (Kap. 7 & 9).
 
 ## Schnellstart (Entwicklung)

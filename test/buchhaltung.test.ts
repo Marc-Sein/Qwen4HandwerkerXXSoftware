@@ -258,4 +258,24 @@ describe("Modul Buchhaltung", () => {
     });
     expect(res.statusCode).toBe(400);
   });
+
+  it("Zuordnungen listen (Frontend-Endpoint): AUTO-Zuordnung mit Rechnungsbezug", async () => {
+    const csv = "Datum;Betrag;Empfänger;Zweck\n2026-12-22;202.30;Anton Müller;Rechnung HN-2026-00001\n";
+    const importRes = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/csv-import",
+      headers: { cookie },
+      payload: { csvText: csv },
+    });
+    expect(importRes.statusCode).toBe(200);
+
+    const liste = await app.inject({ method: "GET", url: "/api/buchhaltung/zuordnungen", headers: { cookie } });
+    expect(liste.statusCode).toBe(200);
+    const zeilen = liste.json() as Array<Record<string, unknown>>;
+    expect(Array.isArray(zeilen)).toBe(true);
+    const auto = zeilen.find((z) => z.art === "AUTO");
+    expect(auto).toBeDefined();
+    expect(auto.rechnung_nummer).toBe("HN-2026-00001");
+    expect(auto.bestaetigt).toBe(1);
+  });
 });

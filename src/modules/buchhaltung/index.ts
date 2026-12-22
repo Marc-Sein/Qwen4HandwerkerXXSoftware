@@ -452,6 +452,21 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
     return { ok: true, id };
   });
 
+  // ---- Zuordnungen listen (Vorschlaege zuerst, dann bestaetigte) ----
+  app.get("/api/buchhaltung/zuordnungen", async () => {
+    return db.all(
+      `SELECT z.id, z.zahlung_id, z.rechnung_id, z.betrag, z.art, z.bestaetigt,
+              z.bestaetigt_von, z.bestaetigt_am, z.erstellt_am,
+              r.nummer AS rechnung_nummer, r.brutto AS rechnung_brutto, r.zahlungsstatus,
+              p.buchungsdatum, p.empfaenger, p.zweck
+       FROM zahlung_zuordnung z
+       JOIN rechnung r ON r.id = z.rechnung_id
+       JOIN zahlung p ON p.id = z.zahlung_id
+       ORDER BY z.bestaetigt ASC, z.id DESC
+       LIMIT 200`,
+    );
+  });
+
   // ---- Zahlungen listen ----
   app.get("/api/buchhaltung/zahlungen", async (req, reply) => {
     const query = req.query as { von?: string; bis?: string };

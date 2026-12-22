@@ -6,6 +6,9 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import { z } from "zod";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Db } from "./db/driver.js";
 import { logAudit, leseAuditLog } from "./audit/audit.js";
 import { EventBus, startEventLoop } from "./events/bus.js";
@@ -176,6 +179,37 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
       return reply.code(403).send({ fehler: "Nur für Administratoren" });
     }
     return leseAuditLog(db, 200);
+  });
+
+  // ---- PWA-Frontend: statische Dateien aus public/ (Hash-Routing, kein Fallback noetig) ----
+  const publicOrdner = fileURLToPath(new URL("../../public/", import.meta.url));
+  const MIME: Record<string, string> = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/manifest+json; charset=utf-8",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+  };
+  app.get("/*", async (req, reply) => {
+    const url = req.url.split("?")[0] ?? "/";
+    if (url.startsWith("/api/")) return reply.code(404).send({ fehler: "Unbekannter API-Pfad" });
+    const relativ = url === "/" ? "index.html" : url.replace(/^\/+/, "");
+    const safe = relativ.replaceAll("..", "");
+    const datei = join(publicOrdner, safe);
+    if (!datei.startsWith(publicOrdner)) return reply.code(404).send({ fehler: "Nicht gefunden" });
+    try {
+      const inhalt = await readFile(datei);
+      const ext = safe.slice(safe.lastIndexOf(".")).toLowerCase();
+      return reply
+        .header("content-type", MIME[ext] ?? "application/octet-stream")
+        .header("cache-control", ext === ".html" ? "no-cache" : "public, max-age=300")
+        .send(inhalt);
+    } catch {
+      return reply.code(404).send({ fehler: "Nicht gefunden" });
+    }
   });
 
   // ---- Module autoloaden (Plan Kap. 3.3; Feature-Flag pro Modul) ----

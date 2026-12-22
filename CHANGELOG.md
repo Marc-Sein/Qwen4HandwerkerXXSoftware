@@ -11,9 +11,29 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
 - E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen (Plan Kap. 12.6)
 - Echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3
-- PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
+- Phase 8 KI-Assistent und Phase 9 E-Mail-Assistent
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+
+## [0.9.0] - 2026-12-22
+
+### Hinzugefügt
+- PWA-Frontend (Public-Ordner `public/`, statische Auslieferung im Kernel):
+  Login, Dashboard, Kunden, Termine (mit Ampel), Rechnungen (Entwurf,
+  Finalisieren, PDF-, ZUGFeRD-Verweise), Buchhaltung (CSV-Import,
+  Zuordnungen bestätigen, Zahlungen), Mahnwesen (Kandidaten, Bestätigen,
+  Druckauftrag, Warteschlange abarbeiten), Firmendaten. Vanilla-JS mit
+  Hash-Routing, Service Worker (Shell offline) und Web-Manifest.
+- `GET /api/buchhaltung/zuordnungen` — Listen-Endpoint für das Frontend
+  (Vorschläge zuerst, mit Rechnungs- und Zahlungsbezug).
+- Dockerfile: `public/` wird ins Runtime-Image übernommen.
+- Tests: 6 weitere (Frontend-Auslieferung + Zuordnungen-Listen) —
+  Suite jetzt 70 Tests.
+
+### Verifiziert
+- Visueller Check im Browser gegen den laufenden Stack: Dashboard,
+  Rechnungen und Mahnwesen rendern die Live-Daten (KPIs, Überfälligkeits-
+  Liste, Mahnung BESTAETIGT, Warteschlange ERLEDIGT).
 
 ## [0.8.0] - 2026-12-22
 

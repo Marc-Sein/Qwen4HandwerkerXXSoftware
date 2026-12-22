@@ -1,4 +1,4 @@
-﻿# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
+# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
 
 **Arbeitsname:** „HandwerksPro" (selbstgebaute Handwerker-Software)
 **Status:** Theoretisches Konzept / Planungsdokument — **Version 2.0 (technisch korrigiert nach externer Review)**
@@ -680,7 +680,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.7.0 (Phase 1–7 implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.9.0 (Phase 1–7 + PDF-Druck + PWA-Frontend implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -735,10 +735,15 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
   Consumer `POST /api/druck/arbeiten` mit Retry bis 3 Versuchen und
   Statusprotokoll. Echter Netzwerkdrucker + ZUGFeRD-Einbettung in PDF/A-3 offen.
 - 12.7 (Kassenbuch/Verfahrensdokumentation) offen.
+- 12.9 PWA-Frontend: umgesetzt (Public-Ordner `public/`: Login, Dashboard,
+  Kunden, Termine mit Ampel, Rechnungen, Buchhaltung, Mahnwesen,
+  Firmendaten; Vanilla-JS mit Hash-Routing statt React — bewusst build-frei
+  gehalten; Service-Worker-Shell + Manifest; visueller Check gegen den
+  laufenden Stack).
 
 **Bekannte Limits:** Docker-Compose-Stack ist lokal gebaut und getestet
 (app + postgres:17 + nginx, kompletter Arbeitsfluss verifiziert); der NAS-Build
-steht aus. Keine Frontend-Oberfläche (nur REST-API), kein
+steht aus. PWA-Frontend als Browser-Oberfläche über alle Modulen (Vanilla-JS), kein
 2FA, kein Rate-Limiting (Prototype-Niveau, s. Doku Kap. 9).
 
 ---
