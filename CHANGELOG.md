@@ -6,21 +6,39 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
 ## [Unreleased]
 
+### Geplant
+- CAMT.052/053-Import und FinTS-Bank-API als steckbare Zahlungsquellen
+- Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
+- E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen (Plan Kap. 12.6)
+- PDF-Erzeugung & Druck (Rechnung als PDF/A-3 mit ZUGFeRD-Einbettung; echter
+  Drucktreiber hinter der Druckwarteschlange)
+- PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
+- Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
+- Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+
+## [0.7.0] - 2026-12-22
+
 ### Hinzugefügt
+- Modul „Export" (Phase 7, Plan Kap. 7/12.6):
+  - `GET /api/export/steuer` — CSV für den Steuerberater (USt-Zusammenfassung
+    je Satz + Rechnungsdetail, DATEV-fähig: Semikolon, deutsche Zahl-/
+    Datumsformate, UTF-8-BOM), optionaler Zeitraum `?von=&bis=`.
+  - `GET /api/export/zugferd/:rechnungId` — ZUGFeRD/Factur-X-XML nach
+    EN16931 je finalisierter Rechnung (PDF/A-3-Einbettung folgt mit dem
+    Druck-Modul).
+  - `GET /api/export/validierung` — rechtliche Prüfung gegen § 14 UStG
+    (Pflichtangaben je finalisierter Rechnung, vor dem Druck anzeigbar).
 - Backup- & Restore-Skripte (Plan Kap. 8): `scripts/backup.ps1` (PostgreSQL-
   Dump per docker compose oder SQLite-Kopie, Aufbewahrungsfrist) und
   `scripts/restore.ps1` (idempotenter Restore via `--clean --if-exists`,
   Restore-Test in eine Testdatenbank). Zielordner konfigurierbar via
-  `BACKUP_DIR` — auf dem NAS später auf das Hyper-Backup-Ziel showen.
-  Restore-Test lokal verifiziert.
+  `BACKUP_DIR` — auf dem NAS später auf das Hyper-Backup-Ziel zeigen.
+- Tests: 6 weitere Export-Tests — Suite jetzt 59 Tests.
 
-### Geplant
-- CAMT.052/053-Import und FinTS-Bank-API als steckbare Zahlungsquellen
-- Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
-- PDF-Erzeugung & Druck (Rechnung als PDF; echter Drucktreiber hinter der
-  Druckwarteschlange)
-- PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
-- Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+### Verifiziert
+- Export-Endpunkte auf dem Docker-Compose-Stack gegen echtes PostgreSQL:
+  Steuer-CSV (Korrektsummen), ZUGFeRD-XML (Struktur + Nummern), § 14-Prüfung
+  meldet die tatsächlichen Lücken im Live-Datenbestand korrekt.
 
 ## [0.6.0] - 2026-12-22
 

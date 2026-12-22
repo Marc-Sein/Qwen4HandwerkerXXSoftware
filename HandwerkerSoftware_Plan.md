@@ -667,12 +667,12 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Backup-Automatisierung — fertig lokal: `scripts/backup.ps1` (pg_dump/SQLite-Kopie, Aufbewahrung) + `scripts/restore.ps1` (idempotent, Restore-Test via `-ZielDb` verifiziert); NAS-Ziel via `BACKUP_DIR` später einhängen, Hyper Backup/Offsite bleiben NAS-Aufgabe
 - [ ] LAN-Zugriff testen, danach VPN/Internet-Freigabe absichern
 - [ ] Jahreswechsel-Nummernkontrolle einplanen (01.01.)
-- [ ] ZUGFeRD-Export für E-Rechnung vorbereiten
+- [x] ZUGFeRD-Export für E-Rechnung vorbereiten — fertig: `/api/export/zugferd/:id` erzeugt EN16931-XML (Factur-X); PDF/A-3-Einbettung folgt mit dem Druck-Modul, Empfangs-Parsing offen
 - [x] ZahlungsZuordnung (m:n) statt direkter Zahlungsbindung — fertig (`zahlung_zuordnung`, AUTO/MANUELL, Bestätigung)
 - [x] Rechnungs-Snapshot bei Finalisierung (unveränderlich) — fertig (Kunde+Firma als JSON-Snapshots)
 - [x] Transactional-Outbox für Event-Bus — fertig (Outbox-Tabelle + Event-Loop)
 - [x] Druckwarteschlange (DruckAuftrag) — fertig als Tabelle + API (`/api/mahnwesen/:id/druckauftrag`, `/api/mahnwesen/druckauftraege`); echter Drucktreiber folgt mit dem Druck-Modul
-- [ ] Rechtliches Validierungsmodul (§ 14 UStG)
+- [x] Rechtliches Validierungsmodul (§ 14 UStG) — fertig: `/api/export/validierung` prüft Pflichtangaben je finalisierter Rechnung (vor dem Druck anzeigbar)
 - [ ] Verfahrensdokumentation + IKS (GoBD)
 - [ ] Kassenbuch als separates Buchungsmodul
 
@@ -680,7 +680,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.6.0 (Phase 1–6 implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.7.0 (Phase 1–7 implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -692,7 +692,7 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 | 4 — Zahlungssystem | **Implementiert** (Backend): CSV-Import mit Spalten-Erkennung, m:n-ZahlungsZuordnung (AUTO über Rechnungsnummer im Zweck; Betrags-Vorschlag mit Menschenbestätigung; manuell), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?", `ZahlungZugeordnet`-Event ans Ampelsystem; CAMT.052/FinTS + Erstattungs-Edge-Cases offen |
 | 5 — Finanzübersicht | **Implementiert** (Backend): `/api/dashboard`-Aggregat (KPIs, überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden; rein lesend, ohne eigene Schreibpfade) |
 | 6 — Mahnwesen | **Implementiert** (Backend): 1-Monats-Regel-Scan (`RechnungUeberfaellig`), automatische Mahnvorschläge mit Textvorlagen, Mensch bestätigt (Stufe steigt), Zahlung => ERLEDIGT, Druckwarteschlange; echter Drucktreiber + PDF offen |
-| 7 — Steuer- & Export | Offen |
+| 7 — Steuer- & Export | **Implementiert** (Backend): CSV-Export für den Steuerberater (USt-Zusammenfassung + Rechnungsdetail, DATEV-fähig), ZUGFeRD/Factur-X-XML (EN16931) je finalisierter Rechnung, § 14 UStG-Prüfung vor dem Druck; E-Rechnungs-Empfang + PDF/A-3-Einbettung offen |
 | 8 — KI-Assistent | Offen |
 | 9 — E-Mail-Assistent | Offen |
 
@@ -722,7 +722,12 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
   Mahnstufen mit Textvorlagen aus Einstellungen, Mensch bestätigt die Mahnung,
   Zahlung beendet die Mahnung (ERLEDIGT), Druckwarteschlange mit Statusprotokoll.
   Echter Drucktreiber/PDF-Rendering als nächster Schritt offen.
-- 12.6–12.7 (Steuer-Export) offen.
+- Modul Export (Phase 7; Kap. 12.6): Schritte 1–2 umgesetzt (DATEV-fähiger
+  CSV-Export fuer den Steuerberater; ZUGFeRD/Factur-X-XML nach EN16931 als
+  Download), dazu § 14 UStG-Pruefung als eigenes Modul-Endpoint. Schritt 3
+  (E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen) offen; PDF/A-3-Einbettung
+  folgt mit dem Druck-Modul.
+- 12.7 (Kassenbuch/Verfahrensdokumentation) offen.
 
 **Bekannte Limits:** Docker-Compose-Stack ist lokal gebaut und getestet
 (app + postgres:17 + nginx, kompletter Arbeitsfluss verifiziert); der NAS-Build

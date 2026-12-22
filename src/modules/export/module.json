@@ -1,0 +1,10 @@
+{
+  "name": "export",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Steuer- & Exportfunktionen (Plan Kap. 7/12.6): DATEV-faehiger CSV-Export fuer den Steuerberater, ZUGFeRD/Factur-X-XML (EN16931) je finalisierte Rechnung, rechtliche Pruefung gegen § 14 UStG vor dem Druck. Rein lesend.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: lesen", "NUR_LESEN: lesen"],
+  "tabellen": []
+}

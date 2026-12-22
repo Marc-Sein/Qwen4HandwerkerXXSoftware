@@ -11,6 +11,7 @@ import { kalenderModul } from "./modules/kalender/index.js";
 import { rechnungModul } from "./modules/rechnung/index.js";
 import { buchungModul } from "./modules/buchhaltung/index.js";
 import { mahnwesenModul, pruefeMahnfaellig } from "./modules/mahnwesen/index.js";
+import { exportModul } from "./modules/export/index.js";
 import { dashboardModul } from "./modules/dashboard/index.js";
 import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
@@ -25,6 +26,7 @@ const moduleListe: readonly HandwerkerModul[] = [
   rechnungModul,
   buchungModul,
   mahnwesenModul,
+  exportModul,
   dashboardModul,
 ];
 
