@@ -8,6 +8,7 @@ import { runMigrations } from "../db/migrate.js";
 import * as kernel0001 from "../migrations/0001_kernel.js";
 import { kundenModul } from "../../modules/kunden/index.js";
 import { kalenderModul } from "../../modules/kalender/index.js";
+import { rechnungModul } from "../../modules/rechnung/index.js";
 import { legeBenutzerAn, type Rolle } from "../auth/service.js";
 import { logAudit } from "../audit/audit.js";
 
@@ -41,6 +42,7 @@ await runMigrations(db, [
   { name: kernel0001.name, sql: kernel0001.sql },
   ...kundenModul.migrationen,
   ...kalenderModul.migrationen,
+  ...rechnungModul.migrationen,
 ]);
 
 const user = await legeBenutzerAn(db, { name, passwort, rolle });
