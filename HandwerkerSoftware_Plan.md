@@ -1,8 +1,8 @@
 # Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
 
 **Arbeitsname:** „HandwerksPro" (selbstgebaute Handwerker-Software)
-**Status:** Theoretisches Konzept / Planungsdokument
-**Datum:** 22.12.2026
+**Status:** Theoretisches Konzept / Planungsdokument — **Version 2.0 (technisch korrigiert nach externer Review)**
+**Datum:** 22.12.2026 (v2.0)
 **Zielplattform:** Synology NAS (Selbsthosting) · Zugriff von Windows & Android über LAN und Internet
 
 ---
@@ -11,7 +11,7 @@
 
 Eine **selbst gehostete Handwerker-Software**, deren **erster Bildschirm der Terminkalender** ist. Vom Termin aus per Klick in den **Rechnungsmodus** zu wechseln: Kundenname und Adresse werden automatisch in den Firmenbriefkopf übernommen, der Handwerker schreibt die Rechnung und druckt sie. Die Software muss:
 
-- **GoBD-/Finanzamt-fest** sein (fortlaufende Rechnungsnummern, unveränderbare Aufbewahrung, 2026-konform),
+- **GoBD-/Finanzamt-fest** sein (eindeutige, unvererbare Rechnungsnummern, unveränderbare Aufbewahrung, 2026-konform),
 - auf einem **Synology NAS** laufen (Docker),
 - über **LAN und Internet** von **Windows und Android** per Browser erreichbar sein (PWA),
 - ein **Ampelsystem im Kalender** haben: 🔴 rot (Termin offen) → 🟡 gelb (Rechnung geschrieben) → 🟢 grün (Kunde hat bezahlt),
@@ -24,7 +24,7 @@ Eine **selbst gehostete Handwerker-Software**, deren **erster Bildschirm der Ter
 
 **Arbeitsfluss:** `Terminkalender → Rechnung → Buchhaltungsautomatik` (Zahlungsabgleich → Dashboard → Mahnwesen). Der Kalender ist der Einstieg; die Buchhaltung läuft im Hintergrund automatisch. Der **KI-Assistent** darf in beide Wege einsteigen — Termine per natürlicher Sprache planen, Buchhaltung übernehmen — ohne dass menschliche Eingabe und Rechnungsschreibung entfallen. Der **E-Mail-Assistent** ergänzt die Buchhaltung: eingehende Mails werden KI-gelesen, klassifiziert und geroutet; Steuerberater-Anfragen bereitet die KI autonom vor und sendet.
 
-**Leitprinzip:** Eine einzige Quelle der Wahrheit auf dem NAS. Alle Geräte sind nur Browser-Clients — keine Synchronisation, keine Konflikte, keine App-Installation auf jedem Gerät.
+**Leitprinzip:** Eine einzige Quelle der Wahrheit auf dem NAS. Alle Geräte sind nur Browser-Clients — keine Synchronisation, keine Konflikte, keine App-Installation auf jedem Gerät. **Zuerst eine Software bauen, die ohne KI vollständig funktioniert** (Kalender, Rechnung, Zahlung, Archiv, Mahnwesen); die KI ist eine zusätzliche Bedien- und Automatisierungsschicht — die Software bleibt auch bei KI-Ausfall oder ohne lokales Modell nutzbar.
 
 ---
 
@@ -58,19 +58,20 @@ Eine **selbst gehostete Handwerker-Software**, deren **erster Bildschirm der Ter
 - **Docker auf Synology** (Container Manager): reproduzierbar, einfach zu aktualisieren, leicht zu sichern (Volume-Backup).
 - **PWA-Frontend**: identische Bedienung auf Windows und Android, installierbar („Zum Startbildschirm hinzufügen"), zentrale Aktualisierung auf dem NAS — keine App-Stores, keine Versionskonflikte.
 - **Eine Datenbank** auf dem NAS: keine Verteilung, keine Sync-Probleme.
+- **Modularer Monolith:** Alle Module laufen in **einem** App-Container (gemeinsame Infrastruktur, getrennte Modulbereiche) — keine Container pro Modul am Start. Weniger Fehlerquellen, einfachere Updates, weniger RAM auf dem NAS. Einzelne Module können später in eigene Container ausgelagert werden.
 
 ---
 
 ## 3. Modulararchitektur & Modulaufteilung
 
-**Grundprinzip: kleiner Kernel + austauschbare Module.** Die Software wird in einen stabilen **Kernel** und eigenständige **Fachmodule** zerlegt. Module melden sich über klar definierte Schnittstellen am Kernel an und greifen niemals in dessen Innere. Dadurch können einzelne Funktionen mühelos ausgetauscht und neue Module ohne Berührung von bestehenden angeschlossen werden.
+**Grundprinzip: kleiner Kernel + austauschbare Module.** Die Software wird in einen stabilen **Kernel** und eigenständige **Fachmodule** zerlegt. Module melden sich über klar definierte Schnittstellen am Kernel an und greifen niemals in dessen Innere. Dadurch können einzelne Funktionen mühelos ausgetauscht und neue Module ohne Berührung von bestehenden angeschlossen werden. **Betriebsform am Start: modularer Monolith** — alle Module in einem App-Container (gemeinsame Infrastruktur, getrennte Modulbereiche). Keine Container pro Modul; die Auslagerung einzelner Module in eigene Container bleibt später möglich.
 
 ### 3.1 Kernel (stabiler Kern)
 
 Der Kernel enthält nur technisch neutrale Basisdienste:
 
 - **Authentifizierung & Benutzerverwaltung** (Login, Rollen, 2FA)
-- **Event-Bus** — interne Events, z. B. `RechnungFinalisiert`, `ZahlungZugeordnet`, `RechnungUeberfaellig`, `TerminAbgeschlossen`
+- **Event-Bus mit Transactional-Outbox** — Events werden im **selben DB-Transaktionsschritt** wie die fachliche Änderung in eine Outbox-Tabelle geschrieben; ein Hintergrundprozess stellt zuverlässig zu. Das verhindert Inkonsistenzen wie „Rechnung schon gelb, Kalender noch rot". Events: `RechnungFinalisiert`, `ZahlungZugeordnet`, `RechnungUeberfaellig`, `TerminAbgeschlossen`
 - **Datenzugriff** — Datenbank-Abstraktion, versionierte Migrationen
 - **Nummern-Service** — fortlaufende Nummernvergabe, transaktionssicher (Zeilen-Sperre)
 - **Einstellungen & Firmendaten**
@@ -89,6 +90,7 @@ Der Kernel weiß nichts über Rechnungen, Mahnwesen oder Dashboard — er liefer
 | **Dashboard** | KPIs, offene/überfällige Rechnungen, Trends | rein lesende Aggregation über alle Module |
 | **Druck** | PDF-Erzeugung, Drucker-Routing | Interface `Druckziel` — austauschbar (Netzwerkdrucker / E-Mail / Archiv) |
 | **Export** | DATEV, CSV, ZUGFeRD | Interface `ExportFormat` — austauschbar |
+| **Rechtliche Rechnungsvalidierung** | Prüft Rechnungs-Inhalte gegen § 14 UStG (Pflichtangaben, Leistungsdatum, USt-Angaben) | nutzt Rechnungsdaten; meldet Verstöße vor dem Druck |
 | **Backup** | pg_dump, Hyper Backup, Restore-Test | Kernel-Dienst |
 | **KI-Assistent** | Termine per natürlicher Sprache planen, Buchhaltung übernehmen, Finanz-Q&A | steckbarer `LLMProvider` (Cloud-API oder lokales Ollama); nur über Kernel-Tools |
 | **E-Mail-Assistent** | eingehende Mails lesen & klassifizieren (LLM), routen; Steuerberater-Korrespondenz autonom bedienen | IMAP/SMTP-Anbindung; nutzt `LLMProvider` + Kernel-Tools |
@@ -101,7 +103,7 @@ Jedes Modul ist ein eigenständiges Paket mit:
 - **Eigene Tabellen:** Ein Modul schreibt nur in eigene Tabellen; das Kernschema bleibt stabil.
 - **Autoload-Registrierung:** Das Modul meldet sich beim Start an; Aktivierung/Deaktivierung pro Benutzer über Feature-Flags.
 - **Versionierte Migrationen:** Jedes Modul bringt eigene Migrationsskripte mit.
-- **Isolation:** Ein Modul-Crash nimmt den Kernel oder andere Module nicht mit.
+- **Kopplungsfreiheit:** Module kommunizieren nur über Events/Interfaces — ein fehlerhaftes Modul beschädigt die anderen nicht direkt. Im Monolithen einfach gehandhabt, später als eigener Container auslagerbar.
 
 ### 3.4 Austauschen & Zuschalten — Beispiele
 
@@ -115,7 +117,7 @@ Jedes Modul ist ein eigenständiges Paket mit:
 - Updates sind **modulweise** möglich — nur das geänderte Modul wird deployed.
 - Fehler sind auf ein Modul **isolierbar**: schnellere Diagnose, gezielter Rollback.
 - Die Roadmap (Kapitel 10) ist **pro Modul** geplant — jede Phase liefert komplette, testbare Module.
-- Module können **prozesss-intern** (einfacher Betrieb) oder als **eigene Container** auf dem NAS (starke Isolation) laufen — der Vertrag ist in beiden Fällen derselbe.
+- **Standard: prozess-interner Monolith** (einfacher Betrieb, weniger Ressourcen auf dem NAS). Einzelne Module können später als eigene Container ausgelagert werden — der Vertrag bleibt in beiden Fällen derselbe.
 
 ---
 
@@ -152,16 +154,16 @@ Der Kalender ist die Startseite nach dem Login.
 
 **Wichtige Regel (Finanzamt-fest):**
 - Ein **Entwurf** hat keine echte Nummer (Marker „ENTWURF").
-- Die echte, fortlaufende Nummer wird erst bei der **Finalisierung** („Rechnung erstellen") im selben Datenbank-Transaktionsschritt vergeben → **lückenlos**.
-- Eine finalisierte Rechnung wird **niemals gelöscht oder editiert**. Korrekturen laufen über eine **Korrektur-/Gutschriftsrechnung** mit Bezug auf die Originalnummer.
+- Die echte Nummer wird erst bei der **Finalisierung** („Rechnung erstellen") im selben Datenbank-Transaktionsschritt vergeben → **eindeutig & unvererbbar**. Eine absolut lückenlose Folge ist **nicht** gesetzlich zwingend (das BMF stellt ausdrücklich klar, dass eine lückenlose Nummernfolge nicht erforderlich ist) — sie ist wünschenswert, wird aber nicht erzwungen.
+- Eine finalisierte Rechnung wird **niemals gelöscht oder editiert**. Korrekturen laufen über eine **Korrektur-/Gutschriftsrechnung** mit Bezug auf die Originalnummer; jede Nummernvergabe wird protokolliert.
 
 ### 4.3 Rechnungsnummerierung & Finanzamt-Festheit 2026
 
-**Gesetzlicher Rahmen:**
-- **§ 14 UStG:** Jede Rechnung braucht eine **fortlaufende, unverrückbare Nummer**. Das Finanzamt akzeptiert die übliche Praxis: **je Jahr ein eigener Nummernkreis** (fortlaufend innerhalb des Kalenderjahres).
-- **GoBD:** electronic Aufzeichnungen müssen **unveränderbar, vollständig, lesbar, auffindbar** sein; Aufbewahrung **10 Jahre**; prüfbare **Nachvollziehbarkeit** (wer, wann, was).
-- **E-Rechnung:** Seit **01.01.2025** gilt die **Empfangspflicht** (jedes Inlands-B2B-Geschäft muss E-Rechnungen annehmen können). **Ausstellungspflicht** folgt gestaffelt: **ab 2027** (> 800.000 € Umsatz), **ab 2028** (> 50.000 € Umsatz). Für 2026 sollte die Software **ZUGFeRD-Fähig** sein.
-- **Kassenführungspflicht** (ab 01.01.2025) bei Barzahlungsgeschäften → digitale Kassenbuch-Funktion (DSKVO-konform) einplanen.
+**Gesetzlicher Rahmen (korrigiert, v2.0):**
+- **§ 14 UStG:** Jede Rechnung braucht eine **eindeutige, unvererbare Nummer** — eine **absolut lückenlose** Nummernfolge ist **nicht** gesetzlich zwingend (das BMF stellt ausdrücklich klar). Das Finanzamt akzeptiert die übliche Praxis: **je Jahr ein eigener Nummernkreis**.
+- **GoBD:** Elektronische Aufzeichnungen müssen **unveränderbar, vollständig, lesbar, auffindbar** sein; Rechnungen grundsätzlich **8 Jahre** aufbewahren; prüfbare **Nachvollziehbarkeit** (wer, wann, was). GoBD verlangt neben technischer Unveränderbarkeit auch **organisatorische Abläufe** (→ Verfahrensdokumentation & IKS, Kapitel 8).
+- **E-Rechnung:** **Empfangspflicht** für inländische B2B-Umsätze gilt seit **01.01.2025**. **Ausstellungspflicht:** Bis **Ende 2027** dürfen Unternehmen mit höchstens **800.000 € Vorjahresumsatz** die Übergangsregelung nutzen; **ab 2028** grundsätzlich Ausstellungspflicht für inländische B2B-Umsätze (vorbehaltlich gesetzlicher Ausnahmen). Für 2026 sollte die Software **ZUGFeRD-fähig** sein.
+- **Kassenbuch:** Die besonderen TSE-Anforderungen (Kassenführungspflicht ab 2025) betreffen bestimmte **elektronische Kassensysteme** — ein normales Buchhaltungsprogramm fällt **nicht** automatisch darunter. Das Kassenbuch wird daher zunächst als **separates Buchungsmodul** geplant; eine elektronische Kassenfunktion später gesondert bewerten.
 
 **Nummernvergabe-Design:**
 
@@ -169,12 +171,12 @@ Der Kalender ist die Startseite nach dem Login.
 |---|---|
 | Format | `{Präfix}-{Jahr}-{Laufnummer}`, z. B. `HN-2026-00001` (Präfix frei konfigurierbar) |
 | Zähler | DB-Tabelle `nummern_kontingent(jahr, letzte_nummer)` |
-| Lückenlosigkeit | Vergabe in **Datenbank-Transaktion mit Zeilen-Sperre** → keine Doppel, keine Lücken bei Concurrent Access |
+| Eindeutigkeit | Vergabe in **Datenbank-Transaktion mit Zeilen-Sperre** + `UNIQUE`-Constraint → keine Dopplern; lückenlose Folge wünschenswert, aber nicht erzwungen |
 | Jahreswechsel | Zum **01.01.** automatischer neuer Zähler = 1 (per Trigger oder Job beim Jahreswechsel); Altes Jahr bleibt unverändert |
 | Storno | Nie Nummer wiederverwenden → **Korrekturrechnung** (negativ) mit Verweis auf Original |
 | Audit | Jede Vergabe protokolliert (Benutzer, Zeitstempel, Rechnung) |
 
-**Pflichtangaben nach § 14 UStG (im Formular prüfen):** Name/Adresse Steuerpflichtiger & Empfänger, Steuernummer/USt-IdNr. beider, Rechnungsdatum, **fortlaufende Nummer**, Menge & Art der Leistung, Tag der Leistung, Einzelpreis, USt-Satz & -Betrag, Bruttobetrag.
+**Pflichtangaben nach § 14 UStG (im Formular prüfen):** Name/Adresse des leistenden Unternehmers **und** des Empfängers, **Steuernummer/USt-IdNr. des leistenden Unternehmers** (nicht automatisch die beider Parteien), Rechnungsdatum, **eindeutige Rechnungsnummer**, Menge & Art der Leistung, **Leistungsdatum**, Einzelpreis, USt-Satz & -Betrag, Bruttobetrag. → Ein eigenes Modul **„Rechtliche Rechnungsvalidierung"** prüft die Rechnung gegen diese Angaben vor dem Druck.
 
 ### 4.4 Modus „Wer hat bezahlt?" & einfachste Buchhaltung
 
@@ -187,6 +189,10 @@ Ein eigener Modus/Schirm **„Wer hat bezahlt?"**:
    - **Unschärfer Treffer:** passender Betrag + Kundenname im Verwendungszweck → **Vorschlag** zur Bestätigung.
    - **Nicht zuordenbar:** bleibt in der Liste „Offene Buchungen" für manuelle Zuordnung.
 4. **Wirkung:** Rechnung → `BEZAHLT`; zugehöriger Termin im Kalender → **🟢 grün**. Bei Teilzahlungen → `TEILBEZAHLT` (Termin bleibt gelb bis Vollstand).
+
+**Zahlungs-Zuordnung (m:n):** Eine Zahlung kann **mehreren Rechnungen** zugeordnet werden (Sammelpayoverweisung); eine Rechnung kann durch **mehrere Teilzahlungen** getilgt werden. Rückerstattungen und Korrekturen der Zuordnung werden separat erfasst (Tabelle `ZahlungsZuordnung`, Kapitel 5) — keine direkte Bindung Zahlung↔Rechnung.
+
+**Einnahmen ≠ automatisch Umsatz:** Nicht jede Buchung ist Betriebseinnahme/-ausgabe (private Überweisung, Darlehen, Rückerstattung, zeitliche Abweichung zur Rechnung). Jede Buchung erhält daher eine **Kategorisierung mit Belegzuordnung und steuerlicher Einordnung** (betrieblich/private + steuerliche Klassifikation) — Voraussetzung für eine verlässliche EÜR.
 
 **Einfachste Buchhaltung (Minimal-Umfang):**
 
@@ -215,9 +221,17 @@ Ein Dashboard-Screen zeigt die Finanzlage auf einen Blick. Datenquelle: importie
 
 ### 4.6 Mahnwesen & Buchhaltungsautomatik
 
-- **1-Monats-Regel (einstellbar):** Bleibt eine Rechnung **1 Monat** (Default: 30 Tage nach Fälligkeit) unbezahlt, erzeugt das System **automatisch eine Mahnung**.
+**Rechtlicher Hinweis (§ 286 BGB):** Der Zahlungsverzug hängt u. a. von Fälligkeit, Mahnung und gesetzlichen Ausnahmen ab; die 30-Tage-Regel hat bei Verbrauchern zusätzliche Voraussetzungen. Deshalb **nicht blind automatisch mahnen**.
+
+**Ablauf (bewusst weniger automatisch):**
+1. System erkennt **überfällige Rechnungen** (Fälligkeit vorbei + unbezahlt).
+2. System prüft, ob ein **Zahlungsverzug** vorliegt.
+3. **KI erstellt einen Mahnvorschlag** (Text + Stufe).
+4. **Mensch bestätigt die erste Mahnung** (Schutz vor einer Mahnung bei falsch zugeordneter Zahlung).
+5. Druckauftrag geht in eine **Druckwarteschlange** (statt sofortigem Druckbefehl).
+6. System **protokolliert den tatsächlichen Druck**.
+
 - **Mahnstufen:** 1. Mahnung (freundliche Erinnerung), 2. Mahnung (förmlich, Frist + Mahngebühr), 3. Mahnung (Androhung Mahnverfahren/Inkasso). Stufen und Intervalle konfigurierbar; Default folgt der 1-Monats-Regel.
-- **Ausgabe „aus dem Drucker":** Die Mahnung wird als PDF erzeugt und **automatisch an den Drucker geschickt** (Netzwerkdrucker über LAN; optional zusätzlich per E-Mail). Jeder Druckauftrag landet im Audit-Log.
 - **Wirkung:** Rechnung bekommt einen `mahnstufe`-Zähler; überfällige Rechnungen sind im Dashboard markiert; nach Zahlung wird die Mahnung beendet und der Termin grün.
 - **GoBD:** Mahnungen werden unveränderbar zusammen mit der Rechnung archiviert.
 
@@ -233,7 +247,9 @@ Grundsatz: Die Buchhaltung ist ein **modulares System** mit klaren Schnittstelle
 
 - **Stammdaten/Kunden:** Name, Addressen (Rechnung + Lieferadresse), Telefon, E-Mail, Notizen, projektbezogene Zuordnung.
 - **Firmeneinstellungen:** Briefkopf, Logo, Bankverbindung, Steuernummer, USt-IdNr., Standardtexte, Fälligkeiten.
-- **Archiv:** alle finalisierten Rechnungen, durchsuchbar, 10 Jahre GoBD-Aufbewahrung.
+- **Archiv:** alle finalisierten Rechnungen, durchsuchbar, **8 Jahre** GoBD-Aufbewahrung (Rechnungen grundsätzlich 8 Jahre).
+- **Rechtliche Rechnungsvalidierung:** prüft jede Rechnung gegen § 14 UStG (Pflichtangaben, Leistungsdatum, USt-Angaben) und meldet Verstöße vor dem Druck.
+- **Kassenbuch (separates Buchungsmodul):** Barzahlungen als eigene Einträge; TSE-/elektronische-Kassen-Funktion später gesondert bewerten.
 - **Benutzerverwaltung:** Login (Argon2-Hash), optional 2FA (TOTP); Rollen (Administrator / nur-Lesen).
 - **Audit-Log:** unveränderliches Protokoll aller Erstellungs-/Änderungs-/Druck-Events.
 
@@ -323,22 +339,30 @@ Firma         (id, name, strasse, plz, ort, steuer_nr, ust_id, bank, logo, ...) 
 Termin        (id, kunde_id, titel, beschreibung, beginn, ende, ort_adresse,
                farbe[ROT|GELB|GRUEN],           ← Ampelsystem (abgeleiteter Zustand)
                status, created_by, created_at)
-Rechnung      (id, nummer TEXT UNIQUE, jahr, kunde_id, termin_id NULL,
-               datum, faellig, status[ENTWURF|FINAL|STORNO],
+Rechnung      (id, nummer TEXT UNIQUE, jahr, kunde_id,
+               datum, leistung_datum, faellig,
+               status[ENTWURF|FINALISIERT|VERSENDET|TEILBEZAHLT|BEZAHLT|STORNIERT|KORRIGIERT],
+               druck_status[OFFEN|IN_WARTESCHLANGE|GEDRUCKT|FEHLER|ZWEITAUSDRUCK],  ← getrennt vom Rechnungsstatus
                zahlungsstatus[OFFEN|TEILBEZAHLT|BEZAHLT|UEBERFAELLIG],
                mahnstufe SMALLINT DEFAULT 0,
+               kunde_snapshot JSONB, firma_snapshot JSONB,   ← unveränderlicher Snapshot bei Finalisierung
                netto, ust, brutto, waehrung, created_by, created_at,
                finalisiert_am NULL)
 Rechnungspost (id, rechnung_id, pos_nr, beschreibung, menge, einzelpreis,
                ust_satz)
+RechnungTermin (rechnung_id, termin_id)                ← n:m: 1 Termin ↔ n Rechnungen, n Termine ↔ 1 Rechnung
 NummernKontingent (jahr PRIMARY KEY, letzte_nummer)
 Kontoauszug   (id, quelle, imported_at, buchungen JSONB)               ← unveränderbar (GoBD)
-Zahlung       (id, kunde_id, rechnung_id NULL, betrag, buchungsdatum,
-               zuordnung[AUTO|VORSCHLAG|MANUELL], kontoauszug_id,
-               created_by, created_at)
+Zahlung       (id, kunde_id, betrag, buchungsdatum, kontoauszug_id,
+               created_by, created_at)                    ← Zahlung ohne direkte Rechnungsbindung
+ZahlungsZuordnung (id, zahlung_id, rechnung_id, zugeordneter_betrag,
+                   zuordnung[AUTO|VORSCHLAG|MANUELL], korrigiert_by NULL)  ← m:n: Zahlung ↔ mehrere Rechnungen; Teilzahlungen, Erstattungen
 Mahnung       (id, rechnung_id, stufe, frist_ab, datum,
                status[OFFEN|GEDRUCKT|VERSANDT|ERLEDIGT],
                erstellt_by, erstellt_at)
+Outbox        (id, event_typ, payload JSONB, erstellt_am, verarbeitet_am NULL)  ← Transactional-Outbox (Event-Bus)
+DruckAuftrag  (id, objekt_typ, objekt_id, ziel, status[OFFEN|IN_WARTESCHLANGE|GEDRUCKT|FEHLER],
+               versuche SMALLINT, zweitausdruck BOOL, erstellt_am, gedruckt_am NULL)  ← Druckwarteschlange
 KiAktion      (id, zeit, benutzer, prompt, aktion, tool,
                bestaetigt_by NULL, bestaetigt_am NULL,
                kontext JSONB)                      ← KI-Audit (append-only)
@@ -353,12 +377,17 @@ Benutzer      (id, name, passwort_hash, rolle, active)
 ```
 
 **Integritätsregeln:**
-- `Rechnung.nummer` hat eine **UNIQUE-Constraint** (doppelte Nummern unmöglich).
-- `Rechnungspost.rechnung_id` mit `ON DELETE CASCADE` — aber finalisierte Rechnungen werden logisch nur als „STORNO" markiert, physisch selten gelöscht.
+- `Rechnung.nummer` hat eine **UNIQUE-Constraint** (doppelte Nummern unmöglich); lückenlose Folge wünschenswert, aber nicht erzwungen.
+- `Zahlung` ↔ `Rechnung` läuft über `ZahlungsZuordnung` (m:n) — keine direkte Bindung; Teilzahlungen & Erstattungen als eigene Zuordnungen.
+- `Rechnung.kunde_snapshot`/`firma_snapshot` werden bei Finalisierung **eingefroren** — spätere Adress-/Stammdatenänderungen ändern finalisierte Rechnungen nicht.
+- `Rechnung.status` und `Rechnung.druck_status` sind **getrennt** (Drucker kann offline sein, ohne den Rechnungsstatus zu ändern).
+- `Termin` ↔ `Rechnung` ist n:m über `RechnungTermin`.
+- `Outbox` wird im selben Transaktionsschritt wie die fachliche Änderung geschrieben; ein Hintergrundprozess stellt zuverlässig zu.
+- `Rechnungspost.rechnung_id` mit `ON DELETE CASCADE` — aber finalisierte Rechnungen werden logisch nur als „STORNIERT/KORRIGIERT" markiert, physisch selten gelöscht.
 - `AuditLog` ist **append-only** (kein UPDATE/DELETE auf Application-Ebene).
 - `Kontoauszug`-Importe sind **append-only** (GoBD); Korrekturen nur über neue Zuordnungen/Buchungen.
 - `Termin.farbe` ist abgeleiteter Zustand: Rechnung finalisiert → GELB, Zahlung bestätigt → GRUEN.
-- `Mahnung` wird automatisch erzeugt (1-Monats-Regel, konfigurierbar); `mahnstufe` steigt pro Mahnung; bei bestätigter Zahlung → Mahnung `ERLEDIGT`, Termin GRUEN.
+- `Mahnung` wird vom System **vorgeschlagen** (1-Monats-Regel); die **erste Mahnung bestätigt der Mensch**; `mahnstufe` steigt pro Mahnung; bei bestätigter Zahlung → Mahnung `ERLEDIGT`, Termin GRUEN.
 - `KiAktion` ist **append-only**; jede KI-Aktion trägt Akteur `KI` + den bestätigenden Menschen (GoBD-Nachvollziehbarkeit).
 - `Email`-Originale (EML/PDF) sind **unveränderbar** (GoBD); die Klassifikation kann der Mensch korrigieren — Korrektur wird geloggt.
 
@@ -417,7 +446,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ---
 
-## 8. Backup-Konzept (3-2-1-Regel)
+## 8. Backup- & GoBD-Konzept
 
 | Ebene | Was | Methode | Frequenz |
 |---|---|---|---|
@@ -426,7 +455,17 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 | Offsite | Backup-Dateien | in Cloud (z. B. Synology C2) oder zweites NAS | täglich/wöchentlich |
 | Restore-Test | Backup zurückspielen | **manuell prüfen** | **quartalsweise** |
 
-**GoBD-Hinweis:** Backups müssen **unveränderbar und prüfbar** sein (idealerweise Write-Once / versioniert). Mindestens **10 Jahre** Rechnungen aufbewahren.
+**GoBD-Hinweis:** Backups müssen **unveränderbar und prüfbar** sein (idealerweise Write-Once / versioniert). Rechnungen grundsätzlich **8 Jahre** aufbewahren.
+
+**GoBD-Vervollständigung (v2.0):** Technische Unveränderbarkeit allein genügt nicht. Zusätzlich sind geplant:
+1. **Verfahrensdokumentation** (wie die Software geführt und gesichert wird).
+2. **Internes Kontrollsystem (IKS)** (Plausibilitäts- und Vier-Augen-Prüfungen).
+3. **Nachvollziehbare Änderungen & Korrekturen** (Audit-Log, Gutschriften).
+4. **Vollständiger Datenexport** für Betriebsprüfungen.
+5. **Lesbare, reproduzierbare Archivierung**.
+6. **Nachweisbare Backup- & Wiederherstellungsverfahren** (dokumentierter Restore-Test).
+
+> **Wichtig:** Die Software kann GoBD-gerecht *konzipiert* werden — eine garantierte Finanzamt-Anerkennung lässt sich aber nicht allein durch den Code versprechen.
 
 ---
 
@@ -449,14 +488,19 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 10. Erweiterungs-Roadmap (Phasen)
 
-| Phase | Zeitraum | Inhalte |
-|---|---|---|
-| **1 — MVP** | Woche 1–8 | Terminkalender, Kundenstammdaten, Rechnungsmodus vom Termin, fortlaufende Nummerierung, PDF-Druck, **Ampelsystem rot→gelb**, manuelle Zahlungsbestätigung, Backups, Login. **Ziel:GoBD-feste Grundrechnung.** |
-| **2 — Dashboard & Automatik** | Monat 3–4 | **Dashboard** (Finanz-KPIs aus Kontoauszügen, offene/überfällige Rechnungen), **Mahnwesen-Automatik** (1-Monats-Regel, Mahnung direkt an den Drucker), Kundenverwaltung vollständig, **Angebote** aus Rechnung, **Zeiterfassung & Materialkosten**, **ZUGFeRD-Export**, Kassenbuch. |
-| **3 — „Wer hat bezahlt?" & Kommunikation** | Monat 5–8 | **Modus „Wer hat bezahlt?"** (Kontoauszug-Upload, automatischer Abgleich, Termin wird grün), Rechnungsversand per E-Mail, Zahlungserinnerung, EÜR-Grobvorschau. |
-| **4 — Effizienz & Mobile** | Monat 9–12 | **Terminbuchung für Kunden** (Online-Formular), Einsatzplanung, mobile Offline-Notizen, DATEV-Export, EÜR/Einnahmenüberschuss-Vorbereitung. |
-| **5 — KI-Assistent (LLM)** | Monat 9+ (parallel möglich) | **KI-Modul**: Termine per natürlicher Sprache planen, LLM-gestützte Zahlungszuordnung & Finanz-Q&A, Mahnvorschläge; Provider austauschbar (Cloud-API oder lokales Ollama). Mensch bleibt bei Eingabe & Rechnung. **+ E-Mail-Assistent**: KI liest & klassifiziert eingehende Mails (Eingangsrechnung → Buchhaltung, Kundenanfrage → Mensch, Werbung → Archiv), **Steuerberater-Modus** mit autonomem Unterlagenversand (Autonomie-Stufen auto/approval/read-only). |
-| **6 — Extras** | flexibel | Mehrsprachigkeit, Multiple Firmen, Foto-Dokumentation am Einsatzort, Signatur-Funktion, Integration mit bestehenden Tools. |
+| Phase | Inhalte |
+|---|---|
+| **1 — Grundsystem** | Login, Benutzerverwaltung, Datenbank, Kunden, Firmeneinstellungen, Audit-Log. **Zuerst bauen** — das Fundament ohne KI. |
+| **2 — Kalender** | Termine, Kundenverknüpfung, Monats-/Wochenansicht, Ampelsystem. |
+| **3 — Rechnungssystem** | Rechnungsentwürfe, Nummernvergabe (eindeutig, unvererbbar), Rechnungspositionen, PDF, Archiv. |
+| **4 — Zahlungssystem** | Kontoauszüge, ZahlungsZuordnung (m:n), Teilzahlungen, Rückerstattungen, Kategorisierung (betrieblich/private). |
+| **5 — Finanzübersicht** | Einnahmen, Ausgaben, offene Rechnungen, Kunden-Salden, Auswertungen. |
+| **6 — Mahnwesen** | Fälligkeiten, Mahnstufen, Druckwarteschlange, Versand; Mensch bestätigt die erste Mahnung. |
+| **7 — Steuer- & Exportfunktionen** | E-Rechnung, ZUGFeRD, DATEV, prüfbare Datenexporte. **Nicht zu lange aufschieben.** |
+| **8 — KI-Assistent** | Terminplanung, Zahlungsabgleich, Finanzfragen. **Erst nach stabiler Kernsoftware.** |
+| **9 — E-Mail-Assistent** | E-Mail-Klassifizierung, Eingangsrechnungen, Steuerberater-Kommunikation. **Zuletzt.** |
+
+**Reihenfolge-Prinzip:** Zuerst eine vollständig funktionierende Grundsoftware **ohne KI** (Phase 1–7). Die KI (Phase 8–9) greift auf zuverlässige Funktionen zu, statt Fehler einer unfertigen Buchhaltung zu übernehmen. Zahlungserfassung/Abgleich kommt bewusst früh (Phase 4); E-Rechnung/DATEV wird nicht zu lange aufgehalten.
 
 **Erweiterungs-Grundsätze:** Jede Phase ist eigenständig produktiv nutzbar; keine Neuinstallation nötig (nur `docker compose pull` + Migrationsskript); Migrationen versioniert (ein migriertes Schema pro Version). Der Arbeitsfluss `Terminkalender → Rechnung → Buchhaltungsautomatik` bleibt immer der Kern — neue Module hängen sich an, ersetzen ihn nie. Jedes schwere Modul wird dabei nach **Kapitel 12** in gleich komplexe Schritte (Faktor ~10–15) zerlegt — der Build erfolgt in kleinen, stetigen Schritten mit funktionierendem Zwischenergebnis.
 
@@ -576,6 +620,8 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 **Kernaussage:** Durch diese Zerlegung bleibt jeder Arbeitsschritt bei Faktor ~10–15. Die schweren Module (70/80/85) sind keine monolithen Brocken, sondern Reihenfolgen leicht gleicher Schritte — die Software wächst in kleinen, stetigen Schritten, jeder mit funktionierendem Zwischenergebnis und Test.
 
+**Einordnung (wichtig):** Die Zerlegung in Schritte mit Faktor ~10–15 ist eine **Arbeitsmethode**, die Entwicklung übersichtlicher und testbarer macht — sie **beseitigt aber nicht die Schwierigkeit der Integration zwischen den Modulen**. Die Schwierigkeitszahlen sind **subjektive Schätzungen**, keine belastbaren Entwicklungsaufwände; Zeitangaben (z. B. MVP 1–8 Wochen) sind eher **optimistische Ziele** als verlässliche Planung.
+
 ---
 
 ## 13. Risiken & Fallstricke
@@ -596,6 +642,8 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 | **E-Mail falsch klassifiziert** | Korrektur durch Mensch (Audit-Log); unklare Mails gehen an den Menschen, nie Rateversuch |
 | **Steuerberater-Mail automatisch falsch beantwortet** | Autonomie-Stufen (Default: `approval` bei ungewohnten Anfragen); jeder Versand im Audit-Log |
 | **Mail-Credentials kompromittiert** | eigener App-Account/App-Passwort nur für die Software; Secrets separat |
+| **Drucker nicht erreichbar bei Auto-Mahnung** | Druckwarteschlange mit Retry + Statusprotokoll (statt Sofortdruck) |
+| **Mahnung bei falsch zugeordneter Zahlung** | Mensch bestätigt die erste Mahnung (Kap. 4.6) |
 
 ---
 
@@ -620,7 +668,14 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [ ] LAN-Zugriff testen, danach VPN/Internet-Freigabe absichern
 - [ ] Jahreswechsel-Nummernkontrolle einplanen (01.01.)
 - [ ] ZUGFeRD-Export für E-Rechnung vorbereiten
+- [ ] ZahlungsZuordnung (m:n) statt direkter Zahlungsbindung
+- [ ] Rechnungs-Snapshot bei Finalisierung (unveränderlich)
+- [ ] Transactional-Outbox für Event-Bus
+- [ ] Druckwarteschlange (DruckAuftrag)
+- [ ] Rechtliches Validierungsmodul (§ 14 UStG)
+- [ ] Verfahrensdokumentation + IKS (GoBD)
+- [ ] Kassenbuch als separates Buchungsmodul
 
 ---
 
-*Dieses Dokument ist ein theoretisches Design/Plan und keine fertige Implementierung. Alle gesetzlichen Angaben (GoBD, § 14 UStG, E-Rechnung-Fristen, Kassenführungspflicht) bitte vor Inbetriebnahme kurz gegen aktuelle Fachquellen/Finanzamt-Informationen verifizieren.*
+*Dieses Dokument ist ein theoretisches Design/Plan (**Version 2.0**, technisch korrigiert nach externer Review) und keine fertige Implementierung. Die gesetzlichen Angaben (GoBD 8-Jahre-Aufbewahrung, § 14 UStG ohne Zwang zur Lückenlosigkeit, E-Rechnung-Fristen 2025/2027/2028, Kassenbuch/TSE) wurden nach dem aktuellen Gesetzestext abgeglichen — bitte dennoch vor Inbetriebnahme gegen aktuelle Fachquellen/Finanzamt-Informationen verifizieren. **Bewusst vertagt** (Prototyp muss nicht hacker-proof sein): Sicherheitshärtung des E-Mail-/KI-Moduls (untrusted Inhalte, Allowlists) und die NAS/AI-Hardware-Planung (lokales Modell ggf. auf separatem PC).*
