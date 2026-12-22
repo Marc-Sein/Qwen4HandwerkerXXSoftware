@@ -1,0 +1,10 @@
+{
+  "name": "buchhaltung",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Buchhaltungsautomatik (Plan Kap. 4.6/4.7): Kontoauszug-CSV-Import, ZahlungsZuordnung m:n (AUTO-Abgleich ueber Rechnungsnummer im Zweck oder Betrags-Vorschlag mit Menschensbestaetigung), Zahlungsstatus-Pflege, Modus 'Wer hat bezahlt?'. Event ZahlungZugeordnet ans Ampelsystem.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": ["ZahlungZugeordnet"],
+  "berechtigungen": ["ADMIN: schreiben/importieren", "NUR_LESEN: lesen"],
+  "tabellen": ["zahlung", "zahlung_zuordnung"]
+}

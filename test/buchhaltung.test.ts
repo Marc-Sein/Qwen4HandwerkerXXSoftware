@@ -1,0 +1,261 @@
+/** Buchhaltungs-Tests (Phase 4): CSV-Import, Abgleich, Bestaetigung, Uebersicht. */
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import type { Db } from "../src/kernel/db/driver";
+import type { FastifyInstance } from "fastify";
+import type { EventBus } from "../src/kernel/events/bus";
+import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { parseBetrag } from "../src/modules/buchhaltung/index";
+
+describe("Modul Buchhaltung", () => {
+  let db: Db;
+  let app: FastifyInstance;
+  let events: EventBus;
+  let cookie: string;
+  let kundeId: number;
+  let terminId: number;
+  let rechnungId: number;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    await seedAdmin(db);
+    const testApp = await createTestApp(db);
+    app = testApp.app;
+    events = testApp.events;
+    cookie = await loginAdmin(app);
+
+    const kunde = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { vorname: "Anton", nachname: "Müller", ort: "Berlin" },
+    });
+    expect(kunde.statusCode).toBe(201);
+    kundeId = kunde.json().id;
+
+    const termin = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        titel: "Heizungswartung",
+        beginn: "2026-12-23T14:00",
+        ende: "2026-12-23T16:00",
+      },
+    });
+    expect(termin.statusCode).toBe(201);
+    terminId = termin.json().id;
+
+    // Finalisierte Rechnung HN-2026-00001 (brutto 202.30), verknuepft mit Termin
+    const entwurf = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        terminIds: [terminId],
+        positionen: [
+          { beschreibung: "Arbeitszeit", menge: 2, einzelpreis: 60, ustSatz: 19 },
+          { beschreibung: "Material", menge: 1, einzelpreis: 50, ustSatz: 19 },
+        ],
+      },
+    });
+    expect(entwurf.statusCode).toBe(201);
+    rechnungId = entwurf.json().id;
+    const finalisiert = await app.inject({
+      method: "POST",
+      url: `/api/rechnungen/${rechnungId}/finalisieren`,
+      headers: { cookie },
+    });
+    expect(finalisiert.statusCode).toBe(200);
+    expect(finalisiert.json().nummer).toBe("HN-2026-00001");
+  });
+
+  afterEach(async () => {
+    if (app) await app.close();
+    if (db) await db.close();
+  });
+
+  async function importCsv(csvText: string): Promise<Record<string, unknown>> {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/csv-import",
+      headers: { cookie },
+      payload: { csvText, dateiname: "auszug.csv" },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json();
+  }
+
+  it("parseBetrag erkennt deutsche und US-Formate", () => {
+    expect(parseBetrag("1.234,56")).toBe(1234.56);
+    expect(parseBetrag("1234.56")).toBe(1234.56);
+    expect(parseBetrag("-50,00")).toBe(-50);
+    expect(parseBetrag("(50,00)")).toBe(-50);
+    expect(parseBetrag("1.234")).toBe(1234);
+    expect(parseBetrag("202,30 €")).toBe(202.3);
+    expect(parseBetrag("abc")).toBeNull();
+    expect(parseBetrag("")).toBeNull();
+  });
+
+  it("CSV-Import: Rechnungsnummer im Zweck => AUTO-Zuordnung, Rechnung BEZAHLT, Termin GRUEN", async () => {
+    const importErgebnis = await importCsv(
+      "Datum;Betrag;Verwendungszweck\n22.12.2026;202,30;Rechnung HN-2026-00001",
+    );
+    expect(importErgebnis.importiert).toBe(1);
+    const zuordnungen = importErgebnis.zuordnungen as Array<Record<string, unknown>>;
+    expect(zuordnungen.length).toBe(1);
+    expect(zuordnungen[0]?.bestaetigt).toBe(true);
+
+    const rechnung = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${rechnungId}`,
+      headers: { cookie },
+    });
+    expect(rechnung.json().rechnung.zahlungsstatus).toBe("BEZAHLT");
+
+    await events.dispatchPending(db);
+    const termin = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}`,
+      headers: { cookie },
+    });
+    expect(termin.json().farbe).toBe("GRUEN");
+
+    const audit = await db.all<{ aktion: string }>("SELECT aktion FROM audit_log");
+    expect(audit.some((e) => e.aktion === "BANKIMPORT")).toBe(true);
+  });
+
+  it("Betragsgleichheit => Vorschlag (unbestaetigt); Bestaetigung macht Rechnung bezahlt", async () => {
+    // Zweite Rechnung mit anderem Betrag (119.00), ebenfalls am Termin
+    const zweite = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        terminIds: [terminId],
+        positionen: [{ beschreibung: "Kleinteile", menge: 1, einzelpreis: 100, ustSatz: 19 }],
+      },
+    });
+    expect(zweite.statusCode).toBe(201);
+    const zweiteId = zweite.json().id;
+    await app.inject({
+      method: "POST",
+      url: `/api/rechnungen/${zweiteId}/finalisieren`,
+      headers: { cookie },
+    });
+
+    // Zahlung 119.00 ohne Rechnungsnummer => Betragsgleichheit mit HN-2026-00002
+    const importErgebnis = await importCsv("Datum;Betrag;Verwendungszweck\n22.12.2026;119,00;Ueberweisung");
+    const zuordnungen = importErgebnis.zuordnungen as Array<Record<string, unknown>>;
+    expect(zuordnungen.length).toBe(1);
+    expect(zuordnungen[0]?.bestaetigt).toBe(false);
+
+    const vorbestaetigt = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${zweiteId}`,
+      headers: { cookie },
+    });
+    expect(vorbestaetigt.json().rechnung.zahlungsstatus).toBe("OFFEN");
+
+    const offen = await db.one<{ id: number }>(
+      "SELECT id FROM zahlung_zuordnung WHERE bestaetigt = 0",
+    );
+    expect(offen).not.toBeNull();
+    const bestaetigt = await app.inject({
+      method: "PUT",
+      url: `/api/buchhaltung/zuordnungen/${offen!.id}/bestaetigen`,
+      headers: { cookie },
+    });
+    expect(bestaetigt.statusCode).toBe(200);
+
+    const nachher = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${zweiteId}`,
+      headers: { cookie },
+    });
+    expect(nachher.json().rechnung.zahlungsstatus).toBe("BEZAHLT");
+
+    await events.dispatchPending(db);
+    const termin = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}`,
+      headers: { cookie },
+    });
+    expect(termin.json().farbe).toBe("GRUEN");
+  });
+
+  it("Manuelle Zuordnung aktualisiert Status; Zahlenlisten-Endpoint funktioniert", async () => {
+    const importErgebnis = await importCsv("Datum;Betrag;Verwendungszweck\n22.12.2026;500,00;Sonstiges");
+    expect(importErgebnis.importiert).toBe(1);
+    expect((importErgebnis.zuordnungen as unknown[]).length).toBe(0);
+
+    const zahlungen = await db.one<{ id: number }>("SELECT id FROM zahlung");
+    const zuordnung = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/zuordnungen",
+      headers: { cookie },
+      payload: { zahlungId: zahlungen!.id, rechnungId, betrag: 100 },
+    });
+    expect(zuordnung.statusCode).toBe(200);
+
+    const rechnung = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${rechnungId}`,
+      headers: { cookie },
+    });
+    expect(rechnung.json().rechnung.zahlungsstatus).toBe("TEILBEZAHLT");
+
+    const liste = await app.inject({
+      method: "GET",
+      url: "/api/buchhaltung/zahlungen?von=2026-12-22&bis=2026-12-31",
+      headers: { cookie },
+    });
+    expect(liste.statusCode).toBe(200);
+    expect(liste.json().length).toBe(1);
+
+    await events.dispatchPending(db);
+    const termin = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}`,
+      headers: { cookie },
+    });
+    expect(termin.json().farbe).toBe("GRUEN");
+  });
+
+  it("Modus 'Wer hat bezahlt?' zeigt offene und bezahlte Betrage je Kunde", async () => {
+    const importErgebnis = await importCsv("Datum;Betrag;Verwendungszweck\n22.12.2026;100,00;Teilzahlung");
+    expect(importErgebnis.importiert).toBe(1);
+    // 100.00 passt auf keine Rechnung (202.30) => keine AUTO-Zuordnung
+    const zahlungen = await db.one<{ id: number }>("SELECT id FROM zahlung");
+    await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/zuordnungen",
+      headers: { cookie },
+      payload: { zahlungId: zahlungen!.id, rechnungId, betrag: 100 },
+    });
+
+    const uebersicht = await app.inject({
+      method: "GET",
+      url: "/api/buchhaltung/wer-hat-bezahlt",
+      headers: { cookie },
+    });
+    expect(uebersicht.statusCode).toBe(200);
+    const eintrag = uebersicht.json()[0];
+    expect(eintrag.kundeId).toBe(kundeId);
+    expect(eintrag.name).toContain("Müller");
+    expect(eintrag.bezahlterBetrag).toBe(100);
+    expect(eintrag.offenerBetrag).toBe(102.3);
+    expect(eintrag.anzahlOffen).toBe(1);
+    expect(eintrag.ueberfaellig).toBe(false);
+  });
+
+  it("CSV ohne erkennbare Kopfzeile => 400", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/csv-import",
+      headers: { cookie },
+      payload: { csvText: "foo,bar\n1,2\n" },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});

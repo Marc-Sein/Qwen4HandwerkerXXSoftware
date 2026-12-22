@@ -9,6 +9,7 @@ import * as kernel0001 from "../migrations/0001_kernel.js";
 import { kundenModul } from "../../modules/kunden/index.js";
 import { kalenderModul } from "../../modules/kalender/index.js";
 import { rechnungModul } from "../../modules/rechnung/index.js";
+import { buchungModul } from "../../modules/buchhaltung/index.js";
 import { legeBenutzerAn, type Rolle } from "../auth/service.js";
 import { logAudit } from "../audit/audit.js";
 
@@ -43,6 +44,7 @@ await runMigrations(db, [
   ...kundenModul.migrationen,
   ...kalenderModul.migrationen,
   ...rechnungModul.migrationen,
+  ...buchungModul.migrationen,
 ]);
 
 const user = await legeBenutzerAn(db, { name, passwort, rolle });

@@ -8,6 +8,7 @@ import * as kernel0001 from "../src/kernel/migrations/0001_kernel";
 import { kundenModul } from "../src/modules/kunden/index";
 import { kalenderModul } from "../src/modules/kalender/index";
 import { rechnungModul } from "../src/modules/rechnung/index";
+import { buchungModul } from "../src/modules/buchhaltung/index";
 import { buildServer } from "../src/kernel/server";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import type { FastifyInstance } from "fastify";
@@ -16,7 +17,7 @@ import type { Db } from "../src/kernel/db/driver";
 
 export const TEST_PASSWORT = "TestGeheimnis123!";
 
-export const TEST_MODULE = [kundenModul, kalenderModul, rechnungModul] as const;
+export const TEST_MODULE = [kundenModul, kalenderModul, rechnungModul, buchungModul] as const;
 
 export async function createTestDb(): Promise<Db> {
   const db = createSqliteDb(":memory:");

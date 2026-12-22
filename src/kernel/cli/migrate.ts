@@ -8,6 +8,7 @@ import * as kernel0001 from "../migrations/0001_kernel.js";
 import { kundenModul } from "../../modules/kunden/index.js";
 import { kalenderModul } from "../../modules/kalender/index.js";
 import { rechnungModul } from "../../modules/rechnung/index.js";
+import { buchungModul } from "../../modules/buchhaltung/index.js";
 
 const db = await createDb({
   databaseUrl: process.env.DATABASE_URL,
@@ -19,6 +20,7 @@ const migrationen = [
   ...kundenModul.migrationen,
   ...kalenderModul.migrationen,
   ...rechnungModul.migrationen,
+  ...buchungModul.migrationen,
 ];
 
 const angewendet = await runMigrations(db, migrationen);

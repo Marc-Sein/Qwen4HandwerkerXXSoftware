@@ -9,13 +9,14 @@ import * as kernel0001 from "./kernel/migrations/0001_kernel.js";
 import { kundenModul } from "./modules/kunden/index.js";
 import { kalenderModul } from "./modules/kalender/index.js";
 import { rechnungModul } from "./modules/rechnung/index.js";
+import { buchungModul } from "./modules/buchhaltung/index.js";
 import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
 import { legeBenutzerAn } from "./kernel/auth/service.js";
 import { logAudit } from "./kernel/audit/audit.js";
 import type { HandwerkerModul } from "./kernel/modules/modul.js";
 
-const moduleListe: readonly HandwerkerModul[] = [kundenModul, kalenderModul, rechnungModul];
+const moduleListe: readonly HandwerkerModul[] = [kundenModul, kalenderModul, rechnungModul, buchungModul];
 
 export async function main(): Promise<void> {
   const db = await createDb({
