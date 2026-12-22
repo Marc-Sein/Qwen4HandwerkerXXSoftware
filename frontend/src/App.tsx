@@ -47,7 +47,6 @@ type Theme = "hell" | "dunkel";
 type Dichte = "komfortabel" | "kompakt";
 
 const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: string; icon: LucideIcon }> }> = [
-  { gruppe: "Übersicht", eintraege: [{ name: "dashboard", titel: "Dashboard", icon: LayoutDashboard }] },
   {
     gruppe: "Planung",
     eintraege: [
@@ -59,6 +58,7 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
   {
     gruppe: "Finanzen",
     eintraege: [
+      { name: "dashboard", titel: "Dashboard", icon: LayoutDashboard },
       { name: "rechnungen", titel: "Rechnungen", icon: FileText },
       { name: "buchhaltung", titel: "Buchhaltung", icon: Wallet },
       { name: "mahnwesen", titel: "Mahnwesen", icon: BellRing },
