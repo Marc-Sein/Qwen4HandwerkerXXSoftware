@@ -5,7 +5,7 @@
  * Rechnungsnummer kommt mit dem Rechnungs-Modul (Phase 3).
  */
 import type { Db } from "../db/driver.js";
-import { placeholders } from "../db/driver.js";
+import { placeholders, placeholderAt } from "../db/driver.js";
 
 export interface NummernVergabe {
   nummer: string;
@@ -44,7 +44,7 @@ export async function naechsteNummer(
   );
   const naechste = (zeile?.letzte_nummer ?? 0) + 1;
   await tx.run(
-    `UPDATE nummern_kontingent SET letzte_nummer = ${placeholders(tx.dialect, 1)} WHERE jahr = ${placeholders(tx.dialect, 1)}`,
+    `UPDATE nummern_kontingent SET letzte_nummer = ${placeholderAt(tx.dialect, 1)} WHERE jahr = ${placeholderAt(tx.dialect, 2)}`,
     [naechste, jahr],
   );
 

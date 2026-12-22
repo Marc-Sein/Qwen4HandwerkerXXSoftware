@@ -7,7 +7,10 @@ import type { Db } from "./driver.js";
 import { placeholders, renderSql, nowIso } from "./driver.js";
 
 export interface Migration {
-  /** Eindeutiger Name, sortiert nach Dateiname-Präfix (z. B. "0001_kernel") */
+  /** Eindeutiger Name (z. B. "0001_kernel"). Die UEBERGEBENE Reihenfolge gilt —
+   *  Kernel zuerst, dann Module in Abhängigkeitsreihenfolge (Fremdschlüssel
+   *  zwischen Modulen). Nicht nach Name sortieren: SQLite toleriert das sonst,
+   *  PostgreSQL erzeugt 42P01. */
   name: string;
   /** SQL-Text; `{{AUTOINCREMENT}}` wird je Dialekt aufgelöst */
   sql: string;
@@ -34,10 +37,10 @@ export async function runMigrations(db: Db, migrations: readonly Migration[]): P
   const rows = await db.all<{ name: string }>("SELECT name FROM schema_migrations");
   const applied = new Set(rows.map((r) => r.name));
 
-  const sorted = [...migrations].sort((a, b) => a.name.localeCompare(b.name));
+  // Reihenfolge wie uebergeben (Abhaengigkeiten!), NICHT nach Name sortieren.
   const neuAngewendet: string[] = [];
 
-  for (const migration of sorted) {
+  for (const migration of migrations) {
     if (applied.has(migration.name)) continue;
     const sql = renderSql(migration.sql, db.dialect);
     const statements = splitStatements(sql);

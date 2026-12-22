@@ -35,9 +35,11 @@ export async function main(): Promise<void> {
   }
 
   // Admin-Seed: nur wenn noch keine Benutzer existieren und ADMIN_PASS gesetzt ist.
-  const count = await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM benutzer");
+  const count = await db.one<{ n: number | string }>("SELECT COUNT(*) AS n FROM benutzer");
   const adminPass = process.env.ADMIN_PASS?.trim() ?? "";
-  if ((count?.n ?? 0) === 0 && adminPass.length > 0) {
+  // PG liefert COUNT(*) als bigint-String ("0") — Number() macht den Check
+  // fuer beide Dialekte korrekt.
+  if (Number(count?.n ?? 0) === 0 && adminPass.length > 0) {
     const user = await legeBenutzerAn(db, {
       name: process.env.ADMIN_NAME?.trim() || "admin",
       passwort: adminPass,

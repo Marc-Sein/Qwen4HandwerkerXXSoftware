@@ -5,7 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import type { Db } from "../db/driver.js";
-import { placeholders, nowIso } from "../db/driver.js";
+import { placeholders, placeholderAt, nowIso } from "../db/driver.js";
 import { hashPasswort, verifyPasswort } from "./password.js";
 
 export type Rolle = "ADMIN" | "NUR_LESEN";
@@ -71,7 +71,7 @@ export async function benutzerVonToken(db: Db, token: string): Promise<Benutzer 
   if (!zeile || zeile.aktiv !== 1) return null;
   if (zeile.laeuft_ab < jetzt) return null;
   await db.run(
-    `UPDATE sitzung SET ultimo_zugriff_am = ${placeholders(db.dialect, 1)} WHERE token = ${placeholders(db.dialect, 1)}`,
+    `UPDATE sitzung SET ultimo_zugriff_am = ${placeholderAt(db.dialect, 1)} WHERE token = ${placeholderAt(db.dialect, 2)}`,
     [jetzt, token],
   );
   return { id: zeile.id, name: zeile.name, rolle: zeile.rolle, aktiv: zeile.aktiv };

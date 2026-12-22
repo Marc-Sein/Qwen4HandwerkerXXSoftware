@@ -50,8 +50,9 @@ function plusTageIso(tage: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function rund2(wert: number): number {
-  return Math.round(wert * 100) / 100;
+function rund2(wert: number | string): number {
+  // PG liefert SUM(numeric) als String — Number() normalisiert beide Dialekte.
+  return Math.round(Number(wert) * 100) / 100;
 }
 
 export function registerDashboardModul(app: FastifyInstance, ctx: ModulKontext): void {
@@ -93,20 +94,34 @@ export function registerDashboardModul(app: FastifyInstance, ctx: ModulKontext):
     );
     const kundenNamen = new Map(kunden.map((k) => [k.id, [k.vorname, k.nachname].filter((t) => t.length > 0).join(" ")]));
 
+    // Kunden-Salden ueber ALLE finalisierten Rechnungen (auch voll bezahlte),
+    // damit ein Kunde nach Zahlung nicht aus der Uebersicht verschwindet.
+    const saldenZeilen = await db.all<{ kunde_id: number; brutto: number; status: string; zugeordnet: number }>(
+      `SELECT r.kunde_id, r.brutto, r.status,
+              COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
+                        WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0) AS zugeordnet
+       FROM rechnung r
+       WHERE r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT')`,
+    );
+    const saldoByKunde = new Map<number, { offen: number; bezahlt: number }>();
+    for (const zeile of saldenZeilen) {
+      const saldo = saldoByKunde.get(zeile.kunde_id) ?? { offen: 0, bezahlt: 0 };
+      saldo.bezahlt += Number(zeile.zugeordnet);
+      if (zeile.status !== "BEZAHLT") {
+        saldo.offen += Math.max(0, Number(zeile.brutto) - Number(zeile.zugeordnet));
+      }
+      saldoByKunde.set(zeile.kunde_id, saldo);
+    }
+
     let offenerBetrag = 0;
     let ueberfaelligSumme = 0;
     let aeltesteTage = 0;
     const ueberfaelligListe: Array<Record<string, unknown>> = [];
     const faelligBaldListe: Array<Record<string, unknown>> = [];
-    const saldoByKunde = new Map<number, { offen: number; bezahlt: number }>();
 
     for (const zeile of offeneZeilen) {
       const offen = rund2(Math.max(0, zeile.brutto - zeile.zugeordnet));
       offenerBetrag += offen;
-      const saldo = saldoByKunde.get(zeile.kunde_id) ?? { offen: 0, bezahlt: 0 };
-      saldo.offen += offen;
-      saldo.bezahlt += zeile.zugeordnet;
-      saldoByKunde.set(zeile.kunde_id, saldo);
 
       const basis = {
         id: zeile.id,

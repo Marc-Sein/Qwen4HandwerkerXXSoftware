@@ -4,7 +4,7 @@
  * in die Outbox-Tabelle geschrieben; ein Hintergrundprozess stellt zuverlässig zu.
  */
 import type { Db } from "../db/driver.js";
-import { placeholders, nowIso } from "../db/driver.js";
+import { placeholders, placeholderAt, nowIso } from "../db/driver.js";
 
 /** Event-Typen laut Plan (Kap. 3.1) + ein Beispiel-Event für Phase 1. */
 export const EVENTS = {
@@ -63,7 +63,7 @@ export class EventBus {
         await handler(payload);
       }
       await db.run(
-        `UPDATE outbox SET verarbeitet_am = ${placeholders(db.dialect, 1)} WHERE id = ${placeholders(db.dialect, 1)}`,
+        `UPDATE outbox SET verarbeitet_am = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
         [nowIso(), eintrag.id],
       );
     }
