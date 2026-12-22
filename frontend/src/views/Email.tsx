@@ -1,0 +1,208 @@
+/** E-Mail — Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
+import { useEffect, useState } from "react";
+import { Inbox, Mail, RefreshCw, Send } from "lucide-react";
+import { api } from "../api";
+import { datum } from "../format";
+import { Button, Dialog, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
+import type { AnsichtProps } from "./types";
+
+interface MailZeile {
+  id: number;
+  von: string;
+  betreff: string;
+  empfangen_am: string;
+  klassifikation: string;
+  routung: string;
+}
+
+interface Sendung {
+  id: number;
+  an: string;
+  betreff: string;
+  status: string;
+  versuche: number;
+  erstellt_am: string;
+  gesendet_am: string | null;
+}
+
+const SPALTEN: Array<{ wert: string; titel: string }> = [
+  { wert: "KUNDE", titel: "Kundenanfragen" },
+  { wert: "BUCHHALTUNG", titel: "Buchhaltung" },
+  { wert: "WERBUNG", titel: "Werbung" },
+];
+
+export default function EmailView(_props: AnsichtProps) {
+  const toast = useToast();
+  const [mails, setMails] = useState<MailZeile[]>([]);
+  const [sendungen, setSendungen] = useState<Sendung[]>([]);
+  const [laden, setLaden] = useState(true);
+  const [syncLaeuft, setSyncLaeuft] = useState(false);
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
+
+  const neuLaden = () => {
+    setLaden(true);
+    Promise.all([api<MailZeile[]>("/api/email"), api<Sendung[]>("/api/email/sendungen")])
+      .then(([m, s]) => {
+        setMails(m);
+        setSendungen(s);
+      })
+      .catch((e) => toast(e instanceof Error ? e.message : "E-Mail-Board konnte nicht geladen werden.", true))
+      .finally(() => setLaden(false));
+  };
+  useEffect(neuLaden, []);
+
+  useEffect(() => {
+    if (detailId === null) return;
+    api<Record<string, unknown>>(`/api/email/${detailId}`)
+      .then(setDetail)
+      .catch(() => setDetail(null));
+  }, [detailId]);
+
+  const synchronisieren = async () => {
+    setSyncLaeuft(true);
+    try {
+      const r = await api<Record<string, unknown>>("/api/email/synchronisieren", "POST");
+      toast(`Synchronisiert: ${JSON.stringify(r)}`);
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Sync fehlgeschlagen.", true);
+    } finally {
+      setSyncLaeuft(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-[12.5px] text-muted">
+          Eingehende Mails werden klassifiziert: Kundenanfragen zu Ihnen, Rechnungen in die Buchhaltung, Werbung archiviert.
+        </span>
+        <Button variante="sekundaer" icon={RefreshCw} lade={syncLaeuft} onClick={synchronisieren}>
+          Synchronisieren
+        </Button>
+      </div>
+
+      {laden ? (
+        <Skeleton anzahl={2} hoehe="h-40" />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-3">
+          {SPALTEN.map((spalte) => {
+            const liste = mails.filter((m) => m.klassifikation.toUpperCase() === spalte.wert);
+            return (
+              <section key={spalte.wert} className="rounded-2xl border border-line bg-surface shadow-card">
+                <h2 className="flex items-center gap-2 px-4 pt-4 text-[14px] font-semibold tracking-tight">
+                  <Inbox size={14} className="text-muted" /> {spalte.titel}
+                  <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{liste.length}</span>
+                </h2>
+                <div className="flex flex-col gap-2 p-3">
+                  {liste.length === 0 ? (
+                    <p className="px-1 py-3 text-[12.5px] text-muted">Leer.</p>
+                  ) : (
+                    liste.map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() => setDetailId(m.id)}
+                        className="rounded-xl border border-line bg-surface-soft px-3 py-2 text-left hover:bg-bg-soft"
+                      >
+                        <span className="block truncate text-[12.5px] font-semibold">{m.betreff || "(ohne Betreff)"}</span>
+                        <span className="block truncate text-[11.5px] text-muted">
+                          {m.von} · {datum(m.empfangen_am)}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      <section className="rounded-2xl border border-line bg-surface shadow-card">
+        <h2 className="flex items-center gap-2 px-4 pt-4 text-[15px] font-semibold tracking-tight">
+          <Send size={14} className="text-accent" /> Sendungen
+        </h2>
+        <div className="p-4 pt-3">
+          {sendungen.length === 0 ? (
+            <p className="text-[13px] text-muted">Keine Sendungen.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {sendungen.map((s) => (
+                <li key={s.id} className="flex items-center gap-3 py-2 text-[12.5px]">
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="font-medium">Re: {s.betreff}</span>
+                    <span className="text-muted"> · an {s.an}</span>
+                  </span>
+                  <StatusPill status={s.status} />
+                  <span className="text-muted">Versuche {s.versuche}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <MailDetail
+        id={detailId}
+        detail={detail}
+        onSchliessen={() => {
+          setDetailId(null);
+          setDetail(null);
+        }}
+        onGeaendert={neuLaden}
+      />
+    </div>
+  );
+}
+
+function MailDetail({
+  id,
+  detail,
+  onSchliessen,
+  onGeaendert,
+}: {
+  id: number | null;
+  detail: Record<string, unknown> | null;
+  onSchliessen: () => void;
+  onGeaendert: () => void;
+}) {
+  const toast = useToast();
+  if (id === null) return null;
+  return (
+    <Dialog offen onSchliessen={onSchliessen} titel="Mail" breite="sm:max-w-xl">
+      {!detail ? (
+        <Skeleton anzahl={2} hoehe="h-10" />
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="text-[13px]">
+            <p><span className="text-muted">Von:</span> {String(detail.von)}</p>
+            <p><span className="text-muted">Betreff:</span> {String(detail.betreff)}</p>
+            <p><span className="text-muted">Empfangen:</span> {datum(String(detail.empfangen_am))}</p>
+          </div>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-surface-soft p-3 text-[12.5px]">
+            {String(detail.body_text ?? "(kein Text)") }
+          </pre>
+          <div className="flex justify-end">
+            <Button
+              variante="sekundaer"
+              icon={Mail}
+              onClick={async () => {
+                try {
+                  await api(`/api/email/${id}/antwort-entwurf`, "POST");
+                  toast("Antwort-Entwurf als Sendung angelegt.");
+                  onSchliessen();
+                  onGeaendert();
+                } catch (e) {
+                  toast(e instanceof Error ? e.message : "Fehler", true);
+                }
+              }}
+            >
+              Antwort-Entwurf anlegen
+            </Button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}

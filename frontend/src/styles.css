@@ -1,0 +1,137 @@
+/* HandwerksPro — Design-System (Tailwind v4, Hell + Dunkel ab Tag 1). */
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  /* Tinted neutrals statt reinem Schwarz/Weiß (Premium-UI-Prinzip). */
+  --bg: #f2f4f7;
+  --bg-soft: #e9edf2;
+  --surface: #ffffff;
+  --surface-soft: #f7f9fb;
+  --ink: #171b23;
+  --ink-soft: #3c4351;
+  --muted: #667085;
+  --line: #e2e6ec;
+  --line-strong: #cbd2dc;
+
+  --accent: #0b5cad;
+  --accent-soft: #e3eefc;
+  --accent-ink: #0a4f94;
+  --amber: #b45309;
+  --amber-soft: #fdf0dd;
+  --success: #15803d;
+  --success-soft: #e2f6ea;
+  --danger: #b42318;
+  --danger-soft: #fdebe9;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 8px 24px rgb(16 24 40 / 0.07);
+  --shadow-pop: 0 2px 6px rgb(16 24 40 / 0.08), 0 16px 40px rgb(16 24 40 / 0.14);
+  --ring: rgb(11 92 173 / 0.35);
+}
+
+[data-theme="dark"] {
+  --bg: #0e1116;
+  --bg-soft: #12161d;
+  --surface: #161b23;
+  --surface-soft: #1b212b;
+  --ink: #e7eaf0;
+  --ink-soft: #c3c9d4;
+  --muted: #98a2b3;
+  --line: #262d38;
+  --line-strong: #343d4b;
+
+  --accent: #5ba3f5;
+  --accent-soft: #12283f;
+  --accent-ink: #8cc0ff;
+  --amber: #f2b23e;
+  --amber-soft: #33270f;
+  --success: #4ade80;
+  --success-soft: #12291b;
+  --danger: #f97066;
+  --danger-soft: #3a1713;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 10px 28px rgb(0 0 0 / 0.42);
+  --shadow-pop: 0 2px 8px rgb(0 0 0 / 0.55), 0 18px 44px rgb(0 0 0 / 0.5);
+  --ring: rgb(91 163 245 / 0.45);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-soft: var(--bg-soft);
+  --color-surface: var(--surface);
+  --color-surface-soft: var(--surface-soft);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI",
+    "Helvetica Neue", Arial, sans-serif;
+}
+
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Dichte-Schalter (komfortabel / kompakt) */
+[data-density="kompakt"] body { font-size: 14px; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+::selection { background: var(--accent-soft); }
+
+/* Dezente Scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Tabellen: dichte, ruhige Zeilen */
+.tabelle { width: 100%; border-collapse: separate; border-spacing: 0; }
+.tabelle th {
+  text-align: left; padding: 8px 12px; font-size: 11px; font-weight: 600;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; background: var(--surface); z-index: 1;
+}
+.tabelle td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13.5px; }
+.tabelle tbody tr { transition: background 0.12s ease; }
+.tabelle tbody tr:hover { background: var(--surface-soft); }
+.tabelle .zahl { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media print {
+  .kein-druck { display: none !important; }
+  body { background: #fff; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

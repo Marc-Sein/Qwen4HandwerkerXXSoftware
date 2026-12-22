@@ -1,0 +1,875 @@
+/** Kalender — Monat/Woche/Tag mit Zeitachse, Ampel-Chips, Drag&Drop, Tages-Dialog. */
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, CloudUpload, Download, Pencil, Plus, RefreshCw } from "lucide-react";
+import { api } from "../api";
+import { navigate, useRoute } from "../router";
+import { money, tagSchluessel, zeit } from "../format";
+import { ampelLabel, statusLabel } from "../labels";
+import {
+  AmpelDot,
+  BestaetigungsDialog,
+  Button,
+  Dialog,
+  Feld,
+  IconButton,
+  Segmented,
+  Skeleton,
+  StatusPill,
+  cx,
+  eingabeKlasse,
+  useToast,
+} from "../ui";
+import type { AnsichtProps, Kunde, Termin } from "./types";
+
+const START_STUNDE = 6;
+const ENDE_STUNDE = 22;
+const STUNDEN_HOEHE = 56;
+
+const WOCHE_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+
+function istMontag(d: Date) {
+  return d.getDay() === 1;
+}
+function addTage(d: Date, n: number) {
+  const k = new Date(d);
+  k.setDate(k.getDate() + n);
+  return k;
+}
+function zeitMinVonIso(iso: string) {
+  return Number(String(iso).slice(11, 16).slice(0, 2)) * 60 + Number(String(iso).slice(14, 16));
+}
+function isoWoche(d: Date): number {
+  const z = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const tag = z.getUTCDay() || 7;
+  z.setUTCDate(z.getUTCDate() + 4 - tag);
+  const jahresAnfang = new Date(Date.UTC(z.getUTCFullYear(), 0, 1));
+  return Math.ceil(((z.getTime() - jahresAnfang.getTime()) / 86400000 + 1) / 7);
+}
+
+export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
+  const route = useRoute();
+  const toast = useToast();
+  const [ansicht, setAnsicht] = useState<"monat" | "woche" | "tag">("monat");
+  const [zeiger, setZeiger] = useState<Date>(new Date());
+  const [suche, setSuche] = useState("");
+  const [termine, setTermine] = useState<Termin[]>([]);
+  const [kunden, setKunden] = useState<Kunde[]>([]);
+  const [laden, setLaden] = useState(true);
+
+  // Tages-Dialog (Deep-Link #termine?tag=…)
+  const [tagDialog, setTagDialog] = useState<string | null>(null);
+  useEffect(() => {
+    const tag = route.query.get("tag");
+    if (tag) setTagDialog(tag);
+  }, [route.query]);
+
+  // Deep-Link #termine?kunde=… → Neuen-Termin-Dialog mit vorbelegtem Kunden öffnen.
+  const [vorauswahlKunde, setVorauswahlKunde] = useState("");
+  useEffect(() => {
+    const kId = query.get("kunde");
+    if (kId) {
+      setVorauswahlKunde(kId);
+      setBearbeitung("neu");
+    }
+  }, [query]);
+
+  // Termin-Dialog (anlegen/bearbeiten)
+  const [bearbeitung, setBearbeitung] = useState<Termin | "neu" | null>(null);
+  const [vorbelegung, setVorbelegung] = useState<{ tag: string; minute: number } | null>(null);
+  const [absageId, setAbsageId] = useState<number | null>(null);
+
+  const mobil = useMobil();
+
+  const { von, bis } = useMemo(() => {
+    const jetzt = zeiger;
+    if (ansicht === "monat") {
+      const erster = new Date(jetzt.getFullYear(), jetzt.getMonth(), 1);
+      const start = addTage(erster, -((erster.getDay() + 6) % 7));
+      return { von: tagSchluessel(start), bis: tagSchluessel(addTage(start, 41)) };
+    }
+    if (ansicht === "woche") {
+      const start = addTage(jetzt, -((JetztDayMonat(jetzt)) % 7));
+      return { von: tagSchluessel(start), bis: tagSchluessel(addTage(start, 6)) };
+    }
+    return { von: tagSchluessel(jetzt), bis: tagSchluessel(jetzt) };
+  }, [ansicht, zeiger]);
+
+  function JetztDayMonat(d: Date) {
+    return (d.getDay() + 6) % 7;
+  }
+
+  const neuLaden = () => {
+    setLaden(true);
+    Promise.all([
+      api<Termin[]>(`/api/termine?von=${von}&bis=${bis}`),
+      api<Kunde[]>("/api/kunden"),
+    ])
+      .then(([t, k]) => {
+        setTermine(t);
+        setKunden(k);
+      })
+      .catch((e) => toast(e instanceof Error ? e.message : "Kalender konnte nicht geladen werden.", true))
+      .finally(() => setLaden(false));
+  };
+  useEffect(neuLaden, [von, bis]);
+
+  const begriff = suche.trim().toLowerCase();
+  const sichtbar = termine.filter((t) => {
+    if (begriff.length === 0) return true;
+    const kunde = `${t.kunde_vorname ?? ""} ${t.kunde_nachname ?? ""}`.toLowerCase();
+    return t.titel.toLowerCase().includes(begriff) || kunde.includes(begriff);
+  });
+
+  const perTag = useMemo(() => {
+    const map = new Map<string, Termin[]>();
+    for (const t of sichtbar) {
+      const key = String(t.beginn).slice(0, 10);
+      const liste = map.get(key) ?? [];
+      liste.push(t);
+      map.set(key, liste);
+    }
+    for (const l of map.values()) l.sort((a, b) => a.beginn.localeCompare(b.beginn));
+    return map;
+  }, [sichtbar]);
+
+  const titel =
+    ansicht === "monat"
+      ? zeiger.toLocaleDateString("de-DE", { month: "long", year: "numeric" })
+      : ansicht === "woche"
+        ? `${datumKurz(addTage(zeiger, -((zeiger.getDay() + 6) % 7)))} – ${datumKurz(addTage(zeiger, -(zeiger.getDay() + 6) % 7 + 6))}`
+        : datumKurz(zeiger);
+
+  function datumKurz(d: Date) {
+    return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
+  }
+
+  const schritt = (richtung: number) => {
+    setZeiger((z) => {
+      const k = new Date(z);
+      if (ansicht === "monat") k.setMonth(k.getMonth() + richtung);
+      else if (ansicht === "woche") k.setDate(k.getDate() + 7 * richtung);
+      else k.setDate(k.getDate() + richtung);
+      return k;
+    });
+  };
+
+  const verschieben = async (id: number, zielTag: string, zielMin: number | null) => {
+    const quelle = termine.find((t) => t.id === id);
+    if (!quelle) return;
+    const dauerMs = Math.max(0, new Date(quelle.ende).getTime() - new Date(quelle.beginn).getTime());
+    let neuB: Date;
+    if (zielMin === null) {
+      const alt = String(quelle.beginn).slice(11, 16) || "08:00";
+      neuB = new Date(`${zielTag}T${alt}`);
+    } else {
+      neuB = new Date(zielTag);
+      neuB.setHours(0, zielMin, 0, 0);
+    }
+    const neuE = new Date(neuB.getTime() + dauerMs);
+    const fmt = (d: Date) =>
+      `${tagSchluessel(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    try {
+      await api(`/api/termine/${id}`, "PUT", { beginn: fmt(neuB), ende: fmt(neuE) });
+      toast(`Termin verschoben: ${datumKurz(neuB)} ${fmt(neuB).slice(11, 16)}.`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Verschieben fehlgeschlagen.", true);
+    }
+    neuLaden();
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
+        <IconButton label="Früher" icon={ChevronLeft} onClick={() => schritt(-1)} />
+        <IconButton label="Später" icon={ChevronRight} onClick={() => schritt(1)} />
+        <Button variante="sekundaer" klein onClick={() => { setZeiger(new Date()); setAnsicht("tag"); }}>
+          Heute
+        </Button>
+        <span className="mx-2 text-[14px] font-semibold tracking-tight">{titel}</span>
+        <Segmented
+          ariaLabel="Kalenderansicht"
+          wert={ansicht}
+          onWaehle={(w) => setAnsicht(w as typeof ansicht)}
+          optionen={[
+            { wert: "monat", titel: "Monat" },
+            { wert: "woche", titel: "Woche" },
+            { wert: "tag", titel: "Tag" },
+          ]}
+        />
+        <input
+          className={cx(eingabeKlasse, "h-9 w-40 text-[13px]")}
+          placeholder="Kunde/Titel filtern"
+          value={suche}
+          onChange={(e) => setSuche(e.target.value)}
+        />
+        <span className="flex-1" />
+        <Button variante="sekundaer" klein icon={Download} onClick={() => (location.href = "/api/termine/export.ics")}>
+          ICS
+        </Button>
+        {admin && (
+          <Button
+            variante="sekundaer"
+            klein
+            icon={RefreshCw}
+            onClick={async () => {
+              try {
+                const r = await api<{ importiert: number }>("/api/termine/sync", "POST");
+                toast(`NAS-Sync: ${r.importiert}Termine importiert.`);
+                neuLaden();
+              } catch (e) {
+                toast(e instanceof Error ? e.message : "Sync fehlgeschlagen.", true);
+              }
+            }}
+          >
+            NAS-Sync
+          </Button>
+        )}
+        {admin && (
+          <Button
+            klein
+            icon={Plus}
+            onClick={() => {
+              setVorbelegung(null);
+              setBearbeitung("neu");
+            }}
+          >
+            Neuer Termin
+          </Button>
+        )}
+      </div>
+
+      {laden ? (
+        <Skeleton anzahl={3} hoehe="h-24" />
+      ) : ansicht === "monat" ? (
+        <MonatAnsicht
+          zeiger={zeiger}
+          perTag={perTag}
+          admin={admin}
+          aufTagKlick={(tag) => setTagDialog(tag)}
+          aufVerschieben={verschieben}
+        />
+      ) : mobil ? (
+        <AgendaAnsicht
+          tage={ansicht === "woche" ? [addTage(zeiger, -((zeiger.getDay() + 6) % 7)), ...Array.from({ length: 6 }, (_, i) => addTage(zeiger, -((zeiger.getDay() + 6) % 7) + i + 1))] : [zeiger]}
+          perTag={perTag}
+          admin={admin}
+          aufTagKlick={(tag) => setTagDialog(tag)}
+          aufVerschieben={verschieben}
+        />
+      ) : (
+        <ZeitAnsicht
+          tage={
+            ansicht === "woche"
+              ? Array.from({ length: 7 }, (_, i) => addTage(zeiger, -((zeiger.getDay() + 6) % 7) + i))
+              : [zeiger]
+          }
+          perTag={perTag}
+          admin={admin}
+          aufTagKlick={(tag) => setTagDialog(tag)}
+          aufVerschieben={verschieben}
+          aufFreiKlick={(tag, minute) => {
+            setVorbelegung({ tag, minute });
+            setBearbeitung("neu");
+          }}
+        />
+      )}
+
+      <TagDialog
+        tag={tagDialog}
+        termine={tagDialog ? (perTag.get(tagDialog) ?? []) : []}
+        admin={admin}
+        onSchliessen={() => setTagDialog(null)}
+        aufBearbeiten={(t) => {
+          setTagDialog(null);
+          setBearbeitung(t);
+        }}
+        aufAbsage={setAbsageId}
+        aufRechnung={(t) => {
+          setTagDialog(null);
+          navigate("rechnungen", {
+            neu: "1",
+            kunde: String(t.kunde_id),
+            termin: String(t.id),
+            titel: t.titel,
+          });
+        }}
+        onGeaendert={neuLaden}
+      />
+
+      <TerminDialog
+        bearbeitung={bearbeitung}
+        vorbelegung={vorbelegung}
+        vorauswahlKunde={vorauswahlKunde}
+        kunden={kunden}
+        admin={admin}
+        onSchliessen={() => {
+          setBearbeitung(null);
+          setVorbelegung(null);
+        }}
+        onGespeichert={() => {
+          setBearbeitung(null);
+          setVorbelegung(null);
+          neuLaden();
+        }}
+      />
+
+      <BestaetigungsDialog
+        offen={absageId !== null}
+        titel="Termin absagen?"
+        text="Der Termin bleibt erhalten, wird aber als abgesagt markiert und verschwindet aus der Arbeitsliste."
+        bestaetigenLabel="Absagen"
+        gefahr
+        onAbbrechen={() => setAbsageId(null)}
+        onBestaetige={async () => {
+          if (absageId !== null) {
+            try {
+              await api(`/api/termine/${absageId}`, "PUT", { status: "ABGESAGT" });
+              toast("Termin abgesagt.");
+            } catch (e) {
+              toast(e instanceof Error ? e.message : "Fehler", true);
+            }
+          }
+          setAbsageId(null);
+          neuLaden();
+        }}
+      />
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Monat */
+
+function MonatAnsicht({
+  zeiger,
+  perTag,
+  admin,
+  aufTagKlick,
+  aufVerschieben,
+}: {
+  zeiger: Date;
+  perTag: Map<string, Termin[]>;
+  admin: boolean;
+  aufTagKlick: (tag: string) => void;
+  aufVerschieben: (id: number, tag: string, minute: number | null) => void;
+}) {
+  const erster = new Date(zeiger.getFullYear(), zeiger.getMonth(), 1);
+  const start = addTage(erster, -((erster.getDay() + 6) % 7));
+  const heute = tagSchluessel(new Date());
+  const selected = typeof window !== "undefined" ? "" : "";
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+      <div className="grid grid-cols-7 border-b border-line bg-surface-soft">
+        {WOCHE_KURZ.map((t) => (
+          <div key={t} className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted">
+            {t}
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-7">
+        {Array.from({ length: 42 }).map((_, i) => {
+          const d = addTage(start, i);
+          const key = tagSchluessel(d);
+          const liste = perTag.get(key) ?? [];
+          const imMonat = d.getMonth() === zeiger.getMonth();
+          const weekend = d.getDay() === 0 || d.getDay() === 6;
+          const chips = liste.slice(0, 3);
+          const extra = liste.length - chips.length;
+          return (
+            <div
+              key={key}
+              onClick={() => aufTagKlick(key)}
+              className={cx(
+                "min-h-[92px] cursor-pointer border-b border-r border-line p-1.5 transition",
+                weekend && "bg-surface-soft/60",
+                !imMonat && "opacity-45",
+                key === heute && "bg-accent-soft/50",
+                "hover:bg-accent-soft/40",
+              )}
+            >
+              <div className="mb-1 flex items-center justify-between px-0.5">
+                <span
+                  className={cx(
+                    "flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold",
+                    key === heute ? "bg-accent text-white" : "text-ink-soft",
+                  )}
+                >
+                  {d.getDate()}
+                </span>
+                {d.getDay() === 1 && (
+                  <span className="text-[10px] text-muted">KW {isoWoche(d)}</span>
+                )}
+              </div>
+              <div className="flex flex-col gap-1">
+                {chips.map((t) => (
+                  <div
+                    key={t.id}
+                    draggable={admin && t.status === "OFFEN"}
+                    onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      aufTagKlick(key);
+                    }}
+                    className={cx(
+                      "flex items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-0.5 text-[11px]",
+                      t.farbe === "GRUEN" && "border-success bg-success-soft text-ink-soft",
+                      t.farbe === "GELB" && "border-amber bg-amber-soft text-ink-soft",
+                      t.farbe === "ROT" && "border-danger bg-danger-soft text-ink-soft",
+                      t.status !== "OFFEN" && "opacity-55",
+                    )}
+                    title={`${zeit(t.beginn)} ${t.titel}`}
+                  >
+                    <span className="tabular-nums">{zeit(t.beginn)}</span>
+                    <span className="truncate">{t.titel}</span>
+                  </div>
+                ))}
+                {extra > 0 && (
+                  <span className="px-1 text-[11px] font-medium text-accent">+{extra} weitere</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Woche/Tag (Desktop) */
+
+function ZeitAnsicht({
+  tage,
+  perTag,
+  admin,
+  aufTagKlick,
+  aufVerschieben,
+  aufFreiKlick,
+}: {
+  tage: Date[];
+  perTag: Map<string, Termin[]>;
+  admin: boolean;
+  aufTagKlick: (tag: string) => void;
+  aufVerschieben: (id: number, tag: string, minute: number | null) => void;
+  aufFreiKlick: (tag: string, minute: number) => void;
+}) {
+  const heute = tagSchluessel(new Date());
+  const jetztMin = new Date().getHours() * 60 + new Date().getMinutes();
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+      <div
+        className="grid border-b border-line bg-surface-soft"
+        style={{ gridTemplateColumns: `56px repeat(${tage.length}, 1fr)` }}
+      >
+        <div />
+        {tage.map((d) => (
+          <button
+            key={tagSchluessel(d)}
+            onClick={() => aufTagKlick(tagSchluessel(d))}
+            className={cx(
+              "px-2 py-2 text-center text-[12.5px] font-semibold",
+              tagSchluessel(d) === heute ? "text-accent" : "text-ink-soft",
+            )}
+          >
+            {WOCHE_KURZ[(d.getDay() + 6) % 7]} {String(d.getDate()).padStart(2, "0")}.
+            {String(d.getMonth() + 1).padStart(2, "0")}.
+          </button>
+        ))}
+      </div>
+      <div className="flex">
+        {/* Zeitachse */}
+        <div className="relative w-14 flex-none" style={{ height: (ENDE_STUNDE - START_STUNDE) * STUNDEN_HOEHE }}>
+          {Array.from({ length: ENDE_STUNDE - START_STUNDE + 1 }).map((_, i) => (
+            <span
+              key={i}
+              className="absolute right-2 -translate-y-1/2 text-[10.5px] tabular-nums text-muted"
+              style={{ top: i * STUNDEN_HOEHE }}
+            >
+              {String(START_STUNDE + i).padStart(2, "0")}:00
+            </span>
+          ))}
+        </div>
+        {tage.map((d) => {
+          const key = tagSchluessel(d);
+          const liste = perTag.get(key) ?? [];
+          return (
+            <div
+              key={key}
+              className={cx("relative flex-1 border-r border-line", key === heute && "bg-accent-soft/30")}
+              style={{ height: (ENDE_STUNDE - START_STUNDE) * STUNDEN_HOEHE }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = Number(e.dataTransfer.getData("text/plain"));
+                if (!id) return;
+                const minute =
+                  START_STUNDE * 60 +
+                  Math.max(0, Math.min(21 * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 30) * 30));
+                aufVerschieben(id, key, minute);
+              }}
+              onClick={(e) => {
+                if (e.target !== e.currentTarget || !admin) return;
+                const minute =
+                  START_STUNDE * 60 +
+                  Math.max(0, Math.min(21 * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 30) * 30));
+                aufFreiKlick(key, minute);
+              }}
+            >
+              {/* Stundenlinien */}
+              {Array.from({ length: ENDE_STUNDE - START_STUNDE }).map((_, i) => (
+                <div
+                  key={i}
+                  className="pointer-events-none absolute inset-x-0 border-t border-line/60"
+                  style={{ top: i * STUNDEN_HOEHE }}
+                />
+              ))}
+              {key === heute && jetztMin >= START_STUNDE * 60 && jetztMin <= ENDE_STUNDE * 60 && (
+                <div
+                  className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+                  style={{ top: (jetztMin - START_STUNDE * 60) * (STUNDEN_HOEHE / 60) }}
+                >
+                  <span className="h-2 w-2 rounded-full bg-danger" />
+                  <span className="h-px flex-1 bg-danger" />
+                </div>
+              )}
+              {liste.map((t) => {
+                const startMin = zeitMinVonIso(t.beginn) - START_STUNDE * 60;
+                const dauerMin = Math.max(30, (new Date(t.ende).getTime() - new Date(t.beginn).getTime()) / 60000);
+                return (
+                  <button
+                    key={t.id}
+                    draggable={admin && t.status === "OFFEN"}
+                    onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      aufTagKlick(key);
+                    }}
+                    className={cx(
+                      "absolute inset-x-1 z-[5] overflow-hidden rounded-lg border-l-[3px] px-2 py-1 text-left text-[12px] shadow-sm",
+                      t.farbe === "GRUEN" && "border-success bg-success-soft",
+                      t.farbe === "GELB" && "border-amber bg-amber-soft",
+                      t.farbe === "ROT" && "border-danger bg-danger-soft",
+                      t.status !== "OFFEN" && "opacity-55",
+                    )}
+                    style={{
+                      top: (startMin / 60) * STUNDEN_HOEHE,
+                      height: Math.max(28, (dauerMin / 60) * STUNDEN_HOEHE - 2),
+                    }}
+                  >
+                    <span className="block font-semibold tabular-nums text-ink">
+                      {zeit(t.beginn)}–{zeit(t.ende)}
+                    </span>
+                    <span className="block truncate text-ink-soft">{t.titel}</span>
+                    <span className="block truncate text-[11px] text-muted">
+                      {t.kunde_vorname} {t.kunde_nachname}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Mobile-Agenda */
+
+function AgendaAnsicht({
+  tage,
+  perTag,
+  admin,
+  aufTagKlick,
+}: {
+  tage: Date[];
+  perTag: Map<string, Termin[]>;
+  admin: boolean;
+  aufTagKlick: (tag: string) => void;
+  aufVerschieben: (id: number, tag: string, minute: number | null) => void;
+}) {
+  const heute = tagSchluessel(new Date());
+  return (
+    <div className="flex flex-col gap-3">
+      {tage.map((d) => {
+        const key = tagSchluessel(d);
+        const liste = perTag.get(key) ?? [];
+        return (
+          <div key={key} className="rounded-2xl border border-line bg-surface p-3 shadow-card">
+            <button
+              onClick={() => aufTagKlick(key)}
+              className={cx("mb-2 flex items-center gap-2 text-[13.5px] font-semibold", key === heute && "text-accent")}
+            >
+              <CalendarDays size={14} />
+              {d.toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "long" })}
+              {key === heute && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px]">heute</span>}
+            </button>
+            {liste.length === 0 ? (
+              <p className="text-[12.5px] text-muted">Keine Termine.</p>
+            ) : (
+              <ul className="flex flex-col gap-1.5">
+                {liste.map((t) => (
+                  <li key={t.id}>
+                    <button
+                      onClick={() => aufTagKlick(key)}
+                      className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface-soft px-2.5 py-2 text-left"
+                    >
+                      <AmpelDot farbe={t.farbe} />
+                      <span className="w-11 flex-none text-[12.5px] font-semibold tabular-nums">{zeit(t.beginn)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium">{t.titel}</span>
+                        <span className="block truncate text-[11.5px] text-muted">
+                          {t.kunde_vorname} {t.kunde_nachname}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Tages-Dialog */
+
+function TagDialog({
+  tag,
+  termine,
+  admin,
+  onSchliessen,
+  aufBearbeiten,
+  aufAbsage,
+  aufRechnung,
+  onGeaendert,
+}: {
+  tag: string | null;
+  termine: Termin[];
+  admin: boolean;
+  onSchliessen: () => void;
+  aufBearbeiten: (t: Termin) => void;
+  aufAbsage: (id: number) => void;
+  aufRechnung: (t: Termin) => void;
+  onGeaendert: () => void;
+}) {
+  const toast = useToast();
+  const [verknuepfungen, setVerknuepfungen] = useState<Record<number, Array<{ id: number; nummer: string | null; status: string; brutto: number }>>>({});
+
+  useEffect(() => {
+    if (!tag) return;
+    for (const t of termine) {
+      if (t.farbe === "ROT" || t.farbe === "GRUEN") {
+        api<Array<{ id: number; nummer: string | null; status: string; brutto: number }>>(`/api/termine/${t.id}/rechnungen`)
+          .then((r) => setVerknuepfungen((v) => ({ ...v, [t.id]: r })))
+          .catch(() => {});
+      }
+    }
+  }, [tag]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!tag) return null;
+
+  return (
+    <Dialog offen onSchliessen={onSchliessen} titel={`Termine am ${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`}>
+      {termine.length === 0 ? (
+        <p className="py-4 text-sm text-muted">Keine Termine an diesem Tag.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {termine.map((t) => (
+            <li key={t.id} className="rounded-xl border border-line bg-surface-soft p-3">
+              <div className="flex items-center gap-2">
+                <AmpelDot farbe={t.farbe} text />
+                <span className="text-[13px] font-semibold tabular-nums">
+                  {zeit(t.beginn)}–{zeit(t.ende)}
+                </span>
+                <StatusPill status={t.status} />
+              </div>
+              <p className="mt-1.5 text-[14px] font-semibold">{t.titel}</p>
+              <p className="text-[12.5px] text-muted">
+                {t.kunde_vorname} {t.kunde_nachname}
+                {t.ort_adresse ? ` · ${t.ort_adresse}` : ""}
+              </p>
+              {t.beschreibung && <p className="mt-1 whitespace-pre-line text-[12.5px] text-ink-soft">{t.beschreibung}</p>}
+              {(verknuepfungen[t.id] ?? []).map((r) => (
+                <p key={r.id} className="mt-1.5 flex items-center gap-2 text-[12.5px]">
+                  <StatusPill status={r.status} />
+                  <span className="font-medium">{r.nummer ?? "Entwurf"}</span>
+                  <span className="text-muted">{money(r.brutto)}</span>
+                </p>
+              ))}
+              {admin && (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <Button klein variante="sekundaer" icon={Pencil} onClick={() => aufBearbeiten(t)}>
+                    Bearbeiten
+                  </Button>
+                  {t.status === "OFFEN" && (
+                    <>
+                      <Button
+                        klein
+                        variante="sekundaer"
+                        onClick={async () => {
+                          try {
+                            await api(`/api/termine/${t.id}`, "PUT", { status: "ABGESCHLOSSEN" });
+                            toast("Termin erledigt.");
+                            onGeaendert();
+                          } catch (e) {
+                            toast(e instanceof Error ? e.message : "Fehler", true);
+                          }
+                        }}
+                      >
+                        Erledigt
+                      </Button>
+                      <Button klein variante="geister" onClick={() => aufAbsage(t.id)}>
+                        Absagen
+                      </Button>
+                    </>
+                  )}
+                  {t.status === "OFFEN" && t.farbe === "ROT" && (
+                    <Button klein icon={Plus} onClick={() => aufRechnung(t)}>
+                      Rechnung entwerfen
+                    </Button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
+  );
+}
+
+/* ---------------------------------------------------------------- Termin-Dialog */
+
+function TerminDialog({
+  bearbeitung,
+  vorbelegung,
+  vorauswahlKunde,
+  kunden,
+  admin,
+  onSchliessen,
+  onGespeichert,
+}: {
+  bearbeitung: Termin | "neu" | null;
+  vorbelegung: { tag: string; minute: number } | null;
+  vorauswahlKunde: string;
+  kunden: Kunde[];
+  admin: boolean;
+  onSchliessen: () => void;
+  onGespeichert: () => void;
+}) {
+  const toast = useToast();
+  const istNeu = bearbeitung === "neu";
+  const t = istNeu ? null : bearbeitung;
+
+  const [kundeId, setKundeId] = useState("");
+  const [titel, setTitel] = useState("");
+  const [beginn, setBeginn] = useState("");
+  const [ende, setEnde] = useState("");
+  const [ort, setOrt] = useState("");
+  const [beschreibung, setBeschreibung] = useState("");
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [lade, setLade] = useState(false);
+
+  useEffect(() => {
+    setFehler(null);
+    if (t) {
+      setKundeId(String(t.kunde_id));
+      setTitel(t.titel);
+      setBeginn(String(t.beginn).slice(0, 16));
+      setEnde(String(t.ende).slice(0, 16));
+      setOrt(t.ort_adresse ?? "");
+      setBeschreibung(t.beschreibung ?? "");
+    } else {
+      const heute = new Date();
+      const std = vorbelegung ? vorbelegung.minute : 9 * 60;
+      setKundeId(vorauswahlKunde || (kunden[0] ? String(kunden[0].id) : ""));
+      setTitel("");
+      setBeginn(`${vorbelegung?.tag ?? tagSchluessel(heute)}T${String(Math.floor(std / 60)).padStart(2, "0")}:${String(std % 60).padStart(2, "0")}`);
+      setEnde(`${vorbelegung?.tag ?? tagSchluessel(heute)}T${String(Math.floor((std + 60) / 60)).padStart(2, "0")}:${String((std + 60) % 60).padStart(2, "0")}`);
+      setOrt("");
+      setBeschreibung("");
+    }
+  }, [bearbeitung, vorbelegung]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!bearbeitung) return null;
+
+  const speichern = async () => {
+    setLade(true);
+    setFehler(null);
+    try {
+      const body = {
+        kundeId: Number(kundeId),
+        titel,
+        beschreibung,
+        beginn,
+        ende,
+        ortAdresse: ort,
+      };
+      if (istNeu) await api("/api/termine", "POST", body);
+      else await api(`/api/termine/${t!.id}`, "PUT", body);
+      toast(istNeu ? "Termin angelegt." : "Termin aktualisiert.");
+      onGespeichert();
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : "Speichern fehlgeschlagen.");
+    } finally {
+      setLade(false);
+    }
+  };
+
+  return (
+    <Dialog offen onSchliessen={onSchliessen} titel={istNeu ? "Neuer Termin" : "Termin bearbeiten"} breite="sm:max-w-md">
+      <div className="flex flex-col gap-3">
+        {fehler && <p className="rounded-xl border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger">{fehler}</p>}
+        <Feld label="Kunde">
+          <select className={eingabeKlasse} value={kundeId} onChange={(e) => setKundeId(e.target.value)}>
+            {kunden.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.vorname} {k.nachname}
+              </option>
+            ))}
+          </select>
+        </Feld>
+        <Feld label="Titel">
+          <input className={eingabeKlasse} value={titel} onChange={(e) => setTitel(e.target.value)} required />
+        </Feld>
+        <div className="grid grid-cols-2 gap-3">
+          <Feld label="Beginn">
+            <input type="datetime-local" className={eingabeKlasse} value={beginn} onChange={(e) => setBeginn(e.target.value)} required />
+          </Feld>
+          <Feld label="Ende">
+            <input type="datetime-local" className={eingabeKlasse} value={ende} onChange={(e) => setEnde(e.target.value)} required />
+          </Feld>
+        </div>
+        <Feld label="Ort / Adresse">
+          <input className={eingabeKlasse} value={ort} onChange={(e) => setOrt(e.target.value)} />
+        </Feld>
+        <Feld label="Beschreibung">
+          <textarea className={cx(eingabeKlasse, "min-h-20")} value={beschreibung} onChange={(e) => setBeschreibung(e.target.value)} />
+        </Feld>
+        <div className="flex justify-end gap-2">
+          <Button variante="sekundaer" onClick={onSchliessen}>
+            Abbrechen
+          </Button>
+          <Button lade={lade} onClick={speichern}>
+            Speichern
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function useMobil(): boolean {
+  const [mobil, setMobil] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = () => setMobil(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return mobil;
+}
