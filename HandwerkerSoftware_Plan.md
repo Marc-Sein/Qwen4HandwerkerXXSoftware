@@ -1,0 +1,626 @@
+# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
+
+**Arbeitsname:** „HandwerksPro" (selbstgebaute Handwerker-Software)
+**Status:** Theoretisches Konzept / Planungsdokument
+**Datum:** 22.12.2026
+**Zielplattform:** Synology NAS (Selbsthosting) · Zugriff von Windows & Android über LAN und Internet
+
+---
+
+## 1. Vision & Ziel
+
+Eine **selbst gehostete Handwerker-Software**, deren **erster Bildschirm der Terminkalender** ist. Vom Termin aus per Klick in den **Rechnungsmodus** zu wechseln: Kundenname und Adresse werden automatisch in den Firmenbriefkopf übernommen, der Handwerker schreibt die Rechnung und druckt sie. Die Software muss:
+
+- **GoBD-/Finanzamt-fest** sein (fortlaufende Rechnungsnummern, unveränderbare Aufbewahrung, 2026-konform),
+- auf einem **Synology NAS** laufen (Docker),
+- über **LAN und Internet** von **Windows und Android** per Browser erreichbar sein (PWA),
+- ein **Ampelsystem im Kalender** haben: 🔴 rot (Termin offen) → 🟡 gelb (Rechnung geschrieben) → 🟢 grün (Kunde hat bezahlt),
+- **einfachste, erweiterbare Buchhaltung** können: Kontoauszüge einscannen, mit Rechnungen abgleichen, Zahlungsstatus führen („Wer hat bezahlt?").
+- ein **Dashboard** mit Finanzübersicht: Einnahmen/Ausgaben aus den Kontoauszügen, offene Rechnungen, Überfällige.
+- **Buchhaltungsautomatik**: nach **1 Monat ohne Zahlung** automatisch eine **Mahnung** — die Mahnung kommt direkt aus dem Drucker.
+- **modular** aufgebaut sein: einzelne Funktionen mühelos austauschen, zusätzliche Module einfach anschließen (Kapitel 3).
+- **KI-gestützt** sein: ein LLM-Modul plant Termine (natürliche Sprache) und übernimmt die Buchhaltung; der Mensch gibt Termine weiterhin selbst ein und schreibt die Rechnungen.
+- **E-Mail-KI**: eingehende Mails werden von der KI gelesen und vorbereitet — Eingangsrechnungen → Buchhaltung, Kundenanfragen → an den Menschen weitergeleitet, Werbung → archiviert; **Steuerberater-Wünsche bereitet die KI autonom vor und sendet**.
+
+**Arbeitsfluss:** `Terminkalender → Rechnung → Buchhaltungsautomatik` (Zahlungsabgleich → Dashboard → Mahnwesen). Der Kalender ist der Einstieg; die Buchhaltung läuft im Hintergrund automatisch. Der **KI-Assistent** darf in beide Wege einsteigen — Termine per natürlicher Sprache planen, Buchhaltung übernehmen — ohne dass menschliche Eingabe und Rechnungsschreibung entfallen. Der **E-Mail-Assistent** ergänzt die Buchhaltung: eingehende Mails werden KI-gelesen, klassifiziert und geroutet; Steuerberater-Anfragen bereitet die KI autonom vor und sendet.
+
+**Leitprinzip:** Eine einzige Quelle der Wahrheit auf dem NAS. Alle Geräte sind nur Browser-Clients — keine Synchronisation, keine Konflikte, keine App-Installation auf jedem Gerät.
+
+---
+
+## 2. Systemübersicht (Architektur)
+
+```
+   Windows-PC / Tablet                 Android-Handy / Tablet
+   (Browser, PWA)                      (Browser, PWA)
+        │                                      │
+        └──────────── LAN ──────┐   ┌──── Internet (HTTPS) ────┐
+                                ▼   ▼
+                   ┌────────────────────────────────┐
+                   │   Synology NAS (DSM 7+)        │
+                   │  ┌──────────────────────────┐  │
+                   │  │ Reverse-Proxy (nginx)    │  │  ← HTTPS / Let's Encrypt
+                   │  └───────────┬──────────────┘  │
+                   │              ▼                 │
+                   │  ┌──────────────────────────┐  │
+                   │  │ App-Server (Backend +    │  │  ← Web-App, PDF-Erzeugung
+                   │  │  Frontend, REST-API)     │  │
+                   │  └───────────┬──────────────┘  │
+                   │              ▼                 │
+                   │  ┌──────────────────────────┐  │
+                   │  │ PostgreSQL-Datenbank     │  │  ← Kunden, Termine, Rechnungen
+                   │  └──────────────────────────┘  │
+                   │  Backup: Hyper Backup / pg_dump│
+                   └────────────────────────────────┘
+```
+
+**Begründung:**
+- **Docker auf Synology** (Container Manager): reproduzierbar, einfach zu aktualisieren, leicht zu sichern (Volume-Backup).
+- **PWA-Frontend**: identische Bedienung auf Windows und Android, installierbar („Zum Startbildschirm hinzufügen"), zentrale Aktualisierung auf dem NAS — keine App-Stores, keine Versionskonflikte.
+- **Eine Datenbank** auf dem NAS: keine Verteilung, keine Sync-Probleme.
+
+---
+
+## 3. Modulararchitektur & Modulaufteilung
+
+**Grundprinzip: kleiner Kernel + austauschbare Module.** Die Software wird in einen stabilen **Kernel** und eigenständige **Fachmodule** zerlegt. Module melden sich über klar definierte Schnittstellen am Kernel an und greifen niemals in dessen Innere. Dadurch können einzelne Funktionen mühelos ausgetauscht und neue Module ohne Berührung von bestehenden angeschlossen werden.
+
+### 3.1 Kernel (stabiler Kern)
+
+Der Kernel enthält nur technisch neutrale Basisdienste:
+
+- **Authentifizierung & Benutzerverwaltung** (Login, Rollen, 2FA)
+- **Event-Bus** — interne Events, z. B. `RechnungFinalisiert`, `ZahlungZugeordnet`, `RechnungUeberfaellig`, `TerminAbgeschlossen`
+- **Datenzugriff** — Datenbank-Abstraktion, versionierte Migrationen
+- **Nummern-Service** — fortlaufende Nummernvergabe, transaktionssicher (Zeilen-Sperre)
+- **Einstellungen & Firmendaten**
+- **Audit-Log** — append-only
+
+Der Kernel weiß nichts über Rechnungen, Mahnwesen oder Dashboard — er liefert nur Events und Datenzugriff. Genau das macht den Kernel stabil und die Module austauschbar.
+
+### 3.2 Modulaufteilung
+
+| Modul | Verantwortung | Anbindung |
+|---|---|---|
+| **Kalender** | Termine, Ampelsystem (rot/gelb/grün) | verbraucht `RechnungFinalisiert`, `ZahlungBestaetigt` |
+| **Rechnung** | Rechnung schreiben, Finalisieren | sendet `RechnungFinalisiert`; nutzt Kernel-Nummern-Service |
+| **Buchhaltung** | Zahlungen, Abgleich, Kontoauszüge | steckbare `Zahlungsquellen`: CSV, CAMT.052/053, FinTS |
+| **Mahnwesen** | 1-Monats-Regel, Mahnstufen, Druck-Queue | verbraucht `RechnungUeberfaellig`; sendet `MahnungGedruckt` |
+| **Dashboard** | KPIs, offene/überfällige Rechnungen, Trends | rein lesende Aggregation über alle Module |
+| **Druck** | PDF-Erzeugung, Drucker-Routing | Interface `Druckziel` — austauschbar (Netzwerkdrucker / E-Mail / Archiv) |
+| **Export** | DATEV, CSV, ZUGFeRD | Interface `ExportFormat` — austauschbar |
+| **Backup** | pg_dump, Hyper Backup, Restore-Test | Kernel-Dienst |
+| **KI-Assistent** | Termine per natürlicher Sprache planen, Buchhaltung übernehmen, Finanz-Q&A | steckbarer `LLMProvider` (Cloud-API oder lokales Ollama); nur über Kernel-Tools |
+| **E-Mail-Assistent** | eingehende Mails lesen & klassifizieren (LLM), routen; Steuerberater-Korrespondenz autonom bedienen | IMAP/SMTP-Anbindung; nutzt `LLMProvider` + Kernel-Tools |
+
+### 3.3 Modul-Vertrag (wie Module angeschlossen werden)
+
+Jedes Modul ist ein eigenständiges Paket mit:
+
+- **`module.json`-Manifest:** Name, Version, benötigte Kernel-Version, verbrauchte/gesendete Events, Berechtigungen, eigene Tabellen.
+- **Eigene Tabellen:** Ein Modul schreibt nur in eigene Tabellen; das Kernschema bleibt stabil.
+- **Autoload-Registrierung:** Das Modul meldet sich beim Start an; Aktivierung/Deaktivierung pro Benutzer über Feature-Flags.
+- **Versionierte Migrationen:** Jedes Modul bringt eigene Migrationsskripte mit.
+- **Isolation:** Ein Modul-Crash nimmt den Kernel oder andere Module nicht mit.
+
+### 3.4 Austauschen & Zuschalten — Beispiele
+
+- **Austausch:** Der CSV-Import der Buchhaltung wird durch ein **FinTS-Bank-API-Modul** ersetzt — Kalender, Rechnung und Mahnwesen merken nichts (sie verbrauchen nur das Event `ZahlungZugeordnet`).
+- **Austausch:** Das Druck-Modul wird getauscht: Netzwerkdrucker → E-Mail-Versand oder E-Rechnungs-Portal — das Mahnwesen-Modul ruft nur das Interface `Druckziel` auf.
+- **Zuschalten:** Ein neues **Zeiterfassungs-Modul** abonniert `TerminAbgeschlossen` und schreibt in eigene Tabellen; das Dashboard liest die Daten über eine definierte Schnittstelle.
+- **Neuentwicklung:** Weil Module über Events/Interfaces kommunizieren, kann ein einzelnes Modul in einer anderen Sprache als eigener Container neu geschrieben werden — ohne die Gesamtlösung umzubauen.
+
+### 3.5 Folgen für Wartung & Betrieb
+
+- Updates sind **modulweise** möglich — nur das geänderte Modul wird deployed.
+- Fehler sind auf ein Modul **isolierbar**: schnellere Diagnose, gezielter Rollback.
+- Die Roadmap (Kapitel 10) ist **pro Modul** geplant — jede Phase liefert komplette, testbare Module.
+- Module können **prozesss-intern** (einfacher Betrieb) oder als **eigene Container** auf dem NAS (starke Isolation) laufen — der Vertrag ist in beiden Fällen derselbe.
+
+---
+
+## 4. Kernmodule
+
+### 4.1 Terminkalender (Startbildschirm)
+
+Der Kalender ist die Startseite nach dem Login.
+
+- **Ansichten:** Monats-, Wochen-, Tagesansicht (Umschalter).
+- **Termin anlegen:** Kunde (aus Stammdaten oder Schnellanlage), Betreff, Adresse, Beschreibung, Dauer, Ort/Adresse des Einsatzorts.
+- **Ampelsystem (Farben/Status):**
+  - 🔴 **Rot** — Termin offen: noch keine Rechnung geschrieben.
+  - 🟡 **Gelb** — Rechnung finalisiert/geschrieben: Zahlung noch nicht bestätigt.
+  - 🟢 **Grün** — Kunde hat bezahlt: Zahlung durch Abgleich mit dem Kontoauszug bestätigt.
+  - Der Farbwechsel erfolgt **automatisch** durch das System (Rechnung finalisieren → rot wird gelb; Zahlung zugeordnet → gelb wird grün), nie von Hand.
+- **Schnellzugriff:** Klick auf einen Termin öffnet die Detailansicht mit Buttons:
+  - **„Rechnungsmodus"** (Hauptaktion),
+  - „Bearbeiten", "Notiz", "Kunde anrufen/anmailen".
+- Optional später: Terminbuchungslink für Kunden (siehe Erweiterungsplan).
+
+### 4.2 Rechnungsmodus (Kernanforderung)
+
+**Ablauf in 5 Schritten:**
+
+1. Im Kalender einen Termin öffnen (z. B. *„Anton Müller, Straßenname 32, 12345 Berlin"*).
+2. Auf **„Rechnung erstellen"** klicken.
+3. Es öffnet sich ein Rechnungsformular, das **vorausgefüllt** ist:
+   - **Firmenbriefkopf (eigene Firma):** Name, Adresse, Logo, Steuernummer/USt-IdNr., Kontoverbindung — aus den Einstellungen.
+   - **Kundenblock:** Name + Adresse aus dem Termin, nach **DIN 5008** unter den Briefkopf gesetzt („Anton Müller, Straßenname 32, 12345 Berlin").
+   - **Rechnungsdatum** = heute (voreingestellt), Fälligkeit = 14 Tage (einstellbar).
+4. Handwerker fügt **Rechnungspositionen** hinzu (Beschreibung, Menge, Einzelpreis, USt-Satz). Summen (Netto, USt, Brutto) werden live berechnet.
+5. **„Rechnung erstellen & numrieren"** → fortlaufende Nummer wird aus dem Zähler vergeben → **PDF-Vorschau → Drucken / Download / Versenden** → **der Termin im Kalender springt automatisch von 🔴 rot auf 🟡 gelb**.
+
+**Wichtige Regel (Finanzamt-fest):**
+- Ein **Entwurf** hat keine echte Nummer (Marker „ENTWURF").
+- Die echte, fortlaufende Nummer wird erst bei der **Finalisierung** („Rechnung erstellen") im selben Datenbank-Transaktionsschritt vergeben → **lückenlos**.
+- Eine finalisierte Rechnung wird **niemals gelöscht oder editiert**. Korrekturen laufen über eine **Korrektur-/Gutschriftsrechnung** mit Bezug auf die Originalnummer.
+
+### 4.3 Rechnungsnummerierung & Finanzamt-Festheit 2026
+
+**Gesetzlicher Rahmen:**
+- **§ 14 UStG:** Jede Rechnung braucht eine **fortlaufende, unverrückbare Nummer**. Das Finanzamt akzeptiert die übliche Praxis: **je Jahr ein eigener Nummernkreis** (fortlaufend innerhalb des Kalenderjahres).
+- **GoBD:** electronic Aufzeichnungen müssen **unveränderbar, vollständig, lesbar, auffindbar** sein; Aufbewahrung **10 Jahre**; prüfbare **Nachvollziehbarkeit** (wer, wann, was).
+- **E-Rechnung:** Seit **01.01.2025** gilt die **Empfangspflicht** (jedes Inlands-B2B-Geschäft muss E-Rechnungen annehmen können). **Ausstellungspflicht** folgt gestaffelt: **ab 2027** (> 800.000 € Umsatz), **ab 2028** (> 50.000 € Umsatz). Für 2026 sollte die Software **ZUGFeRD-Fähig** sein.
+- **Kassenführungspflicht** (ab 01.01.2025) bei Barzahlungsgeschäften → digitale Kassenbuch-Funktion (DSKVO-konform) einplanen.
+
+**Nummernvergabe-Design:**
+
+| Aspekt | Festlegung |
+|---|---|
+| Format | `{Präfix}-{Jahr}-{Laufnummer}`, z. B. `HN-2026-00001` (Präfix frei konfigurierbar) |
+| Zähler | DB-Tabelle `nummern_kontingent(jahr, letzte_nummer)` |
+| Lückenlosigkeit | Vergabe in **Datenbank-Transaktion mit Zeilen-Sperre** → keine Doppel, keine Lücken bei Concurrent Access |
+| Jahreswechsel | Zum **01.01.** automatischer neuer Zähler = 1 (per Trigger oder Job beim Jahreswechsel); Altes Jahr bleibt unverändert |
+| Storno | Nie Nummer wiederverwenden → **Korrekturrechnung** (negativ) mit Verweis auf Original |
+| Audit | Jede Vergabe protokolliert (Benutzer, Zeitstempel, Rechnung) |
+
+**Pflichtangaben nach § 14 UStG (im Formular prüfen):** Name/Adresse Steuerpflichtiger & Empfänger, Steuernummer/USt-IdNr. beider, Rechnungsdatum, **fortlaufende Nummer**, Menge & Art der Leistung, Tag der Leistung, Einzelpreis, USt-Satz & -Betrag, Bruttobetrag.
+
+### 4.4 Modus „Wer hat bezahlt?" & einfachste Buchhaltung
+
+Ein eigener Modus/Schirm **„Wer hat bezahlt?"**:
+
+1. **Kontoauszüge einscannen:** CSV-/CAMT.052/053-Export aus dem Online-Banking per Drag & Drop hochladen (PDF-Auszug per OCR ist späterer Kandidat).
+2. **Buchungen parsen:** Datum, Betrag, Empfänger/Absender, Verwendungszweck.
+3. **Automatischer Abgleich mit Rechnungen:**
+   - **Exakter Treffer:** Rechnungsnummer im Verwendungszweck + passender Betrag → automatisch zugeordnet.
+   - **Unschärfer Treffer:** passender Betrag + Kundenname im Verwendungszweck → **Vorschlag** zur Bestätigung.
+   - **Nicht zuordenbar:** bleibt in der Liste „Offene Buchungen" für manuelle Zuordnung.
+4. **Wirkung:** Rechnung → `BEZAHLT`; zugehöriger Termin im Kalender → **🟢 grün**. Bei Teilzahlungen → `TEILBEZAHLT` (Termin bleibt gelb bis Vollstand).
+
+**Einfachste Buchhaltung (Minimal-Umfang):**
+
+| Feature | Inhalt |
+|---|---|
+| Zahlungsstatus pro Rechnung | OFFEN / TEILBEZAHLT / BEZAHLT / ÜBERFÄLLIG (automatisch aus Fälligkeit) |
+| Kunden-Saldo | wer noch schuldet (Offene-Liste je Kunde) |
+| EÜR-Grobvorschau | Monatssummen Einnahmen/Ausgaben für die Steuererklärung |
+| Kassenbuch | Barzahlungen als eigene Einträge (DSKVO-Konformität) |
+| Kontoauszug-Archiv | importierte Auszüge unveränderbar speichern (GoBD) |
+| Export | CSV/DATEV-fähig für den Steuerberater |
+
+**Regeln:**
+- Ein importierter Kontoauszug wird **niemals editiert** (GoBD: Originaldaten bewahren); Korrekturen nur über neue Zuordnung/Buchung.
+- Jede manuelle Zuordnung wird im **Audit-Log** erfasst (wer, wann, welche Rechnung).
+- Abgleich ist **Vorschlag + Bestätigung**; erst die Bestätigung färbt den Termin grün (kein blindes Auto-Grün bei unklaren Beträgen).
+
+### 4.5 Dashboard & Finanzübersicht
+
+Ein Dashboard-Screen zeigt die Finanzlage auf einen Blick. Datenquelle: importierte Kontoauszüge, Rechnungen und Zahlungen — **keine doppelte Erfassung** (alles aus einer Quelle abgeleitet).
+
+- **KPI-Kacheln:** Umsatz laufender Monat / Jahr, offene Rechnungen (Summe + überfällig), Zahlungseingänge & -ausgänge (aus Kontoauszügen), Kunden-Salden.
+- **Listen:** überfällige Rechnungen (mit Tagen überfällig), anstehende Zahlungsfälligkeiten, nicht zugeordnete Zahlungen („offene Buchungen").
+- **Auswertung:** monatliche Umsatzentwicklung (Diagramm), Top-Kunden nach Umsatz (optional).
+- **Schnellzugriff:** direkt zur Rechnung / zum Kunden; Umweg zum Modus „Wer hat bezahlt?".
+
+### 4.6 Mahnwesen & Buchhaltungsautomatik
+
+- **1-Monats-Regel (einstellbar):** Bleibt eine Rechnung **1 Monat** (Default: 30 Tage nach Fälligkeit) unbezahlt, erzeugt das System **automatisch eine Mahnung**.
+- **Mahnstufen:** 1. Mahnung (freundliche Erinnerung), 2. Mahnung (förmlich, Frist + Mahngebühr), 3. Mahnung (Androhung Mahnverfahren/Inkasso). Stufen und Intervalle konfigurierbar; Default folgt der 1-Monats-Regel.
+- **Ausgabe „aus dem Drucker":** Die Mahnung wird als PDF erzeugt und **automatisch an den Drucker geschickt** (Netzwerkdrucker über LAN; optional zusätzlich per E-Mail). Jeder Druckauftrag landet im Audit-Log.
+- **Wirkung:** Rechnung bekommt einen `mahnstufe`-Zähler; überfällige Rechnungen sind im Dashboard markiert; nach Zahlung wird die Mahnung beendet und der Termin grün.
+- **GoBD:** Mahnungen werden unveränderbar zusammen mit der Rechnung archiviert.
+
+### 4.7 Erweiterbarkeit der Buchhaltung
+
+Grundsatz: Die Buchhaltung ist ein **modulares System** mit klaren Schnittstellen — neue Funktionen werden eigenständige Module, der Kern (Kalender/Rechnung/Nummern) bleibt unangetastet. Der allgemeine Modul-Vertrag (Manifest, Events, Migrationen) ist in der **Modulararchitektur (Kapitel 3)** definiert.
+
+- **Modulprinzip:** Buchhaltungs-Module melden sich über definierte Schnittstellen an (z. B. `Zahlungsquelle`, `Buchungsregel`, `Exportformat`).
+- **Geplante Anschlussstellen:** Bank-API (automatischer Kontoauszug-Import via FinTS/Banking-API), DATEV-Export, EÜR-Automatik, Payment-Dienstleister (PayPal/Stripe), Rechnungs-OCR, Multi-Mandantenfähigkeit.
+- **Regeln:** Jedes Modul schreibt nur in eigene Tabellen; Kernschema bleibt stabil; versionierte Migrationen; Aktivierung/Deaktivierung pro Benutzer über Feature-Flags.
+
+### 4.8 Weitere Basismodule (für den Betrieb nötig)
+
+- **Stammdaten/Kunden:** Name, Addressen (Rechnung + Lieferadresse), Telefon, E-Mail, Notizen, projektbezogene Zuordnung.
+- **Firmeneinstellungen:** Briefkopf, Logo, Bankverbindung, Steuernummer, USt-IdNr., Standardtexte, Fälligkeiten.
+- **Archiv:** alle finalisierten Rechnungen, durchsuchbar, 10 Jahre GoBD-Aufbewahrung.
+- **Benutzerverwaltung:** Login (Argon2-Hash), optional 2FA (TOTP); Rollen (Administrator / nur-Lesen).
+- **Audit-Log:** unveränderliches Protokoll aller Erstellungs-/Änderungs-/Druck-Events.
+
+### 4.9 KI-Assistent (LLM-gestützt)
+
+Ein **KI-Assistenten-Modul**, das mit einem LLM arbeitet. Arbeitsteilung: **Das LLM plant Termine und übernimmt die Buchhaltung; der Mensch gibt weiterhin selbst Termine ein und schreibt die Rechnungen.**
+
+**Arbeitsteilung:**
+
+| Aufgabe | KI (LLM) | Mensch |
+|---|---|---|
+| Terminplanung | ✔ per natürlicher Sprache („Buche Müller Heizungswartung nächsten Dienstag 14 Uhr") | ✔ weiterhin auch manuell |
+| Buchhaltung (Zahlungsabgleich, Einordnung) | ✔ führt den Abgleich durch, ordnet oder schlägt vor | ✔ bestätigt kritische Fälle |
+| Finanz-Q&A („Wie viel ist offen?") | ✔ antwortet aus den Daten | — |
+| Mahnvorschlag | ✔ formuliert Text & Stufe | ✔ gibt Druck/Versand frei |
+| **Rechnung schreiben / finalisieren** | ✘ bereitet nur Daten vor | ✔ **bleibt beim Menschen** |
+| E-Mail lesen & einordnen | ✔ liest, klassifiziert, bereitet vor; sendet Steuerberater-Unterlagen | ✔ korrigiert Fehlklassifikationen |
+| Löschen/Korrigieren finaler Datensätze | ✘ | ✔ über Gutschrift |
+
+**Bedienung:**
+- **Eingabe:** Chat-Feld oder Befehlseingabe in der App — das LLM überführt natürliche Sprache in strukturierte Kernel-Aufrufe (Tool-/Function-Calling), z. B. `TerminAnlegen(kunde, titel, beginn)`.
+- **Nur Tools:** Das LLM arbeitet ausschließlich über definierte Kernel-Tools (`TerminAnlegen`, `RechnungAbfragen`, `ZahlungZuordnen`, `DashboardFragen`) — kein direkter DB-Zugriff.
+- **Provider austauschbar:** Cloud-API (z. B. OpenAI/Anthropic/OpenRouter) **oder** lokales LLM auf dem NAS (Ollama-Container) — als austauschbares `LLMProvider`-Modul (Kapitel 3).
+- **Bestätigungsregeln (einstellbar):** hochsichere Treffer → automatisch; sonst Vorschlag + menschliche Bestätigung (konsistent zu Kapitel 4.4). Rechnungsfinalisierung bleibt immer Menschensache.
+
+**GoBD & DSGVO:**
+- Jede LLM-Aktion wird im Audit-Log mit Akteur `KI` + dem bestätigenden Menschen erfasst (Nachvollziehbarkeit).
+- Das LLM löscht oder editiert keine finalen Datensätze — es schlägt nur über Tools vor.
+- **DSGVO:** Kundendaten gehen an den Cloud-Provider → Vertrag mit Auftragsverarbeiter/Datenschutzerklärung nötig; lokales Ollama hält die Daten auf dem NAS (Trade-off: NAS-Hardware/RAM).
+
+#### Lokale LLM-Modelle (Ollama) — Auswahl Stand 12/2026
+
+Unser Aufgabenprofil sind **kurze, einzellige Tool-Aufrufe** (`TerminAnlegen`, `ZahlungZuordnen`, Q&A) mit menschlichem Bestätigungsgatter. Benchmarks (11/2026) zeigen: Modelle unter 7B sind für **mehrschrittige** Tool-Ketten unzuverlässig, für **einzellige Aufrufe** aber ausreichend — genau unser Fall. Faustregel: **Q4_K_M-Quantisierung ist die Produktionsuntergrenze**; Q3 und darunter beschädigen Tool-Zuverlässigkeit zuerst.
+
+| Modell | Größe / Download (Q4) | RAM-Bedarf | Bewertung für NAS |
+|---|---|---|---|
+| **Qwen3.5 4B** *(Empfehlung Baseline)* | 3,3–4,0 GB | 6–8 GB | gute Deutschleistung, toolfähig; läuft CPU-only auf dem NAS |
+| **Qwen3.5 9B** | 6,6–7,6 GB | 8–12 GB | bessere Qualität, wenn RAM-Reserven da sind; auf CPU langsamer |
+| **Gemma 4 E4B** | 6,6–9,5 GB | 8–12 GB | gute Alternative, stark mehrsprachig |
+| **Ministral 3 8B** | ~6,0 GB | 8 GB | Leichtgewicht-Alternative |
+| **Nemotron 3 Nano 4B** | ~2,8 GB | 6 GB | Ultra-Leicht-Fallback |
+| **Qwen3.5 0.8B / 2B** | 1,2 / ~3 GB | 4–6 GB | nur für sehr schwache NAS; geringe Zuverlässigkeit |
+| **Gemma 4 27B / Qwen3.5 27B+** | ~16–18 GB | 24 GB+ bzw. GPU | höchste Tool-Zuverlässigkeit (~95 %); nur mit GPU oder 32-GB-NAS sinnvoll |
+
+**Auswahl-Leitfaden:**
+- NAS mit 8 GB RAM → **Qwen3.5 4B**; NAS mit 12–16 GB → **Qwen3.5 9B** oder Gemma 4 E4B.
+- CPU-only-NAS: geringe Tokens/s erwarten — hier zumutbar, weil die Aufrufe kurze strukturierte JSON-Aufrufe sind; mit echten Prompts messen, bevor man sich festlegt.
+- NAS zu schwach → **Ollama auf einem separaten GPU-PC im LAN** betreiben und über das austauschbare `LLMProvider`-Modul (Kapitel 3) anbinden — das NAS bleibt schlank; oder Hybrid: lokal für Privatsphäre + Cloud-API als Fallback.
+- MoE-Modelle (z. B. Qwen3.6 35B-A3B) rechnen nur ~3–4B aktive Parameter pro Token → schnellere Antworten auf schwacher Hardware, brauchen aber alle Gewichte im RAM (~23 GB).
+
+*Quellen (Stand 12/2026): [klymentiev.com — Best Local LLM 2026](https://klymentiev.com/blog/best-local-llm), [promptquorum.com — Tool-Calling-Benchmarks](https://www.promptquorum.com/power-local-llm/best-local-models-tool-calling-2026), [atomic.chat — 8-GB-Guide](https://atomic.chat/blog/guides/best-local-llm-8gb), [bestllmfor.com — Ollama auf Synology NAS](https://bestllmfor.com/guide/ollama-nas-synology/).*
+
+### 4.10 E-Mail-Assistent (LLM liest, ordnet ein, bereitet vor)
+
+Eingehende E-Mails werden vom LLM gelesen und vorbereitet. Anbindung über **IMAP/SMTP** (oder Gmail-API); die Mail-Credentials liegen sicher in Secrets (nicht im Repo). Empfehlung: **eigener Mail-Account/APP-Passwort nur für die Software** — nicht das private Postfach.
+
+**Klassifizierung (LLM) — jede eingehende Mail bekommt eine Kategorie und ein Routing:**
+
+| Kategorie | KI-Aktion |
+|---|---|
+| **Eingangsrechnung** (Lieferantenrechnung) | Absender, Betrag, Datum, Rechnungsnummer extrahieren → Buchhaltungseintrag (Aufwand); **Original unverändert speichern** (GoBD); ZUGFeRD-Anhang direkt übernehmen |
+| **Kundenanfrage** | **an den Menschen weiterleiten**: Benachrichtigung (Push/Mail) + Listen-Eintrag „Wartet auf Mensch" |
+| **Steuerberater** | Sondermodus (siehe unten) |
+| **Werbung / Newsletter** | archivieren, keine Aktion |
+| **Sonstiges / unklar** | an den Menschen weiterleiten (keine Rateversuche) |
+
+**Steuerberater-Modus (KI und Steuerberater arbeiten stark zusammen):**
+- Die KI liest E-Mails vom Steuerberater und erkennt Anliegen: „sendet mir alle Rechnungen aus Q4", „Kontoauszug Oktober", „Kassenbuch", „EÜR-Zusammenfassung".
+- Die KI **bereitet die Unterlagen autonom aus den jeweiligen Modulen vor** (Rechnungs-Export als PDF/CSV, Kontoauszug-Export, EÜR-Grobvorschau) und **sendet sie per E-Mail**.
+- **Autonomie-Stufen pro Kategorie konfigurierbar:** `auto` (direkt senden) / `approval` (Mensch gibt Versand frei) / `read-only` (nur Vorschlag). Empfohlener Default für den Steuerberater: `auto` für Standardanfragen (übliche Exporte), `approval` für ungewöhnliche Anfragen (neue Empfänger, große Mengen, fremde Themen).
+- Jeder Steuerberater-Versand landet im Audit-Log (Akteur KI + Anliegen + gesendete Unterlagen).
+
+**Regeln:**
+- Die KI **löscht niemals Mails**; Originale (EML/PDF) werden unverändert gespeichert — GoBD.
+- Fehlklassifikationen korrigiert der Mensch; die Korrektur wird geloggt (KI schlug vor, Mensch korrigierte) und fließt in Regeln/Prompts zurück.
+- Ausgehende Mails (Kundenantworten, Mahn-E-Mails) werden ebenfalls von der KI vorbereitet — **Rechnungsfinalisierung bleibt Menschensache** (konsistent zu 4.9).
+- **DSGVO:** Mail-Inhalte gehen an den Cloud-LLM → Auftragsverarbeitungsvertrag; lokales Ollama hält die Daten auf dem NAS.
+
+---
+
+## 5. Datenmodell (theoretisch)
+
+```
+Kunde         (id, anrede, vorname, nachname, strasse, hsnummer, plz, ort,
+               telefon, email, notizen, angelegt_am)
+Firma         (id, name, strasse, plz, ort, steuer_nr, ust_id, bank, logo, ...)   ← 1 Zeile
+Termin        (id, kunde_id, titel, beschreibung, beginn, ende, ort_adresse,
+               farbe[ROT|GELB|GRUEN],           ← Ampelsystem (abgeleiteter Zustand)
+               status, created_by, created_at)
+Rechnung      (id, nummer TEXT UNIQUE, jahr, kunde_id, termin_id NULL,
+               datum, faellig, status[ENTWURF|FINAL|STORNO],
+               zahlungsstatus[OFFEN|TEILBEZAHLT|BEZAHLT|UEBERFAELLIG],
+               mahnstufe SMALLINT DEFAULT 0,
+               netto, ust, brutto, waehrung, created_by, created_at,
+               finalisiert_am NULL)
+Rechnungspost (id, rechnung_id, pos_nr, beschreibung, menge, einzelpreis,
+               ust_satz)
+NummernKontingent (jahr PRIMARY KEY, letzte_nummer)
+Kontoauszug   (id, quelle, imported_at, buchungen JSONB)               ← unveränderbar (GoBD)
+Zahlung       (id, kunde_id, rechnung_id NULL, betrag, buchungsdatum,
+               zuordnung[AUTO|VORSCHLAG|MANUELL], kontoauszug_id,
+               created_by, created_at)
+Mahnung       (id, rechnung_id, stufe, frist_ab, datum,
+               status[OFFEN|GEDRUCKT|VERSANDT|ERLEDIGT],
+               erstellt_by, erstellt_at)
+KiAktion      (id, zeit, benutzer, prompt, aktion, tool,
+               bestaetigt_by NULL, bestaetigt_am NULL,
+               kontext JSONB)                      ← KI-Audit (append-only)
+Email         (id, richtung[E|A], von, an, betreff, eingegangen_am,
+               kategorie[RECHNUNG|KUNDENANFRAGE|STEUERBERATER|WERBUNG|SONSTIGES],
+               klassifiziert_von[KI|MENSCH], verarbeitet_am NULL,
+               aktion TEXT NULL, raw_ref)
+EmailAnhang   (id, email_id, typ, datei_ref, rechnung_id NULL)   ← Original unveränderbar (GoBD)
+KasseEintrag  (id, zeit, typ[E|A], betrag, artikel_ref, created_by)   ← Kassenbuch
+AuditLog      (id, zeit, benutzer, aktion, objekt, detail)             ← append-only
+Benutzer      (id, name, passwort_hash, rolle, active)
+```
+
+**Integritätsregeln:**
+- `Rechnung.nummer` hat eine **UNIQUE-Constraint** (doppelte Nummern unmöglich).
+- `Rechnungspost.rechnung_id` mit `ON DELETE CASCADE` — aber finalisierte Rechnungen werden logisch nur als „STORNO" markiert, physisch selten gelöscht.
+- `AuditLog` ist **append-only** (kein UPDATE/DELETE auf Application-Ebene).
+- `Kontoauszug`-Importe sind **append-only** (GoBD); Korrekturen nur über neue Zuordnungen/Buchungen.
+- `Termin.farbe` ist abgeleiteter Zustand: Rechnung finalisiert → GELB, Zahlung bestätigt → GRUEN.
+- `Mahnung` wird automatisch erzeugt (1-Monats-Regel, konfigurierbar); `mahnstufe` steigt pro Mahnung; bei bestätigter Zahlung → Mahnung `ERLEDIGT`, Termin GRUEN.
+- `KiAktion` ist **append-only**; jede KI-Aktion trägt Akteur `KI` + den bestätigenden Menschen (GoBD-Nachvollziehbarkeit).
+- `Email`-Originale (EML/PDF) sind **unveränderbar** (GoBD); die Klassifikation kann der Mensch korrigieren — Korrektur wird geloggt.
+
+---
+
+## 6. Technische Umsetzung & Betrieb auf Synology NAS
+
+### 6.1 Empfohlener Stack
+
+| Schicht | Empfehlung | Begründung |
+|---|---|---|
+| Backend | **Node.js + TypeScript (Fastify)** oder Python (FastAPI) | schlank, Docker-freundlich, gute PDF-/DB-Bibliotheken |
+| Datenbank | **PostgreSQL** (Docker-Container) | robust, transaktionssicher (wichtig für Nummernvergabe), Synology-Unterstützung |
+| Frontend | **React PWA** (responsive) | eine Codebasis für Windows + Android, installierbar |
+| PDF | serverseitig (z. B. Gotenberg / Puppeteer) | identisches Layout für Drucken & Archiv |
+| Reverse-Proxy | nginx / Synology-Reverse-Proxy | HTTPS-Terminierung, ein einziger öffentlicher Port |
+| Deployment | **Docker Compose** auf Synology Container Manager | versioniert, leicht zu aktualisieren/zu sichern |
+
+*Vereinfachungsoption:* Für einen einzelnen Handwerker ist **SQLite** statt PostgreSQL vertretbar (eine Datei, trivial zu sichern). Trade-off: bei mehreren gleichzeitigen Benutzern/späteren Mandanten ist PostgreSQL robuster. Empfehlung: **PostgreSQL ab Start**, da Nummernvergabe transaktional sein soll.
+
+### 6.2 Synology-Voraussetzungen
+
+- **NAS mit Docker-Unterstützung** (DSM 7+): z. B. **DS224+ / DS723+ / DS923+** oder höher (min. 4 GB RAM empfohlen, besser 8 GB).
+- **Feste SSDs** für die App-Datenbank (schneller als HDD für DB-IO).
+- **USV (unterbrochungsfreie Stromversorgung)** per USB — NAS sauber herunterfahren bei Stromausfall.
+- **Feste interne IP** für das NAS (im Router reservieren).
+- **Für lokales LLM (Ollama):** 8 GB+ RAM für 4B-Modelle, 12–16 GB für 9B-Klasse; CPU-only reicht für kurze Tool-Aufrufe — GPU optional. Siehe Kapitel 4.9.
+
+### 6.3 Docker-Compose-Struktur (theoretisch)
+
+```yaml
+services:
+  app:        # Backend + Frontend-Auslieferung, PDF-Erzeugung
+  db:         # PostgreSQL, Volume auf NAS
+  proxy:      # nginx, HTTPS, Let's Encrypt
+  # optional:
+  # gotenberg # PDF-Dienst
+  # uptime-kuma# Monitoring
+  # ollama    # lokales LLM für den KI-Assistenten (Hardware-abhängig)
+```
+
+Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw. Synology-Secrets.
+
+---
+
+## 7. Zugriff über LAN & Internet
+
+| Zugriffsweg | Umsetzung | Empfehlung |
+|---|---|---|
+| **LAN** | `http://NAS-IP:PORT` bzw. `https://NAS-Name.local` | direkt, schnell, kein Internet nötig |
+| **Internet (einfach)** | Synology **DDNS** (z. B. `name.synology.me`) + Reverse-Proxy + **Let's-Encrypt**-Zertifikat | bequem, aber öffentlicher Port → absichern |
+| **Internet (sicher, empfohlen)** | **VPN**: Tailscale oder WireGuard auf NAS | nur VPN-Nutzer kommen heran, kein öffentlicher Port |
+| **Zwingend** | Starkes Passwort + **2FA (TOTP)**, optional IP-Allowlist | Schutz bei Internet-Freigabe |
+
+**Empfehlung:** Für den Alltag LAN; für unterwegs **Tailscale**-VPN (einfachste sichere Variante, keine offenen Ports).
+
+---
+
+## 8. Backup-Konzept (3-2-1-Regel)
+
+| Ebene | Was | Methode | Frequenz |
+|---|---|---|---|
+| Datenbank | PostgreSQL-Dump | `pg_dump` per CronJob auf NAS | **nachts täglich** |
+| Volumedaten | ganze App-/Upload-Volumes | **Hyper Backup** auf Zweitlaufwerk/NAS | täglich |
+| Offsite | Backup-Dateien | in Cloud (z. B. Synology C2) oder zweites NAS | täglich/wöchentlich |
+| Restore-Test | Backup zurückspielen | **manuell prüfen** | **quartalsweise** |
+
+**GoBD-Hinweis:** Backups müssen **unveränderbar und prüfbar** sein (idealerweise Write-Once / versioniert). Mindestens **10 Jahre** Rechnungen aufbewahren.
+
+---
+
+## 9. Wartungsplan (Betriebsplan)
+
+| Rhythmus | Aufgabe | Werkzeuge |
+|---|---|---|
+| **Täglich (automatisch)** | DB-Dump, Log-Rotation, Backup-Prüfung | CronJob auf NAS, Uptime-Kuma-Alarm |
+| **Wöchentlich** | Backup-Erfolg & Speicherplatz kontrollieren; Fehler-Logs lesen | NAS-Benachrichtigungen |
+| **Monatlich** | **Update-Fenster:** DSM-Updates, Docker-Images aktualisieren, Zertifikatsablauf prüfen; vor Update **Backup + Staging-Test** | Container Manager, manuelles Changelog-Review |
+| **Quartalsweise** | **Restore-Test** (Backup zurückspielen), Sicherheits-/Zugriffs-Review, DB-Wartung (`VACUUM`/`ANALYZE`, `PRAGMA integrity_check` bei SQLite) | manueller Check-Zettel |
+| **Jährlich** | **Jahreswechsel-Nummernkontrolle** (neuer Zähler ab 01.01.), GoBD-Compliance-Review, Kapazitätsplanung (Festplatte/RAM), Passwort-Rotation, USV-Test | Checkliste |
+| **Anlass-basiert** | Vor jedem Update: Snapshot/Backup; nach Update: Smoke-Test (Login, Termin, Rechnung, PDF) | Smoke-Test-Skript |
+
+**Versions-Disziplin:** Semantische Versionierung (`MAJOR.MINOR.PATCH`), Git-Repo für den Code, **Changelog** pro Version, Updates immer erst auf einem Test-Container/Staging.
+
+**Überwachung:** Uptime-Kuma oder ähnliches auf dem NAS alarmiert bei Ausfall; Benachrichtigung per E-Mail/Push.
+
+---
+
+## 10. Erweiterungs-Roadmap (Phasen)
+
+| Phase | Zeitraum | Inhalte |
+|---|---|---|
+| **1 — MVP** | Woche 1–8 | Terminkalender, Kundenstammdaten, Rechnungsmodus vom Termin, fortlaufende Nummerierung, PDF-Druck, **Ampelsystem rot→gelb**, manuelle Zahlungsbestätigung, Backups, Login. **Ziel:GoBD-feste Grundrechnung.** |
+| **2 — Dashboard & Automatik** | Monat 3–4 | **Dashboard** (Finanz-KPIs aus Kontoauszügen, offene/überfällige Rechnungen), **Mahnwesen-Automatik** (1-Monats-Regel, Mahnung direkt an den Drucker), Kundenverwaltung vollständig, **Angebote** aus Rechnung, **Zeiterfassung & Materialkosten**, **ZUGFeRD-Export**, Kassenbuch. |
+| **3 — „Wer hat bezahlt?" & Kommunikation** | Monat 5–8 | **Modus „Wer hat bezahlt?"** (Kontoauszug-Upload, automatischer Abgleich, Termin wird grün), Rechnungsversand per E-Mail, Zahlungserinnerung, EÜR-Grobvorschau. |
+| **4 — Effizienz & Mobile** | Monat 9–12 | **Terminbuchung für Kunden** (Online-Formular), Einsatzplanung, mobile Offline-Notizen, DATEV-Export, EÜR/Einnahmenüberschuss-Vorbereitung. |
+| **5 — KI-Assistent (LLM)** | Monat 9+ (parallel möglich) | **KI-Modul**: Termine per natürlicher Sprache planen, LLM-gestützte Zahlungszuordnung & Finanz-Q&A, Mahnvorschläge; Provider austauschbar (Cloud-API oder lokales Ollama). Mensch bleibt bei Eingabe & Rechnung. **+ E-Mail-Assistent**: KI liest & klassifiziert eingehende Mails (Eingangsrechnung → Buchhaltung, Kundenanfrage → Mensch, Werbung → Archiv), **Steuerberater-Modus** mit autonomem Unterlagenversand (Autonomie-Stufen auto/approval/read-only). |
+| **6 — Extras** | flexibel | Mehrsprachigkeit, Multiple Firmen, Foto-Dokumentation am Einsatzort, Signatur-Funktion, Integration mit bestehenden Tools. |
+
+**Erweiterungs-Grundsätze:** Jede Phase ist eigenständig produktiv nutzbar; keine Neuinstallation nötig (nur `docker compose pull` + Migrationsskript); Migrationen versioniert (ein migriertes Schema pro Version). Der Arbeitsfluss `Terminkalender → Rechnung → Buchhaltungsautomatik` bleibt immer der Kern — neue Module hängen sich an, ersetzen ihn nie. Jedes schwere Modul wird dabei nach **Kapitel 12** in gleich komplexe Schritte (Faktor ~10–15) zerlegt — der Build erfolgt in kleinen, stetigen Schritten mit funktionierendem Zwischenergebnis.
+
+---
+
+## 11. Modulauswertung: Schwierigkeits-Ranking
+
+**Skala (meine Kalibrierung):** 1–25 = trivial · 26–45 = einfach · 46–65 = mittel–hart · 66–90 = schwer · 91+ = experimentell. Dein Beispiel (Kalender 5, Buchhaltung 70, KI 110) dient als Anker; ich korrigiere, wo meine Einschätzung abweicht: Kalender ist nicht „5 Minuten" (mit Bibliothek einfach, aber die Datum-Logik bleibt) → **30**; KI-Integration ist keine Science-Fiction mehr (Function-Calling ist standardisiert) → **85**; Buchhaltung bleibt **70**.
+
+**Ranking (schwierigster → einfachster):**
+
+| # | Modul | Schwierigkeitsfaktor | Warum |
+|---|---|---|---|
+| 1 | **KI-Assistent (LLM-Integration)** | **85** | Function-Calling ist Standard; schwer sind Zuverlässigkeit (Halluzinationen), Deutschqualität bei kleinen lokalen Modellen, NAS-Evaluation |
+| 2 | **E-Mail-Assistent** | **80** | Baut auf KI auf: IMAP/SMTP, Klassifizierung, Steuerberater-Modus mit Autonomie-Stufen |
+| 3 | **Buchhaltung („Wer hat bezahlt?")** | **70** | Bankenformat-Vielfalt, unscharfer Abgleich, Teilzahlungen, GoBD — zuverlässig zum Laufen bringen ist hart |
+| 4 | **Nummerierung & Finanzamt-Festheit** | **65** | Klein, aber höchster Korrektheitsanspruch: lückenlos, Sperren, Jahreswechsel |
+| 5 | **Rechnungsmodus** | **60** | Vorausfüll-Logik, DIN 5008, Live-Summen, PDF |
+| 6 | **Export (DATEV/CSV/ZUGFeRD)** | **60** | Formate sind zickig |
+| 7 | **Kernel** | **55** | Fundament: Event-Bus, Nummern-Service, Migrationen |
+| 8 | **Mahnwesen** | **50** | Regelmotor (Stufen/Intervalle), Druck-Queue |
+| 9 | **PWA-Frontend (Feinschliff)** | **50** | Responsive UI über alle Module |
+| 10 | **Dashboard** | **45** | Aggregation, Diagramme |
+| 11 | **Druck** | **35** | PDF-Bibliothek, Netzwerkdrucker |
+| 12 | **Terminkalender + Ampelsystem** | **30** | Datum-Logik (Zeitzonen, DST, Monatsgrenzen, Überlappungen); mit Bibliothek ist die UI fertig |
+| 13 | **Archiv (GoBD)** | **30** | Suche, Unveränderbarkeit |
+| 14 | **Benutzerverwaltung** | **25** | Standard-Auth (Argon2, 2FA) |
+| 15 | **Backup** | **15** | pg_dump-Cron + Restore-Test |
+| 16 | **Stammdaten/Kunden** | **12** | CRUD |
+| 17 | **Firmeneinstellungen** | **10** | Einfaches CRUD + Logo |
+
+**Kernaussage:** Die drei schwersten Module (KI 85, E-Mail 80, Buchhaltung 70) tragen das Gros der Schwierigkeit und des Risikos — alles darunter ist Standard-Engineering. Der Kalender fühlt sich leicht an (Bibliotheken liefern die UI), aber die Datum-Logik verdient Respekt (30, nicht 5).
+
+---
+
+## 12. Bauphasen: schwere Module in gleich kleine Schritte zerlegt
+
+**Prinzip (Komplexitäts-Abflachung):** Jedes schwierige Modul aus dem Ranking (Faktor ≥ 50) wird in kleine Arbeitsschritte **gleicher, niedriger Komplexität (jeweils Faktor ~10–15)** zerlegt. Damit hat *jeder einzelne Arbeitsschritt* die gleiche, geringe Schwierigkeit — die „schweren" Module sind nur mehr Schritte derselben leichten Art.
+
+**Regeln:**
+- Jeder Schritt ist **einzeln testbar** und hinterlässt die Software in einem **funktionierenden Zustand** (kein „halb fertiges Modul" über Nacht).
+- Immer mit dem **kleinsten Schritt** starten, nie das Modul am Stück bauen.
+- Der hohe Modulfaktor (70/80/85) ist dann nur die **Anzahl** der Schritte — nicht deren Schwierigkeit. Pro Schritt bleibt es bei ~10–15.
+
+### 12.1 Kernel (gesamt 55) → 6 Schritte
+1. **(10)** Projektgerüst + Docker Compose (app + db) startet mit Healthcheck.
+2. **(12)** Benutzertabelle + Login/Logout (Argon2).
+3. **(12)** Datenbank-Abstraktion + erste versionierte Migration.
+4. **(15)** Event-Bus (Publish/Subscribe) + ein Beispiel-Event.
+5. **(10)** Audit-Log (append-only); alle Aktionen loggen.
+6. **(10)** Einstellungen & Firmendaten (CRUD).
+
+### 12.2 Nummerierung (gesamt 65) → 6 Schritte
+1. **(10)** Nummern-Tabelle (Jahr, letzte Nummer) + manuelle Vergabe im Testskript.
+2. **(15)** Vergabe in DB-Transaktion mit Zeilen-Sperre.
+3. **(12)** UNIQUE-Constraint + Parallel-Vergabe-Test (keine Dopplern).
+4. **(12)** Jahreswechsel: automatischer neuer Zähler ab 01.01. (Test mit Fake-Datum).
+5. **(8)** Audit-Log pro Nummernvergabe.
+6. **(12)** Lückenlos-Testsuite (Storno/Korrektur simulieren).
+
+### 12.3 Rechnungsmodus (gesamt 60) → 6 Schritte
+1. **(12)** Rechnungstabelle + Entwurf-CRUD (anlegen/bearbeiten).
+2. **(12)** Kunden-Vorausfüllung aus Termin (Name/Adresse ins Formular).
+3. **(15)** Positionen + Live-Summen (Netto/USt/Brutto).
+4. **(12)** DIN-5008-Layout + Firmenbriefkopf aus Einstellungen.
+5. **(15)** Finalisieren: Nummer vergeben + Statuswechsel + Termin rot→gelb.
+6. **(12)** PDF-Vorschau + Druck.
+
+### 12.4 Buchhaltung (gesamt 70) → 8 Schritte
+1. **(12)** Kontoauszug-Upload (CSV) + unverändert speichern (GoBD).
+2. **(15)** CSV-Parsing (Bankformate) → Buchungsliste.
+3. **(15)** Exakter Abgleich: Rechnungsnummer im Verwendungszweck + Betrag → Auto-Zuordnung.
+4. **(15)** Unscharfer Abgleich: Betrag + Kundenname → Vorschlagsliste.
+5. **(12)** Bestätigungs-Flow: Mensch bestätigt → Rechnung BEZAHLT, Termin grün.
+6. **(15)** Teilzahlungen & Erstattungen (Edge Cases).
+7. **(12)** CAMT.053-Unterstützung (zweites Format).
+8. **(10)** Manuelle Zuordnung für nicht zuordenbare Buchungen.
+
+### 12.5 Mahnwesen (gesamt 50) → 6 Schritte
+1. **(10)** Überfällig-Erkennung (Fälligkeit vorbei + unbezahlt) → Dashboard-Markierung.
+2. **(12)** 1-Monats-Regel: automatische Mahnung (Mahnungs-Tabelle).
+3. **(12)** Mahn-Textvorlage (Stufe 1) + PDF.
+4. **(12)** Druck-Queue → Netzwerkdrucker.
+5. **(12)** Stufen 2/3 + Intervalle (konfigurierbar).
+6. **(8)** Bei Zahlung: Mahnung → ERLEDIGT.
+
+### 12.6 KI-Assistent (gesamt 85) → 7 Schritte
+1. **(12)** LLMProvider-Interface + ein Cloud-Provider; einfacher Chat funktioniert.
+2. **(15)** Ein Kernel-Tool (`TerminAnlegen`) via Function-Calling.
+3. **(15)** Natürliche Sprache → Tool: „Buche Müller Dienstag 14 Uhr" → Termin entsteht.
+4. **(12)** Weitere Tools: `RechnungAbfragen`, `ZahlungZuordnen`.
+5. **(12)** Bestätigungsregeln (hochsicher → auto, sonst Vorschlag).
+6. **(10)** Audit: Akteur `KI` + bestätigender Mensch (KiAktion-Tabelle).
+7. **(15)** Lokales Modell (Ollama) als alternativer Provider + Evaluation.
+
+### 12.7 E-Mail-Assistent (gesamt 80) → 8 Schritte
+1. **(12)** IMAP-Anbindung + eingehende Mails listen (read-only).
+2. **(15)** LLM-Klassifizierung: Kategorie (Rechnung/Kundenanfrage/Steuerberater/Werbung/Sonstiges).
+3. **(15)** Routing Eingangsrechnung → Buchhaltungseintrag (Original unverändert).
+4. **(12)** Kundenanfrage → an Mensch weiterleiten (Benachrichtigung + Liste).
+5. **(8)** Werbung → archivieren.
+6. **(15)** Steuerberater-Modus: Anliegen erkennen (Rechnung/Kontoauszug angefordert).
+7. **(15)** Autonome Vorbereitung + Versand (Autonomie-Stufen auto/approval/read-only).
+8. **(12)** SMTP-Versand + Audit-Log.
+
+### 12.8 Export (gesamt 60) → 4 Schritte
+1. **(10)** CSV-Export (Rechnungen/Zahlungen).
+2. **(12)** DATEV-CSV-Format.
+3. **(15)** ZUGFeRD (PDF/A-3 mit XML).
+4. **(12)** E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen.
+
+### 12.9 PWA-Frontend (gesamt 50) → 4 Schritte
+1. **(12)** Responsive Layout-Shell (Navigation, Mobile).
+2. **(10)** Manifest + Installierbarkeit („Zum Startbildschirm hinzufügen").
+3. **(12)** Offline-Cache für Read-only-Ansichten.
+4. **(10)** Feinschliff: Touch-Targets, Dark Mode.
+
+**Kernaussage:** Durch diese Zerlegung bleibt jeder Arbeitsschritt bei Faktor ~10–15. Die schweren Module (70/80/85) sind keine monolithen Brocken, sondern Reihenfolgen leicht gleicher Schritte — die Software wächst in kleinen, stetigen Schritten, jeder mit funktionierendem Zwischenergebnis und Test.
+
+---
+
+## 13. Risiken & Fallstricke
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| NAS als **Single Point of Failure** | tägliche Backups + Offsite-Kopie + optional Zweit-NAS |
+| **Stromausfall** beschädigt DB | USV + sauberes Shutdown; PostgreSQL Crash-Recovery |
+| **Update bricht etwas** | vor jedem Update Backup + Staging-Test + Rollback-Plan |
+| **Internet-Freigabe** unsicher | VPN (Tailscale/WireGuard) statt offenem Port; 2FA |
+| **Nummernlücken/Doppel** durch Programmfehler | Transaktion + Zeilen sperre + `UNIQUE`-Constraint + Jahreswechsel-Test |
+| **GoBD-Verstoß** (Editieren/Löschen finaler Rechnungen) | finalisierte Rechnungen unveränderbar; Korrekturen nur via Gutschrift; Audit-Log |
+| **Zertifikatsablauf** → Zugriff bricht | automatische Let's-Encrypt-Erneuerung + Monats-Check |
+| **Datenverlust durch Test** | Tests auf Kopie, nie auf Produktiv-DB |
+| **KI halluziniert Termin/Zuordnung** | Bestätigungsregeln (Kap. 4.9); Rechnung bleibt Menschensache; Audit-Log |
+| **DSGVO: Kundendaten beim Cloud-LLM** | lokales Ollama oder AV-Vertrag mit Provider; minimale Datenübergabe |
+| **LLM-Provider fällt aus / kostet** | steckbarer Provider; Fallback auf rein manuellen Betrieb |
+| **E-Mail falsch klassifiziert** | Korrektur durch Mensch (Audit-Log); unklare Mails gehen an den Menschen, nie Rateversuch |
+| **Steuerberater-Mail automatisch falsch beantwortet** | Autonomie-Stufen (Default: `approval` bei ungewohnten Anfragen); jeder Versand im Audit-Log |
+| **Mail-Credentials kompromittiert** | eigener App-Account/App-Passwort nur für die Software; Secrets separat |
+
+---
+
+## 14. Checkliste / Nächste Schritte
+
+- [ ] NAS-Modell & Docker-Fähigkeit prüfen (DSM 7+, RAM, feste IP)
+- [ ] Docker-Compose-Gerüst aufsetzen (app + db + proxy)
+- [ ] Firmeneinstellungen & Briefkopf hinterlegen
+- [ ] Kundenanlage + Terminkalender (MVP)
+- [ ] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion
+- [ ] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung)
+- [ ] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich (CSV/CAMT.052)
+- [ ] Dashboard mit Finanz-KPIs (Kontoauszüge + offene/überfällige Rechnungen)
+- [ ] Mahnwesen-Automatik: 1-Monats-Regel + Mahnung direkt an den Drucker
+- [ ] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools
+- [ ] Lokales Testmodell: Ollama auf dem NAS installieren, Qwen3.5 4B bewerten (Tempo + Tool-Calls)
+- [ ] KI-Audit-Log (Akteur KI + menschliche Bestätigung)
+- [ ] E-Mail-Anbindung (IMAP/SMTP, eigener App-Account) + KI-Klassifizierung
+- [ ] Steuerberater-Modus: autonomer Unterlagenversand mit Autonomie-Stufen (auto/approval/read-only)
+- [ ] PDF-Erzeugung & Drucktest
+- [ ] Backup-Automatisierung (pg_dump + Hyper Backup + Restore-Test)
+- [ ] LAN-Zugriff testen, danach VPN/Internet-Freigabe absichern
+- [ ] Jahreswechsel-Nummernkontrolle einplanen (01.01.)
+- [ ] ZUGFeRD-Export für E-Rechnung vorbereiten
+
+---
+
+*Dieses Dokument ist ein theoretisches Design/Plan und keine fertige Implementierung. Alle gesetzlichen Angaben (GoBD, § 14 UStG, E-Rechnung-Fristen, Kassenführungspflicht) bitte vor Inbetriebnahme kurz gegen aktuelle Fachquellen/Finanzamt-Informationen verifizieren.*
