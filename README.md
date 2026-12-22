@@ -25,17 +25,21 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1 „Grundsystem" ist implementiert** (Stand 22.12.2026, Version 0.1.0):
-Kernel mit DB-Abstraktion (SQLite für Entwicklung/Tests, PostgreSQL für das
-NAS), versionierten Migrationen, Argon2id-Auth mit server-seitigen Sitzungen
-und Rollen (ADMIN/NUR_LESEN), Audit-Log (append-only), Event-Bus mit
-Transactional-Outbox, Nummern-Service und Firmendaten/Einstellungen — plus das
-Modul „Kunden" (CRUD + Suche) als erstes Modul nach dem Modul-Vertrag.
-26 Tests laufen ohne externe Dienste.
+**Phase 1 „Grundsystem" und Phase 2 „Kalender" sind implementiert**
+(Stand 22.12.2026, Version 0.2.0):
+- Phase 1: Kernel mit DB-Abstraktion (SQLite für Entwicklung/Tests,
+  PostgreSQL für das NAS), versionierten Migrationen, Argon2id-Auth mit
+  server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN), Audit-Log
+  (append-only), Event-Bus mit Transactional-Outbox, Nummern-Service und
+  Firmendaten/Einstellungen — plus das Modul „Kunden" (CRUD + Suche).
+- Phase 2: Modul „Kalender" mit Zeitbereichs-Abfragen und ereignisgesteuertem
+  Ampelsystem (ROT => GELB nach Rechnung, => GRUEN nach Zahlung; Farbe nie von
+  Hand änderbar — Plan Kap. 4.1).
+33 Tests laufen ohne externe Dienste.
 
-Noch offen: Terminkalender (Phase 2), Rechnungssystem (Phase 3),
-Zahlungssystem (Phase 4), … sowie das PWA-Frontend. Details und ehrliche
-Limits: `CHANGELOG.md` und `docs/ENTWICKLUNG.md` (Kap. 7 & 9).
+Noch offen: Rechnungssystem (Phase 3), Zahlungssystem (Phase 4), … sowie das
+PWA-Frontend. Details und ehrliche Limits: `CHANGELOG.md` und
+`docs/ENTWICKLUNG.md` (Kap. 7 & 9).
 
 ## Schnellstart (Entwicklung)
 

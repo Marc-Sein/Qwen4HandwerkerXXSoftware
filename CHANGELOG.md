@@ -7,10 +7,26 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased]
 
 ### Geplant
-- Phase 2: Terminkalender mit Ampelsystem (Plan Kap. 10, Schritt-Liste folgt)
 - Phase 3: Rechnungssystem (Nummern-Service ist als Kernel-Dienst bereits bereit)
 - PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
-- Docker-Image auf dem NAS bauen und testen (Compose-Gerüst steht)
+- Docker-Image auf dem NAS bauen und testen (Compose-Gerüst steht;
+  Docker-Daemon auf der Entwicklungsmaschine: WSL-Registrierung defekt,
+  Reboot steht aus)
+
+## [0.2.0] - 2026-12-22
+
+### Hinzugefügt
+- Modul „Kalender" (Phase 2): `/api/termine` — Termine im Zeitbereich
+  (Monats-/Wochenansicht), Einzelabruf, Anlegen und Ändern (ADMIN).
+  Termine verknüpfen Kunden (FK), ohne Löschfunktion.
+- Ampelsystem ereignisgesteuert (Plan Kap. 4.1): das Modul abonniert
+  `RechnungFinalisiert` (ROT => GELB, nur wenn ROT) und `ZahlungZugeordnet`
+  (=> GRUEN) über die Transactional-Outbox; die Farbe ist über die API nicht
+  änderbar (abgeleiteter Zustand). Vorläufiger Event-Vertrag: Payloads tragen
+  `terminIds`; Producer-Module (Rechnung Phase 3, Zahlung Phase 4) andocken
+  später ohne Umbau.
+- Tests: 7 weitere (CRUD, Validierung, Zeitbereich, Ampel-Umschaltung inkl.
+  Rückfall-Schutz) — Suite jetzt 33 Tests.
 
 ## [0.1.0] - 2026-12-22
 

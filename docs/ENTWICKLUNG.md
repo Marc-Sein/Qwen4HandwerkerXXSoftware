@@ -1,6 +1,7 @@
 # Entwicklungsdoku — HandwerksPro
 
-Stand: 22.12.2026 (Phase 1 „Grundsystem" implementiert, Version 0.1.0).
+Stand: 22.12.2026 (Phase 1 „Grundsystem" + Phase 2 „Kalender" implementiert,
+Version 0.2.0).
 Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie: `CHANGELOG.md`.
 
 ---
@@ -70,7 +71,9 @@ src/
     cli/                   # migrate.ts, seed.ts
   modules/
     kunden/                # Modul „Kunden" (module.json, Migration, Routen)
-test/                      # Vitest-Suite (26 Tests)
+    kalender/              # Modul „Kalender" (module.json, Migration, Routen,
+                           #   Event-Abonnements für das Ampelsystem)
+test/                      # Vitest-Suite (33 Tests)
 ```
 
 ### 5.1 Modul-Vertrag (Plan Kap. 3.3)
@@ -117,7 +120,8 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
 ### 5.4 Audit-Log & Outbox
 
 - `audit_log` ist append-only (kein UPDATE/DELETE im Code). Getestet werden
-  LOGIN/LOGOUT, KUNDEN_ANLEGEN/AENDERN, FIRMENDATEN_AENDERN, EINSTELLUNG_AENDERN.
+  LOGIN/LOGOUT, KUNDEN_ANLEGEN/AENDERN, FIRMENDATEN_AENDERN,
+  EINSTELLUNG_AENDERN, TERMIN_ANLEGEN/TERMIN_AENDERN.
 - Outbox: `enqueueEvent(tx, …)` nur **innerhalb** der fachlichen Transaktion
   (sonst keine Atomicität). Der Hintergrund-Loop (`startEventLoop`, 5 s) stellt
   zu und markiert `verarbeitet_am`. Tests decken Rollback- und Zustell-Fälle ab.
@@ -139,6 +143,16 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
 | GET | `/api/einstellungen` | alle Einstellungen (mit Defaults) | angemeldet |
 | PUT | `/api/einstellungen` | eine Einstellung ändern | ADMIN |
 | GET | `/api/audit` | Audit-Log (neueste 200) | ADMIN |
+| GET | `/api/termine?von=&bis=` | Termine im Zeitbereich (Kalenderansichten) | angemeldet |
+| GET | `/api/termine/:id` | Einzel-Termin (inkl. Kundendaten) | angemeldet |
+| POST | `/api/termine` | Termin anlegen (Farbe startet ROT) | ADMIN |
+| PUT | `/api/termine/:id` | Termin ändern (Farbe nicht änderbar) | ADMIN |
+
+**Event-Verträge (vorläufig, Phase 2):** Das Kalender-Modul abonniert
+`RechnungFinalisiert` und `ZahlungZugeordnet`; Payloads tragen
+`{ terminIds: number[] }` (bzw. mit `rechnungId`/`zahlungId`). Erst wenn
+Rechnung (Phase 3) und Zahlung (Phase 4) diese Events über die Outbox senden,
+läuft das Ampelsystem automatisch —Producer-Module andocken ohne Umbau.
 
 ## 7. Betrieb auf dem Synology NAS
 

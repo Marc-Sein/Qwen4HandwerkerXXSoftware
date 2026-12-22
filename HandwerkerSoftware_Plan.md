@@ -652,7 +652,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [ ] NAS-Modell & Docker-Fähigkeit prüfen (DSM 7+, RAM, feste IP)
 - [x] Docker-Compose-Gerüst aufsetzen (app + db + proxy) — steht; noch nicht auf dem NAS gebaut/getestet (kein Docker auf der Entwicklungsmaschine zum Commit-Zeitpunkt)
 - [x] Firmeneinstellungen & Briefkopf hinterlegen — CRUD fertig (`/api/einstellungen/firma`); echte Daten eintragen = Aufgabe des Nutzers
-- [ ] Kundenanlage + Terminkalender (MVP) — Kundenanlage fertig (`/api/kunden`), Terminkalender offen
+- [x] Kundenanlage + Terminkalender (MVP) — fertig: `/api/kunden` + `/api/termine` mit Ampelsystem (Farbe ereignisgesteuert, nie von Hand)
 - [ ] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion
 - [ ] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung)
 - [ ] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich (CSV/CAMT.052)
@@ -680,14 +680,14 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.1.0 (Phase 1 implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.2.0 (Phase 1 + 2 implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
 | Roadmap-Phase (Kap. 10) | Status |
 |---|---|
-| 1 — Grundsystem | **Implementiert** (Backend): Login/Rollen, DB + Migrationen, Kunden-Modul, Firmeneinstellungen/Einstellungen, Audit-Log, Event-Bus mit Transactional-Outbox, Nummern-Service — 26 Tests grün |
-| 2 — Kalender | Offen |
+| 1 — Grundsystem | **Implementiert** (Backend): Login/Rollen, DB + Migrationen, Kunden-Modul, Firmeneinstellungen/Einstellungen, Audit-Log, Event-Bus mit Transactional-Outbox, Nummern-Service — Tests grün |
+| 2 — Kalender | **Implementiert** (Backend): Termine mit Kundenverknüpfung, Zeitbereichs-Abfragen, Ampelsystem ereignisgesteuert (ROT=>GELB=>GRUEN über Outbox-Events; Farbe nie von Hand) — 33 Tests grün |
 | 3 — Rechnungssystem | Offen (Nummern-Service liegt fertig als Kernel-Dienst vor) |
 | 4 — Zahlungssystem | Offen |
 | 5 — Finanzübersicht | Offen |
@@ -703,6 +703,10 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
   Vergabe mit Zeilen-Sperre, Jahreswechsel-Test, Audit-Anbindung); Schritt 3
   (UNIQUE auf `rechnung.nummer`) kommt mit Phase 3, Schritt 6 (Lückenlos-Testsuite)
   teilweise durch den Atomicity-Test abgedeckt.
+- Modul Kalender (Phase 2; in Kap. 12 nicht separat aufgeführt): umgesetzt —
+  Termine-CRUD, Zeitbereichs-Abfragen, Ampelsystem per Event-Abonnement
+  (`RechnungFinalisiert`, `ZahlungZugeordnet`) mit Tests. Event-Vertrag vorläufig:
+  Payloads tragen `terminIds`; Producer folgen in Phase 3/4.
 
 **Bekannte Limits:** Kein Docker-Daemon auf der Entwicklungsmaschine zum
 Commit-Zeitpunkt → `Dockerfile`/`docker-compose.yml` wurden nicht gebaut/getestet
