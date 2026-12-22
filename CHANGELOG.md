@@ -15,6 +15,19 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
 
+## [0.13.1] - 2026-12-22
+
+### Geändert
+- Kunden-Tab umgebaut: linke Spalte „Kunde anlegen & suchen" (Formular in
+  Blau-Verlauf, Livesuche über Nachname/Vorname/Ort/Straße filtert die
+  Liste rechts sofort), rechte Seite als Zeilen Liste (Nachname/Vorname/
+  Straße); Klick klappt die Vollansicht auf (Adressfelder, Buchhalter-Infos,
+  drei schmale Bemerkungsfelder, VIP-Herz) mit Button „Rechnungen angucken",
+  der alle Rechnungen und Mahnungen des Kunden listet
+  (neuer Endpoint `GET /api/kunden/:id/vorgaenge`).
+- Weniger Weiß: getönter Bereichs-Hintergrund, farbige Zeilen-Akzente,
+  VIP-Kanten rot.
+
 ## [0.12.0] - 2026-12-22
 
 ### Hinzugefügt
