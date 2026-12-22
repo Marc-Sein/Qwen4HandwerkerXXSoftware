@@ -368,16 +368,39 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
   }
 
   // ---- Rechnung als PDF ----
+  // Dateiname: Name_des_Kunden_Rechnungsnummer.pdf
   app.get("/api/druck/rechnung/:id/pdf", async (req, reply) => {
     const id = Number((req.params as { id: string }).id);
     if (!Number.isInteger(id) || id <= 0) {
       return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
     }
+    const info = await db.one<{ kunde_snapshot: string | null; nummer: string | null }>(
+      `SELECT kunde_snapshot, nummer FROM rechnung WHERE id = ${placeholderAt(db.dialect, 1)}`,
+      [id],
+    );
+    if (!info) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
+
+    let name = "";
+    if (info.kunde_snapshot) {
+      try {
+        const k = JSON.parse(info.kunde_snapshot) as { vorname?: string; nachname?: string };
+        name = [k.vorname, k.nachname].filter(Boolean).join(" ");
+      } catch {
+        name = "";
+      }
+    }
+    name = name
+      .replace(/[^\p{L}\p{N}äöüÄÖÜß\s-]/gu, "")
+      .trim()
+      .replace(/\s+/g, "_");
+    const nummer = String(info.nummer ?? `Entwurf-${id}`);
+    const dateiname = `${name || "Kunde"}_${nummer}.pdf`;
+
     const pdf = await baueRechnungPdf(db, id);
     if (!pdf) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
     return reply
       .header("content-type", "application/pdf")
-      .header("content-disposition", `attachment; filename="rechnung-${id}.pdf"`)
+      .header("content-disposition", `attachment; filename="${dateiname}"`)
       .send(pdf);
   });
 
