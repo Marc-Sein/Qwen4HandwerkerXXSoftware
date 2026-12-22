@@ -227,6 +227,21 @@ Vor dem produktiven Einsatz auf dem NAS: `docker compose up` + Smoke-Test
 - Semantische Versionierung; jede relevante Änderung in `CHANGELOG.md`.
 - Restore-Test quartalsweise (dokumentierter Vorgang, s. Plan Kap. 8).
 
+**Backup- & Restore-Skripte (Plan Kap. 8, lokal fertig; NAS-Ziel später):**
+- `scripts/backup.ps1` erzeugt per `docker compose` einen PostgreSQL-Dump
+  (`pg_dump --clean --if-exists`, idempotent wieder spielbar) oder eine
+  SQLite-Dateikopie, legt ihn in `BACKUP_DIR` (Default `./backups`) und
+  räumt Bestände älter als `-RetentionTage` (Default 14) auf.
+- `scripts/restore.ps1` spielt den neuesten (oder per `-Datei` gewählten)
+  Dump zurück; `-ZielDb <name>` restores in eine Testdatenbank — so happens
+  der quartalsweise Restore-Test ohne Risiko auf der Live-Datenbank.
+  Verifiziert am 22.12.2026: Dump (36 KB) → Restore in `handwerkspro_test`
+  → `COUNT(*) rechnung = 2` → Test-DB gelöscht.
+- NAS: `BACKUP_DIR` in `.env` auf das Hyper-Backup-Ziel bzw. einen
+  Zweit-NAS-Share zeigen lassen (z. B. `/volume1/backup/handwerkspro`);
+  die Skripte selbst ändern sich nicht. Hyper Backup (Volumes) + Offsite
+  (Synology C2 / zweites NAS) bleiben NAS-Aufgaben.
+
 ## 9. Bekannte Grenzen (bewusst, Prototype-Niveau)
 
 - Kein CSRF-Schutz über SameSite hinaus, kein Rate-Limiting, kein 2FA

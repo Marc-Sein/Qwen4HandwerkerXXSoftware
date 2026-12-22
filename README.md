@@ -76,4 +76,9 @@ proxy) liegt bereit; Zugriff von Windows & Android über LAN und Internet
 (PWA folgt). Eine einzige Quelle der Wahrheit auf dem NAS. Secrets in `.env`
 bzw. NAS-Secrets — nie im Repo.
 
+Backup: `scripts/backup.ps1` (pg_dump/SQLite-Kopie in `BACKUP_DIR`) und
+`scripts/restore.ps1` (inkl. Restore-Test in eine Testdatenbank) sind lokal
+fertig und verifiziert; auf dem NAS zeigt `BACKUP_DIR` später auf das
+Hyper-Backup-Ziel bzw. einen Zweit-NAS-Share.
+
 Erstellt: 22.12.2026 — laufend aktualisiert.

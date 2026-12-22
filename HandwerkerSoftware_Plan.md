@@ -664,7 +664,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [ ] E-Mail-Anbindung (IMAP/SMTP, eigener App-Account) + KI-Klassifizierung
 - [ ] Steuerberater-Modus: autonomer Unterlagenversand mit Autonomie-Stufen (auto/approval/read-only)
 - [ ] PDF-Erzeugung & Drucktest
-- [ ] Backup-Automatisierung (pg_dump + Hyper Backup + Restore-Test)
+- [x] Backup-Automatisierung — fertig lokal: `scripts/backup.ps1` (pg_dump/SQLite-Kopie, Aufbewahrung) + `scripts/restore.ps1` (idempotent, Restore-Test via `-ZielDb` verifiziert); NAS-Ziel via `BACKUP_DIR` später einhängen, Hyper Backup/Offsite bleiben NAS-Aufgabe
 - [ ] LAN-Zugriff testen, danach VPN/Internet-Freigabe absichern
 - [ ] Jahreswechsel-Nummernkontrolle einplanen (01.01.)
 - [ ] ZUGFeRD-Export für E-Rechnung vorbereiten

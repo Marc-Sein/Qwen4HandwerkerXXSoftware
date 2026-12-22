@@ -6,6 +6,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Backup- & Restore-Skripte (Plan Kap. 8): `scripts/backup.ps1` (PostgreSQL-
+  Dump per docker compose oder SQLite-Kopie, Aufbewahrungsfrist) und
+  `scripts/restore.ps1` (idempotenter Restore via `--clean --if-exists`,
+  Restore-Test in eine Testdatenbank). Zielordner konfigurierbar via
+  `BACKUP_DIR` — auf dem NAS später auf das Hyper-Backup-Ziel showen.
+  Restore-Test lokal verifiziert.
+
 ### Geplant
 - CAMT.052/053-Import und FinTS-Bank-API als steckbare Zahlungsquellen
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen

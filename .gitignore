@@ -3,6 +3,7 @@ dist/
 coverage/
 .env
 data/
+backups/
 *.sqlite
 *.sqlite-journal
 *.log
