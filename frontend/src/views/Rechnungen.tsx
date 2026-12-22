@@ -339,8 +339,8 @@ function RechnungsEditor({
 
       {/* Das Blatt: die Rechnung selbst — wie in einem Textverarbeitungsprogramm */}
       <div className="glanz panel-glow flex min-h-[640px] flex-col rounded-[20px] border border-line bg-surface px-5 py-5 sm:px-9 sm:py-7">
-        {/* Briefkopf (DIN 5008 Form B) — oben links */}
-        <div>
+        {/* Briefkopf (DIN 5008 Form B) — mittig über dem Blatt */}
+        <div className="text-center">
           <p className="text-[15px] font-semibold tracking-tight">{firma?.name ?? ""}</p>
           {firmaZeilen.map((z, i) => (
             <p key={i} className="text-[12.5px] text-muted">

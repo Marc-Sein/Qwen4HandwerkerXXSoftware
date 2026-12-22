@@ -127,13 +127,19 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   const mm = 2.83465;
   const SEITE_BREITE = 595.28;
 
-  // Briefkopf: Firma oben links, klar abgegrenzt vom Anschriftfeld
-  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), 25 * mm, 18 * mm);
+  // Briefkopf: Firma und Firmenadresse mittig über der Seite
+  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), 0, 18 * mm, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
   doc.fontSize(9).font("Helvetica");
-  doc.text(String(firma.strasse ?? ""), 25 * mm, doc.y + 2);
-  doc.text(`${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(), 25 * mm, doc.y + 1);
+  doc.text(String(firma.strasse ?? ""), 0, doc.y + 2, { width: SEITE_BREITE, align: "center" });
+  doc.text(`${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(), 0, doc.y + 1, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
   const kontakt = [String(firma.telefon ?? ""), String(firma.email ?? "")].filter(Boolean).join(" · ");
-  if (kontakt) doc.text(kontakt, 25 * mm, doc.y + 1);
+  if (kontakt) doc.text(kontakt, 0, doc.y + 1, { width: SEITE_BREITE, align: "center" });
 
   // Anschriftfeld (Fenster): nur der Empfänger — Name, Straße, PLZ/Ort
   const feldX = 20 * mm;
@@ -156,7 +162,7 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   ].filter((z) => z.length > 0);
   doc.text(infoZeilen.join("\n"), infoX, feldY, {
     width: SEITE_BREITE - 20 * mm - infoX,
-    align: "right",
+    align: "left",
   });
 
   // Betreff unter dem Anschriftfeld
