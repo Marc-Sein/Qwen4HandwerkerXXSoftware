@@ -650,13 +650,13 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 ## 14. Checkliste / Nächste Schritte
 
 - [ ] NAS-Modell & Docker-Fähigkeit prüfen (DSM 7+, RAM, feste IP)
-- [x] Docker-Compose-Gerüst aufsetzen (app + db + proxy) — steht; noch nicht auf dem NAS gebaut/getestet (kein Docker auf der Entwicklungsmaschine zum Commit-Zeitpunkt)
+- [x] Docker-Compose-Gerüst aufsetzen — fertig UND lokal getestet: Stack (app + postgres:17 + nginx-Proxy) gebaut, kompletter Arbeitsfluss gegen echtes PostgreSQL verifiziert (22.12.2026); NAS-Build steht aus
 - [x] Firmeneinstellungen & Briefkopf hinterlegen — CRUD fertig (`/api/einstellungen/firma`); echte Daten eintragen = Aufgabe des Nutzers
 - [x] Kundenanlage + Terminkalender (MVP) — fertig: `/api/kunden` + `/api/termine` mit Ampelsystem (Farbe ereignisgesteuert, nie von Hand)
 - [x] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion — fertig: `/api/rechnungen` (Entwurf vom Termin, Kunden-Pre-fill, finale Nummer transaktionssicher via Kernel-Nummern-Service; PDF/Druck fehlt noch)
 - [x] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung) — fertig, ereignisgesteuert über die Outbox (`RechnungFinalisiert`, `ZahlungZugeordnet`)
 - [x] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich — fertig für CSV (`/api/buchhaltung/*`, Abgleich über Rechnungsnummer im Zweck + Betrags-Vorschlag mit Bestätigung); CAMT.052/FinTS bleibt als steckbare Zahlungsquelle offen
-- [ ] Dashboard mit Finanz-KPIs (Kontoauszüge + offene/überfällige Rechnungen)
+- [x] Dashboard mit Finanz-KPIs — fertig: `/api/dashboard` (KPI-Kacheln, überfällige + bald fällige Rechnungen, nicht zugeordnete Zahlungen, Kunden-Salden; rein lesend)
 - [ ] Mahnwesen-Automatik: 1-Monats-Regel + Mahnung direkt an den Drucker
 - [ ] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools
 - [ ] Lokales Testmodell: Ollama auf dem NAS installieren, Qwen3.5 4B bewerten (Tempo + Tool-Calls)
@@ -680,7 +680,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.4.0 (Phase 1–4 implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.5.0 (Phase 1–5 implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -690,7 +690,7 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 | 2 — Kalender | **Implementiert** (Backend): Termine mit Kundenverknüpfung, Zeitbereichs-Abfragen, Ampelsystem ereignisgesteuert (ROT=>GELB=>GRUEN über Outbox-Events; Farbe nie von Hand) |
 | 3 — Rechnungssystem | **Implementiert** (Backend): Entwurf vom Termin (n:m `rechnung_termin`), Positionen mit Live-Summen, Finalisierung mit transaktionssicherer Nummer + Snapshots (GoBD) + `RechnungFinalisiert`-Event; PDF/Druck + Gutschrift offen |
 | 4 — Zahlungssystem | **Implementiert** (Backend): CSV-Import mit Spalten-Erkennung, m:n-ZahlungsZuordnung (AUTO über Rechnungsnummer im Zweck; Betrags-Vorschlag mit Menschenbestätigung; manuell), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?", `ZahlungZugeordnet`-Event ans Ampelsystem; CAMT.052/FinTS + Erstattungs-Edge-Cases offen |
-| 5 — Finanzübersicht | Offen |
+| 5 — Finanzübersicht | **Implementiert** (Backend): `/api/dashboard`-Aggregat (KPIs, überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden; rein lesend, ohne eigene Schreibpfade) |
 | 6 — Mahnwesen | Offen |
 | 7 — Steuer- & Export | Offen |
 | 8 — KI-Assistent | Offen |
@@ -715,11 +715,14 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
   Termin gruen, manuelle Zuordnung). Schritt 6 (Erstattungen) teilweise:
   Negative Betrage werden importiert, aber noch nicht bei der Zuordnung
   beruecksichtigt; Schritt 7 (CAMT.053) offen.
-- 12.5–12.7 (Mahnwesen, Dashboard, Steuer-Export) offen.
+- Modul Dashboard (Phase 5): umgesetzt — Aggregat-Endpoint mit KPI-Kacheln,
+  Ueberfaellig- und Faellig-Bald-Listen, nicht zugeordnete Zahlungen und
+  Kunden-Salden; rein lesend, mit Tests.
+- 12.5–12.7 (Mahnwesen, Steuer-Export) offen.
 
-**Bekannte Limits:** Kein Docker-Daemon auf der Entwicklungsmaschine zum
-Commit-Zeitpunkt → `Dockerfile`/`docker-compose.yml` wurden nicht gebaut/getestet
-(Compose zielt auf das NAS). Keine Frontend-Oberfläche (nur REST-API), kein
+**Bekannte Limits:** Docker-Compose-Stack ist lokal gebaut und getestet
+(app + postgres:17 + nginx, kompletter Arbeitsfluss verifiziert); der NAS-Build
+steht aus. Keine Frontend-Oberfläche (nur REST-API), kein
 2FA, kein Rate-Limiting (Prototype-Niveau, s. Doku Kap. 9).
 
 ---

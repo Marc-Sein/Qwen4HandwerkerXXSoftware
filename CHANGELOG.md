@@ -7,15 +7,42 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased]
 
 ### Geplant
-- Phase 5: Finanzübersicht/Dashboard (KPI-Kacheln, überfällige Rechnungen,
-  nicht zugeordnete Zahlungen)
+- Phase 6: Mahnwesen (1-Monats-Regel, Mahnstufen, Druckwarteschlange)
 - CAMT.052/053-Import und FinTS-Bank-API als steckbare Zahlungsquellen
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
 - PDF-Erzeugung & Druck (Rechnung als PDF, Druckwarteschlange)
 - PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
-- Docker-Image auf dem NAS bauen und testen (Compose-Gerüst steht;
-  Docker-Daemon auf der Entwicklungsmaschine: WSL-Registrierung defekt,
-  Reboot steht aus)
+- Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+
+## [0.5.0] - 2026-12-22
+
+### Hinzugefügt
+- Modul „Dashboard" (Phase 5): `GET /api/dashboard` als Aggregat für die
+   künftige PWA — KPI-Kacheln (Umsatz Monat/Jahr, Zahlungseingänge Monat,
+   offene + überfällige Rechnungen mit ältesten Tagen), Listen (überfällige
+   Rechnungen, anstehende Fälligkeiten, nicht zugeordnete Zahlungen) und
+   Kunden-Salden. Rein lesend, für alle Rollen; alles aus einer Quelle
+   abgeleitet (keine doppelte Erfassung).
+- Tests: 3 weitere (KPI-Rechnung, offene Buchungen/Salden, NUR_LESEN-Zugriff) —
+  Suite jetzt 49 Tests.
+
+### Behoben (PostgreSQL-Kompatibilität, erste echte Prüfung per Docker Compose)
+- `runMigrations` gilt jetzt an die übergebene Abhängigkeits-Reihenfolge statt
+  an der Namenssortierung (SQLite tolerierte die falsche Reihenfolge,
+  PostgreSQL erzeugte 42P01 auf den FK der Buchhaltung auf `rechnung`).
+- Admin-Auto-Seed: `COUNT(*)` liefert auf PostgreSQL einen bigint-String —
+  `Number()`-normalisiert, damit der Seed in beiden Dialekten läuft.
+- Kernel-Updates (Sitzungs-Zugriff, Nummernzähler, Outbox-Markierung)
+  verwenden positionale `placeholderAt` statt doppeltem `placeholders(1)`
+  (PostgreSQL: „bind message supplies 2 parameters, requires 1").
+- Dashboard-Kunden-Salden verschwinden nicht mehr nach vollständiger Zahlung.
+
+### Verifiziert
+- Docker-Compose-Stack (app + postgres:17 + nginx-Proxy) gebaut und gestartet
+  auf der Entwicklungsmaschine; kompletter Arbeitsfluss über den Proxy
+  (Port 8080) gegen echtes PostgreSQL: Login, Kunde, Termin, Rechnungs-
+  Entwurf mit Live-Summen, Finalisierung `HN-2026-00001`, CSV-Import mit
+  AUTO-Zuordnung, Zahlungsstatus, Ampel rot => gelb => grün, Dashboard.
 
 ## [0.4.0] - 2026-12-22
 

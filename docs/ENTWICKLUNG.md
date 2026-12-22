@@ -1,7 +1,7 @@
 # Entwicklungsdoku — HandwerksPro
 
-Stand: 22.12.2026 (Phase 1–4 implementiert: Grundsystem, Kalender, Rechnung,
-Buchhaltung — Version 0.4.0).
+Stand: 22.12.2026 (Phase 1–5 implementiert: Grundsystem, Kalender, Rechnung,
+Buchhaltung, Dashboard — Version 0.5.0).
 Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie: `CHANGELOG.md`.
 
 ---
@@ -32,7 +32,7 @@ Copy-Item .env.example .env        # oder: cp .env.example .env
 npm run migrate                    # Schema anlegen (idempotent)
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                        # http://localhost:3000
-npm test                           # 46 Tests, ohne externe Dienste
+npm test                           # 49 Tests, ohne externe Dienste
 ```
 
 Ohne `.env` läuft alles mit Defaults: SQLite-Datei `data/handwerkspro.sqlite`,
@@ -77,7 +77,9 @@ src/
                            #   Finalisierung via Kernel-Nummern-Service + Outbox)
     buchung/               # Modul „Buchhaltung" (module.json, Migration, Routen,
                            #   CSV-Import + Abgleich-Engine + ZahlungZugeordnet-Event)
-test/                      # Vitest-Suite (46 Tests)
+    dashboard/             # Modul „Dashboard" (module.json, rein lesend,
+                           #   Aggregat-Endpoint /api/dashboard, keine Migration)
+test/                      # Vitest-Suite (49 Tests)
 ```
 
 ### 5.1 Modul-Vertrag (Plan Kap. 3.3)
@@ -132,7 +134,7 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
   (sonst keine Atomicität). Der Hintergrund-Loop (`startEventLoop`, 5 s) stellt
   zu und markiert `verarbeitet_am`. Tests decken Rollback- und Zustell-Fälle ab.
 
-## 6. API-Überblick (Phase 1–4)
+## 6. API-Überblick (Phase 1–5)
 
 | Methode | Pfad | Zweck | Rolle |
 |---|---|---|---|
@@ -163,6 +165,7 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
 | POST | `/api/buchhaltung/zuordnungen` | manuelle Zahlungszuordnung | ADMIN |
 | PUT | `/api/buchhaltung/zuordnungen/:id/bestaetigen` | Betrags-Vorschlag bestätigen | ADMIN |
 | GET | `/api/buchhaltung/wer-hat-bezahlt` | Kundenübersicht offen/bezahlt | angemeldet |
+| GET | `/api/dashboard` | Finanz-Aggregat: KPIs, überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden | angemeldet |
 
 **Event-Verträge:** Das Kalender-Modul abonniert `RechnungFinalisiert` und
 `ZahlungZugeordnet`; Payloads tragen `{ terminIds: number[] }` (plus
@@ -188,11 +191,23 @@ docker compose up -d --build
   über `ADMIN_NAME`/`ADMIN_PASS` in `.env` oder `docker compose exec app node
   dist/kernel/cli/seed.js --name admin --pass …`.
 
-**Offen (ehrlicher Stand):** Docker/Desktop-Installation auf der
-Entwicklungsmaschine war zum Commit-Zeitpunkt nicht vollständig verfügbar
-(WSL2 fehlte); das Image wurde daher noch **nicht** auf einem Docker-Daemon
-gebaut. Vor dem produktiven Einsatz auf dem NAS: `docker compose up` +
-Smoke-Test (Login, Kunde anlegen, Audit-Eintrag prüfen).
+**Verifiziert (22.12.2026, Entwicklungsmaschine):** Der Compose-Stack
+(`docker compose up -d --build`) wurde gegen einen echten Docker-Daemon
+(postgres:17 + nginx-Proxy auf Port 8080) gebaut und gestartet; der komplette
+Arbeitsfluss über den Proxy wurde gegen **PostgreSQL** durchgespielt (Login,
+Kunde, Termin, Rechnungs-Entwurf, Finalisierung `HN-2026-00001`, CSV-Import mit
+AUTO-Zuordnung, Zahlungsstatus, Ampel rot => gelb => grün, Dashboard).
+
+**Dialekt-Verträge für PostgreSQL** (in der echten Prüfung aufgetreten und
+behoben — bei neuen Modulen beachten):
+- Migrationen werden in der **übergebenen Reihenfolge** angewendet (Abhängigkeit
+  zwischen Modulen via Fremdschlüssel; nicht nach Name sortieren).
+- `COUNT(*)`/`SUM(numeric)` kommen als Strings an — mit `Number()` normalisieren.
+- Positionale Platzhalter: `placeholderAt(dialect, pos)` statt mehrfach
+  `placeholders(dialect, 1)` in derselben Anweisung.
+
+Vor dem produktiven Einsatz auf dem NAS: `docker compose up` + Smoke-Test
+(Login, Kunde anlegen, Audit-Eintrag prüfen).
 
 ## 8. Wartung (Plan Kap. 9)
 
@@ -207,6 +222,6 @@ Smoke-Test (Login, Kunde anlegen, Audit-Eintrag prüfen).
   (Plan Kap. 4.8 „optional später").
 - Sitzungen ohne Expiration-Verlängerung (fest 7 Tage).
 - Kein PWA-Frontend (nur REST-API); UI folgt in späteren Phasen.
-- Nummern-Service ohne UNIQUE-Constraint auf Rechnungsnummern — kommt mit dem
-  Rechnungs-Modul (Phase 3), wo die Nummer zuerst auf `rechnung.nummer`
-  UNIQUE-Constraint geschrieben wird.
+- Rechnungsnummern tragen einen UNIQUE-Constraint (seit Phase 3); der
+  Nummern-Service vergibt Nummern transaktionssicher mit Zeilen-Sperre
+  (`FOR UPDATE` auf PostgreSQL, `BEGIN IMMEDIATE` auf SQLite).

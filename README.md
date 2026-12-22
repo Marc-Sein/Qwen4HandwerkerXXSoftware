@@ -25,7 +25,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1–4 sind implementiert** (Stand 22.12.2026, Version 0.4.0):
+**Phase 1–5 sind implementiert** (Stand 22.12.2026, Version 0.5.0):
 - Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
   Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
   Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),
@@ -44,11 +44,16 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
    im Zweck => automatisch; Betragsgleichheit => Vorschlag mit
    Bestätigung), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?",
    `ZahlungZugeordnet`-Event färbt Termine gruen.
-46 Tests laufen ohne externe Dienste.
+- Phase 5 „Dashboard": Finanzübersicht als ein Aggregat-Endpoint (KPIs,
+   überfällige Rechnungen, offene Buchungen, Kunden-Salden), rein lesend.
+49 Tests laufen ohne externe Dienste.
 
-Noch offen: Finanzübersicht/Dashboard (Phase 5), Mahnwesen (Phase 6),
-PDF/Druck, PWA-Frontend. Details und ehrliche Limits: `CHANGELOG.md` und
-`docs/ENTWICKLUNG.md` (Kap. 7 & 9).
+Betrieb: Der Docker-Compose-Stack (app + PostgreSQL + nginx) ist auf der
+Entwicklungsmaschine gebaut und getestet — kompletter Arbeitsfluss inklusive
+Ampelsystem gegen echtes PostgreSQL verifiziert.
+
+Noch offen: Mahnwesen (Phase 6), PDF/Druck, PWA-Frontend. Details und ehrliche
+Limits: `CHANGELOG.md` und `docs/ENTWICKLUNG.md` (Kap. 7 & 9).
 
 ## Schnellstart (Entwicklung)
 
