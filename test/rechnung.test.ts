@@ -66,6 +66,39 @@ describe("Modul Rechnung", () => {
     return res.json();
   }
 
+  it("Brief (Geschäftsbrief-Text) wird gespeichert, gelesen und geändert", async () => {
+    const create = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        brief: "<p>Sehr geehrter Herr Müller,</p><p>wir haben die Heizung gewartet.</p>",
+        positionen: [{ beschreibung: "Wartung", menge: 1, einzelpreis: 100, ustSatz: 19 }],
+      },
+    });
+    expect([200, 201]).toContain(create.statusCode);
+    const id = create.json().id;
+
+    const detail = await app.inject({ method: "GET", url: `/api/rechnungen/${id}`, headers: { cookie } });
+    expect(detail.statusCode).toBe(200);
+    const rechnung = (detail.json() as Record<string, Record<string, unknown>>).rechnung ?? {};
+    expect(String(rechnung.brief ?? "")).toContain("Sehr geehrter Herr Müller");
+
+    const change = await app.inject({
+      method: "PUT",
+      url: `/api/rechnungen/${id}`,
+      headers: { cookie },
+      payload: { brief: "<p>Neuer Brieftext.</p>" },
+    });
+    expect([200, 204]).toContain(change.statusCode);
+
+    const detail2 = await app.inject({ method: "GET", url: `/api/rechnungen/${id}`, headers: { cookie } });
+    expect(detail2.statusCode).toBe(200);
+    const rechnung2 = (detail2.json() as Record<string, Record<string, unknown>>).rechnung ?? {};
+    expect(String(rechnung2.brief ?? "")).toBe("<p>Neuer Brieftext.</p>");
+  });
+
   it("Entwurf vom Termin: Kunde vorbelegt, Summen korrekt, keine Nummer", async () => {
     const entwurf = await legeEntwurfAn({ terminIds: [terminId], positionen: POSITIONEN_ZWEI });
     expect(entwurf.nummer).toBeNull();

@@ -92,6 +92,43 @@ describe("Modul Druck", () => {
     expect(String(res.body).startsWith("%PDF")).toBe(true);
   });
 
+  it("Rechnung mit Brief als PDF (Brief-Renderen im neuen Layout)", async () => {
+    const kunde = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { vorname: "Erika", nachname: "Muster", strasse: "Weg 1", plz: "10115", ort: "Berlin" },
+    });
+    expect(kunde.statusCode).toBe(201);
+    const entwurf = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        kundeId: kunde.json().id,
+        brief: "<p>Sehr geehrte Frau Muster,</p><p>vielen Dank für den Auftrag.</p>",
+        positionen: [{ beschreibung: "Montage", menge: 1, einzelpreis: 250, ustSatz: 19 }],
+      },
+    });
+    expect([200, 201]).toContain(entwurf.statusCode);
+    const id = entwurf.json().id;
+    const fin = await app.inject({ method: "POST", url: `/api/rechnungen/${id}/finalisieren`, headers: { cookie } });
+    expect(fin.statusCode).toBe(200);
+    const res = await app.inject({ method: "GET", url: `/api/druck/rechnung/${id}/pdf`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.body).startsWith("%PDF")).toBe(true);
+  });
+
+  it("Brieftext wird als Absätze zerlegt (Briefkopf, Bullets, Umbrüche)", async () => {
+    const mod = await import("../src/modules/druck/index.js");
+    const absaetze = mod.briefAbsaetze(
+      "<p>Sehr geehrte Frau Muster,</p><p>vielen Dank für den Auftrag.</p><ul><li>Punkt eins</li></ul>",
+    );
+    expect(absaetze).toContain("Sehr geehrte Frau Muster,");
+    expect(absaetze).toContain("vielen Dank für den Auftrag.");
+    expect(absaetze.some((a) => a.startsWith("• Punkt eins"))).toBe(true);
+  });
+
   it("Mahnung als PDF nach Vorschlag + Bestaetigung", async () => {
     await db.run("UPDATE rechnung SET faellig = '2026-11-01' WHERE id = ?", [rechnungId]);
     const vorschlag = await app.inject({

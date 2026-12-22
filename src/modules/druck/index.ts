@@ -72,6 +72,24 @@ interface Snapshot {
   bank?: string;
   telefon?: string;
   email?: string;
+  kleinunternehmer?: boolean;
+}
+
+/** HTML-Brief in Absätze zerlegen (Bullets, Zeilenumbrüche, Tags raus). */
+export function briefAbsaetze(html: string): string[] {
+  const text = html
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+  return text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
 }
 
 function adresseBlock(doc: InstanceType<typeof PDFDocument>, zeilen: string[]): void {
@@ -81,7 +99,7 @@ function adresseBlock(doc: InstanceType<typeof PDFDocument>, zeilen: string[]): 
 /** PDF einer finalisierten (oder sonstigen) Rechnung. */
 export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffer | null> {
   const rechnung = await db.one<Record<string, string | number | null>>(
-    `SELECT id, nummer, datum, leistung_datum, faellig, status, waehrung, netto, ust, brutto,
+    `SELECT id, nummer, datum, leistung_datum, faellig, status, waehrung, netto, ust, brutto, brief,
             kunde_snapshot, firma_snapshot
      FROM rechnung WHERE id = ${placeholderAt(db.dialect, 1)}`,
     [rechnungId],
@@ -103,26 +121,42 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
     doc.on("error", reject);
   });
 
-  // Kopf: Firma links, Kunde rechts (Vereinfachung von DIN 5001)
-  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), { continued: false });
+  // ---- Briefkopf & Empfänger (DIN 5008 angelehnt): Absender oben, Empfänger
+  //      darunter, Ort/Datum rechts, Betreff fett ----
+  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""));
   doc.fontSize(9).font("Helvetica");
   adresseBlock(doc, [String(firma.strasse ?? ""), `${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim()]);
-  doc.moveDown(2);
+  const kontakt = [String(firma.telefon ?? ""), String(firma.email ?? "")].filter(Boolean).join(" · ");
+  if (kontakt) doc.text(kontakt);
+  doc.moveDown(1.5);
 
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
-  doc.fontSize(10).font("Helvetica-Bold").text(kundeName);
+  doc.fontSize(10).font("Helvetica-Bold").text(kundeName, { align: "right" });
   doc.fontSize(9).font("Helvetica");
-  adresseBlock(doc, [String(kunde.strasse ?? ""), `${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim()]);
-  doc.moveDown(2);
-
-  doc.fontSize(16).font("Helvetica-Bold").text("Rechnung", { align: "right" });
-  doc.moveDown(0.5);
-  doc.fontSize(10).font("Helvetica");
-  doc.text(`Rechnungsnummer: ${String(rechnung.nummer ?? `Entwurf-${rechnung.id}`)}`, { align: "right" });
-  doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, { align: "right" });
-  doc.text(`Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum ?? rechnung.datum))}`, { align: "right" });
-  doc.text(`Zahlbar bis: ${isoZuDe(String(rechnung.faellig))}`, { align: "right" });
+  for (const zeile of [String(kunde.strasse ?? ""), `${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim()]) {
+    if (zeile) doc.text(zeile, { align: "right" });
+  }
   doc.moveDown(1.5);
+  doc.text(`${String(firma.ort ?? "")}, ${isoZuDe(String(rechnung.datum))}`, { align: "right" });
+  doc.moveDown(1);
+
+  const nummerText = String(rechnung.nummer ?? `ENTWURF-${rechnung.id}`);
+  const betreff = posten[0]?.beschreibung
+    ? `Rechnung Nr. ${nummerText} — ${String(posten[0].beschreibung).slice(0, 90)}`
+    : `Rechnung Nr. ${nummerText}`;
+  doc.fontSize(11).font("Helvetica-Bold").text(betreff, { width: 495 });
+  doc.moveDown(1.2);
+
+  // ---- Brieftext: der Geschäftsbrief, den der Nutzer geschrieben hat ----
+  const briefHtml = String(rechnung.brief ?? "");
+  if (briefHtml.trim().length > 0) {
+    doc.fontSize(10).font("Helvetica");
+    for (const absatz of briefAbsaetze(briefHtml)) {
+      doc.text(absatz, { width: 495 });
+      doc.moveDown(0.7);
+    }
+    doc.moveDown(0.6);
+  }
 
   // Positionstabelle
   const spalten = { pos: 50, text: 90, menge: 330, preis: 390, netto: 460 };
@@ -149,10 +183,26 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   doc.moveDown(0.5);
   doc.moveTo(spalten.pos, doc.y).lineTo(spalten.netto + 80, doc.y).stroke();
   doc.moveDown(0.5);
+  // ---- Aufschlüsselung nach Steuersätzen (§ 14 Abs. 4 Nr. 7 UStG) ----
+  doc.fontSize(9).font("Helvetica");
+  const nachSatz = new Map<number, number>();
+  for (const p of posten) {
+    nachSatz.set(p.ust_satz, (nachSatz.get(p.ust_satz) ?? 0) + p.menge * p.einzelpreis);
+  }
+  for (const [satz, netto] of [...nachSatz.entries()].sort((a, b) => a[0] - b[0])) {
+    doc.text(`Netto ${deZahl(satz)} %: ${deZahl(netto)}`, spalten.netto, doc.y, { width: 80, align: "right" });
+    doc.text(`USt ${deZahl(satz)} %: ${deZahl((netto * satz) / 100)}`, spalten.netto, doc.y, { width: 80, align: "right" });
+  }
+  doc.moveDown(0.3);
   doc.text(`Nettobetrag: ${deZahl(Number(rechnung.netto))} ${String(rechnung.waehrung)}`, spalten.netto, doc.y, { width: 80, align: "right" });
   doc.text(`Umsatzsteuer: ${deZahl(Number(rechnung.ust))} ${String(rechnung.waehrung)}`, spalten.netto, doc.y, { width: 80, align: "right" });
   doc.font("Helvetica-Bold").text(`Bruttobetrag: ${deZahl(Number(rechnung.brutto))} ${String(rechnung.waehrung)}`, spalten.netto, doc.y, { width: 80, align: "right" });
-  doc.font("Helvetica").moveDown(2);
+  doc.font("Helvetica");
+  if (firma.kleinunternehmer) {
+    doc.moveDown(0.8);
+    doc.text("Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).", { width: 495 });
+  }
+  doc.moveDown(2);
 
   doc.fontSize(9).text(
     `Bankverbindung: ${String(firma.bank ?? "")} — Steuer-Nr.: ${String(firma.steuer_nr ?? firma.ust_id ?? "")}`,

@@ -22,6 +22,7 @@ import { holeFirmendaten, type Firmendaten } from "../../kernel/settings/service
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_rechnung.js";
+import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_rechnung_brief.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,6 +43,7 @@ const EntwurfAnlegenSchema = z.object({
   leistungDatums: z.string().regex(NUR_DATUM).optional(),
   faellig: z.string().regex(NUR_DATUM).optional(),
   notiz: z.string().max(2000).optional(),
+  brief: z.string().max(20000).optional(),
   positionen: z.array(PositionSchema).min(1).max(100),
 });
 
@@ -52,6 +54,7 @@ const EntwurfAendernSchema = z.object({
   leistungDatums: z.string().regex(NUR_DATUM).optional(),
   faellig: z.string().regex(NUR_DATUM).optional(),
   notiz: z.string().max(2000).optional(),
+  brief: z.string().max(20000).optional(),
   positionen: z.array(PositionSchema).min(1).max(100).optional(),
 });
 
@@ -90,6 +93,7 @@ function plusTage(iso: string, tage: number): string {
 
 interface RechnungZeile {
   id: number;
+  brief: string;
   nummer: string | null;
   jahr: number | null;
   kunde_id: number;
@@ -172,12 +176,12 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     const id = await db.transaction(async (tx) => {
       const inserted = await tx.one<{ id: number }>(
         `INSERT INTO rechnung (kunde_id, datum, leistung_datum, faellig, jahr, netto, ust, brutto,
-                               waehrung, notiz, erstellt_von, erstellt_am, status, druck_status, zahlungsstatus, mahnstufe)
-         VALUES (${placeholders(db.dialect, 12)}, 'ENTWURF', 'OFFEN', 'OFFEN', 0)
+                               waehrung, notiz, brief, erstellt_von, erstellt_am, status, druck_status, zahlungsstatus, mahnstufe)
+         VALUES (${placeholders(db.dialect, 13)}, 'ENTWURF', 'OFFEN', 'OFFEN', 0)
          RETURNING id`,
         [
           kundeId, datum, e.leistungDatums ?? null, faellig, jahr,
-          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "",
+          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "", e.brief ?? "",
           wer, nowIso(),
         ],
       );
@@ -266,7 +270,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     const rechnung = await db.one<RechnungZeile>(
       `SELECT id, nummer, jahr, kunde_id, datum, leistung_datum, faellig, status, druck_status,
               zahlungsstatus, mahnstufe, kunde_snapshot, firma_snapshot, netto, ust, brutto,
-              waehrung, notiz, erstellt_von, erstellt_am, finalisiert_am
+              waehrung, notiz, brief, erstellt_von, erstellt_am, finalisiert_am
        FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
@@ -337,6 +341,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     if (a.leistungDatums !== undefined) felder.push(["leistung_datum", "leistung_datum", a.leistungDatums]);
     if (a.faellig !== undefined) felder.push(["faellig", "faellig", a.faellig]);
     if (a.notiz !== undefined) felder.push(["notiz", "notiz", a.notiz]);
+    if (a.brief !== undefined) felder.push(["brief", "brief", a.brief]);
     if (a.kundeId !== undefined) felder.push(["kunde_id", "kunde_id", a.kundeId]);
     if (summenNeu) {
       felder.push(["netto", "netto", summenNeu.netto]);
@@ -472,6 +477,9 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
 
 export const rechnungModul: HandwerkerModul = {
   manifest: manifest as unknown as HandwerkerModul["manifest"],
-  migrationen: [{ name: migrationName, sql: migrationSql }],
+  migrationen: [
+    { name: migrationName, sql: migrationSql },
+    { name: migration0002Name, sql: migration0002Sql },
+  ],
   register: registerRechnungModul,
 };

@@ -18,6 +18,8 @@ export interface Firmendaten {
   bank: string;
   briefkopf_text: string;
   logo_ref: string;
+  /** Kleinunternehmer nach § 19 UStG: Rechnung ohne USt-Ausweisung. */
+  kleinunternehmer?: boolean;
 }
 
 export const FIRMENDATEN_LEER: Firmendaten = {

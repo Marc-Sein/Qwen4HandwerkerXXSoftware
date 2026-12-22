@@ -15,6 +15,7 @@ interface Firma {
   steuer_nr: string;
   ust_id: string;
   bank: string;
+  kleinunternehmer?: boolean;
 }
 
 interface Hinweis {
@@ -234,8 +235,14 @@ function FirmaForm({
   laeuft: boolean;
   onSpeichern: (p: Record<string, unknown>, m: string) => void;
 }) {
-  const [felder, setFelder] = useState<Record<string, string>>({ ...firma });
-  useEffect(() => setFelder({ ...firma }), [firma]);
+  const [felder, setFelder] = useState<Record<string, string>>({
+    ...firma,
+    kleinunternehmer: firma.kleinunternehmer ? "1" : "0",
+  });
+  useEffect(
+    () => setFelder({ ...firma, kleinunternehmer: firma.kleinunternehmer ? "1" : "0" }),
+    [firma],
+  );
   const setzen = (k: string, v: string) => setFelder((f) => ({ ...f, [k]: v }));
 
   return (
@@ -243,7 +250,7 @@ function FirmaForm({
       className="grid grid-cols-2 gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        onSpeichern(felder, "Firmendaten gespeichert.");
+        onSpeichern({ ...felder, kleinunternehmer: felder.kleinunternehmer === "1" }, "Firmendaten gespeichert.");
       }}
     >
       <Feld label="Name"><input className={eingabeKlasse} value={felder.name ?? ""} onChange={(e) => setzen("name", e.target.value)} /></Feld>
@@ -254,6 +261,15 @@ function FirmaForm({
       <Feld label="E-Mail"><input className={eingabeKlasse} value={felder.email ?? ""} onChange={(e) => setzen("email", e.target.value)} /></Feld>
       <Feld label="Steuer-Nr."><input className={eingabeKlasse} value={felder.steuer_nr ?? ""} onChange={(e) => setzen("steuer_nr", e.target.value)} /></Feld>
       <Feld label="USt-IdNr."><input className={eingabeKlasse} value={felder.ust_id ?? ""} onChange={(e) => setzen("ust_id", e.target.value)} /></Feld>
+      <label className="col-span-2 flex items-center gap-2 text-[13px] text-muted">
+        <input
+          type="checkbox"
+          className="accent-[color:var(--accent)]"
+          checked={felder.kleinunternehmer === "1"}
+          onChange={(e) => setzen("kleinunternehmer", e.target.checked ? "1" : "0")}
+        />
+        Kleinunternehmer (§ 19 UStG) — Rechnungen ohne Umsatzsteuer ausstellen
+      </label>
       <div className="col-span-2 flex items-end justify-end gap-2">
         {admin ? (
           <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button>

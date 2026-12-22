@@ -139,6 +139,7 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
         bank: z.string().max(200).optional(),
         briefkopf_text: z.string().max(2000).optional(),
         logo_ref: z.string().max(200).optional(),
+        kleinunternehmer: z.boolean().optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
