@@ -81,7 +81,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
       {/* Die Rechnungsliste lebt jetzt hier im Mahnwesen */}
       <Rechnungsliste
         initialFokus={query.get("fokus") ? Number(query.get("fokus")) : null}
-        initialFilter={query.get("status") ?? "alle"}
+        initialFilter={query.get("status") ?? ""}
       />
 
       {/* Kandidaten */}
