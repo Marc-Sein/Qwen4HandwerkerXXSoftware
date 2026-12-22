@@ -7,11 +7,35 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased]
 
 ### Geplant
-- Phase 3: Rechnungssystem (Nummern-Service ist als Kernel-Dienst bereits bereit)
+- Phase 4: Zahlungssystem (Kontoauszug-CSV/CAMT.052-Import, ZahlungsZuordnung
+  m:n, „Wer hat bezahlt?"-Abgleich)
+- Phase 5: Finanzübersicht/Dashboard
+- PDF-Erzeugung & Druck (Rechnung als PDF, Druckwarteschlange)
 - PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
 - Docker-Image auf dem NAS bauen und testen (Compose-Gerüst steht;
   Docker-Daemon auf der Entwicklungsmaschine: WSL-Registrierung defekt,
   Reboot steht aus)
+
+## [0.3.0] - 2026-12-22
+
+### Hinzugefügt
+- Modul „Rechnung" (Phase 3): `/api/rechnungen` — Entwurf anlegen (Kunde direkt
+  oder aus Terminen vorbelegt, n:m-Verknüpfung `rechnung_termin`), Liste mit
+  Status-Filter und Ueberfaellig-Flag, Details (Positionen, Termine, Snapshots),
+  Aendern nur im Entwurfsstatus (finalisiert: 409 — GoBD, Korrektur per
+  Gutschrift folgt).
+- Finalisierung: Nummer transaktionssicher ueber den Kernel-Nummern-Service
+  (`naechsteNummer`, Zeilen-Sperre), Kundendaten- und Firmendaten-Snapshots
+  werden eingefroren, `leistung_datum` per COALESCE gesetzt, Event
+  `RechnungFinalisiert { rechnungId, terminIds }` in denselben
+  Transaktionsschritt (Transactional-Outbox) — das Kalender-Ampelsystem faerbt
+  damit rote Termine gelb. Audit je Nummernvergabe (`NUMMER_VERGEBEN`) und
+  Finalisierung.
+- Summenberechnung serverseitig (Netto/USt/Brutto, 2 Nachkommastellen) bei
+  Anlage und Aenderung.
+- Tests: 7 weitere (Entwurf vom Termin, Validierung, Editiersperre,
+  Nummernfolge, Praefix aus Einstellungen, Ueberfaelligkeit, Ampel-Event) —
+  Suite jetzt 40 Tests.
 
 ## [0.2.0] - 2026-12-22
 

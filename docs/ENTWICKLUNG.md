@@ -1,7 +1,7 @@
 # Entwicklungsdoku — HandwerksPro
 
-Stand: 22.12.2026 (Phase 1 „Grundsystem" + Phase 2 „Kalender" implementiert,
-Version 0.2.0).
+Stand: 22.12.2026 (Phase 1–3 implementiert: Grundsystem, Kalender, Rechnung —
+Version 0.3.0).
 Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie: `CHANGELOG.md`.
 
 ---
@@ -73,7 +73,9 @@ src/
     kunden/                # Modul „Kunden" (module.json, Migration, Routen)
     kalender/              # Modul „Kalender" (module.json, Migration, Routen,
                            #   Event-Abonnements für das Ampelsystem)
-test/                      # Vitest-Suite (33 Tests)
+    rechnung/              # Modul „Rechnung" (module.json, Migration, Routen,
+                           #   Finalisierung via Kernel-Nummern-Service + Outbox)
+test/                      # Vitest-Suite (40 Tests)
 ```
 
 ### 5.1 Modul-Vertrag (Plan Kap. 3.3)
@@ -147,12 +149,18 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
 | GET | `/api/termine/:id` | Einzel-Termin (inkl. Kundendaten) | angemeldet |
 | POST | `/api/termine` | Termin anlegen (Farbe startet ROT) | ADMIN |
 | PUT | `/api/termine/:id` | Termin ändern (Farbe nicht änderbar) | ADMIN |
+| POST | `/api/rechnungen` | Rechnungs-Entwurf (kundeId oder terminIds) | ADMIN |
+| GET | `/api/rechnungen[?status=&ueberfaellig=1]` | Liste mit Filtern | angemeldet |
+| GET | `/api/rechnungen/:id` | Details (Positionen, Termine, Snapshots) | angemeldet |
+| PUT | `/api/rechnungen/:id` | Entwurf ändern (finalisiert: 409) | ADMIN |
+| POST | `/api/rechnungen/:id/finalisieren` | Finalisieren (Nummer + Snapshots + Event) | ADMIN |
 
-**Event-Verträge (vorläufig, Phase 2):** Das Kalender-Modul abonniert
-`RechnungFinalisiert` und `ZahlungZugeordnet`; Payloads tragen
-`{ terminIds: number[] }` (bzw. mit `rechnungId`/`zahlungId`). Erst wenn
-Rechnung (Phase 3) und Zahlung (Phase 4) diese Events über die Outbox senden,
-läuft das Ampelsystem automatisch —Producer-Module andocken ohne Umbau.
+**Event-Verträge:** Das Kalender-Modul abonniert `RechnungFinalisiert` und
+`ZahlungZugeordnet`; Payloads tragen `{ terminIds: number[] }` (plus
+`rechnungId`/`zahlungId`). `RechnungFinalisiert` wird seit Phase 3 tatsächlich
+gesendet (bei jeder Finalisierung, in derselben Transaktion wie die
+Nummernvergabe); `ZahlungZugeordnet` folgt mit Phase 4. Producer-Module andocken
+somit ohne Umbau —ereignisgesteuert nach Plan Kap. 3.1.
 
 ## 7. Betrieb auf dem Synology NAS
 

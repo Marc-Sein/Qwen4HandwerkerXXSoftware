@@ -25,19 +25,23 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1 „Grundsystem" und Phase 2 „Kalender" sind implementiert**
-(Stand 22.12.2026, Version 0.2.0):
-- Phase 1: Kernel mit DB-Abstraktion (SQLite für Entwicklung/Tests,
-  PostgreSQL für das NAS), versionierten Migrationen, Argon2id-Auth mit
-  server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN), Audit-Log
-  (append-only), Event-Bus mit Transactional-Outbox, Nummern-Service und
-  Firmendaten/Einstellungen — plus das Modul „Kunden" (CRUD + Suche).
-- Phase 2: Modul „Kalender" mit Zeitbereichs-Abfragen und ereignisgesteuertem
-  Ampelsystem (ROT => GELB nach Rechnung, => GRUEN nach Zahlung; Farbe nie von
-  Hand änderbar — Plan Kap. 4.1).
-33 Tests laufen ohne externe Dienste.
+**Phase 1–3 sind implementiert** (Stand 22.12.2026, Version 0.3.0):
+- Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
+  Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
+  Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),
+  Audit-Log (append-only), Event-Bus mit Transactional-Outbox,
+  Nummern-Service und Firmendaten/Einstellungen — plus das Modul „Kunden".
+- Phase 2 „Kalender": Termine mit Kundenverknüpfung, Zeitbereichs-Abfragen,
+  ereignisgesteuertes Ampelsystem (ROT => GELB => GRUEN; Farbe nie von Hand —
+  Plan Kap. 4.1).
+- Phase 3 „Rechnungssystem": Entwurf vom Termin aus (Kunde vorbelegt),
+  Positionen mit serverseitigen Live-Summen, Finalisierung mit transaktionssicherer
+  Nummer (Kernel-Nummern-Service), eingefrorenen Kunde/Firma-Snapshots (GoBD)
+  und `RechnungFinalisiert`-Event an das Ampelsystem; finalisierte Rechnungen
+  sind nicht editierbar.
+40 Tests laufen ohne externe Dienste.
 
-Noch offen: Rechnungssystem (Phase 3), Zahlungssystem (Phase 4), … sowie das
+Noch offen: Zahlungssystem (Phase 4), Finanzübersicht (Phase 5), PDF/Druck,
 PWA-Frontend. Details und ehrliche Limits: `CHANGELOG.md` und
 `docs/ENTWICKLUNG.md` (Kap. 7 & 9).
 

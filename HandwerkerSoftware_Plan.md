@@ -653,7 +653,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Docker-Compose-Gerüst aufsetzen (app + db + proxy) — steht; noch nicht auf dem NAS gebaut/getestet (kein Docker auf der Entwicklungsmaschine zum Commit-Zeitpunkt)
 - [x] Firmeneinstellungen & Briefkopf hinterlegen — CRUD fertig (`/api/einstellungen/firma`); echte Daten eintragen = Aufgabe des Nutzers
 - [x] Kundenanlage + Terminkalender (MVP) — fertig: `/api/kunden` + `/api/termine` mit Ampelsystem (Farbe ereignisgesteuert, nie von Hand)
-- [ ] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion
+- [x] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion — fertig: `/api/rechnungen` (Entwurf vom Termin, Kunden-Pre-fill, finale Nummer transaktionssicher via Kernel-Nummern-Service; PDF/Druck fehlt noch)
 - [ ] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung)
 - [ ] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich (CSV/CAMT.052)
 - [ ] Dashboard mit Finanz-KPIs (Kontoauszüge + offene/überfällige Rechnungen)
@@ -680,15 +680,15 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.2.0 (Phase 1 + 2 implementiert).**
+**Stand: 22.12.2026 — Software-Version 0.3.0 (Phase 1–3 implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
 | Roadmap-Phase (Kap. 10) | Status |
 |---|---|
 | 1 — Grundsystem | **Implementiert** (Backend): Login/Rollen, DB + Migrationen, Kunden-Modul, Firmeneinstellungen/Einstellungen, Audit-Log, Event-Bus mit Transactional-Outbox, Nummern-Service — Tests grün |
-| 2 — Kalender | **Implementiert** (Backend): Termine mit Kundenverknüpfung, Zeitbereichs-Abfragen, Ampelsystem ereignisgesteuert (ROT=>GELB=>GRUEN über Outbox-Events; Farbe nie von Hand) — 33 Tests grün |
-| 3 — Rechnungssystem | Offen (Nummern-Service liegt fertig als Kernel-Dienst vor) |
+| 2 — Kalender | **Implementiert** (Backend): Termine mit Kundenverknüpfung, Zeitbereichs-Abfragen, Ampelsystem ereignisgesteuert (ROT=>GELB=>GRUEN über Outbox-Events; Farbe nie von Hand) |
+| 3 — Rechnungssystem | **Implementiert** (Backend): Entwurf vom Termin (n:m `rechnung_termin`), Positionen mit Live-Summen, Finalisierung mit transaktionssicherer Nummer + Snapshots (GoBD) + `RechnungFinalisiert`-Event; PDF/Druck + Gutschrift offen |
 | 4 — Zahlungssystem | Offen |
 | 5 — Finanzübersicht | Offen |
 | 6 — Mahnwesen | Offen |
@@ -705,8 +705,11 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
   teilweise durch den Atomicity-Test abgedeckt.
 - Modul Kalender (Phase 2; in Kap. 12 nicht separat aufgeführt): umgesetzt —
   Termine-CRUD, Zeitbereichs-Abfragen, Ampelsystem per Event-Abonnement
-  (`RechnungFinalisiert`, `ZahlungZugeordnet`) mit Tests. Event-Vertrag vorläufig:
-  Payloads tragen `terminIds`; Producer folgen in Phase 3/4.
+  (`RechnungFinalisiert`, `ZahlungZugeordnet`) mit Tests.
+- 12.3 Rechnung: Schritte 1–5 umgesetzt (Entwurfs-CRUD, Pre-fill aus Termin,
+  Positionen + Live-Summen, Datenstruktur für Briefkopf; PDF-Layout/Druck als
+  Schritt 6 offen), Finalisierung mit Nummernvergabe + Snapshots + Event.
+  12.4–12.7 (Druckwarteschlange, Zahlungssystem, Dashboard, Mahnwesen) offen.
 
 **Bekannte Limits:** Kein Docker-Daemon auf der Entwicklungsmaschine zum
 Commit-Zeitpunkt → `Dockerfile`/`docker-compose.yml` wurden nicht gebaut/getestet
