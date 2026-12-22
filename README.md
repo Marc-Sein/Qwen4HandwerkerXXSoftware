@@ -79,7 +79,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
    eingehende Mails landen regelbasiert in
     Werbung/Kunden/Buchhaltung; Zahlungsmails werden als Buchung uebernommen;
     Steuerberater- und Kunden-Mails erhalten vorbereitete Antwort-Entwuerfe.
-92 Tests laufen ohne externe Dienste.
+93 Tests laufen ohne externe Dienste.
 
 Betrieb: Der Docker-Compose-Stack (app + PostgreSQL + nginx) ist auf der
 Entwicklungsmaschine gebaut und getestet â€” kompletter Arbeitsfluss inklusive

@@ -156,6 +156,8 @@ function zeigeApp() {
         <main id="inhalt"></main>
       </div>
     </div>`;
+  // Schalter-Beschriftung nach dem Rendern synchronisieren (Theme kann vorab aktiv sein).
+  setzeTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   document.getElementById("logout").addEventListener("click", async () => {
     try {
       await api("/api/auth/logout", "POST");
