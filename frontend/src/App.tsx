@@ -69,15 +69,14 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
   },
   {
     gruppe: "Werkzeug",
-    eintraege: [
-      { name: "ki", titel: "KI-Assistent", icon: Sparkles },
-      { name: "einstellungen", titel: "Einstellungen", icon: Settings },
-    ],
+    eintraege: [{ name: "ki", titel: "KI-Assistent", icon: Sparkles }],
   },
 ];
-const TITEL: Record<string, string> = Object.fromEntries(
-  NAV.flatMap((g) => g.eintraege.map((e) => [e.name, e.titel])),
-);
+const TITEL: Record<string, string> = {
+  ...Object.fromEntries(NAV.flatMap((g) => g.eintraege.map((e) => [e.name, e.titel]))),
+  // Einstellungen lives als Zahnrad neben dem Benutzer (Sidebar-Fuß / Handy-Menü).
+  einstellungen: "Einstellungen",
+};
 
 function themeInit(): Theme {
   // Produktentscheidung: einheitlich dunkel auf allen Modulen (OS-Optik).
@@ -323,13 +322,26 @@ function Shell({
             </div>
           ))}
         </nav>
-        <div className="border-t border-line p-3">
+        <div className="border-t border-white/8 p-3">
           <div className="flex items-center gap-2.5 px-1">
             <Avatar name={benutzer.name} />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold">{benutzer.name}</p>
               <p className="text-[11px] text-muted">{rolleLabel(benutzer.rolle)}</p>
             </div>
+            <a
+              href="#einstellungen"
+              aria-label="Einstellungen"
+              title="Einstellungen"
+              className={cx(
+                "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
+                route.name === "einstellungen"
+                  ? "bg-accent-soft text-accent-ink shadow-[0_0_16px_-4px_rgb(255_159_10/0.7)]"
+                  : "text-muted hover:bg-surface-soft hover:text-ink",
+              )}
+            >
+              <Settings size={17} />
+            </a>
           </div>
         </div>
       </aside>
@@ -426,10 +438,25 @@ function Shell({
                   ))}
                 </div>
               ))}
-              <div className="border-t border-line pt-3">
-                <p className="px-2 text-[12px] text-muted">
-                  {benutzer.name} · {rolleLabel(benutzer.rolle)}
-                </p>
+              <div className="border-t border-white/8 pt-3">
+                <div className="flex items-center gap-2 px-2">
+                  <p className="flex-1 text-[12px] text-muted">
+                    {benutzer.name} · {rolleLabel(benutzer.rolle)}
+                  </p>
+                  <a
+                    href="#einstellungen"
+                    onClick={() => setMenueOffen(false)}
+                    aria-label="Einstellungen"
+                    className={cx(
+                      "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
+                      route.name === "einstellungen"
+                        ? "bg-accent-soft text-accent-ink"
+                        : "text-muted hover:bg-surface-soft hover:text-ink",
+                    )}
+                  >
+                    <Settings size={17} />
+                  </a>
+                </div>
               </div>
             </div>
           </div>
