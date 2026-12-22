@@ -578,29 +578,43 @@ function RechnungsEditor({
 
       {/* Das Blatt: die Rechnung selbst — wie in einem Textverarbeitungsprogramm */}
       <div className="glanz panel-glow rounded-[20px] border border-line bg-surface px-5 py-5 sm:px-9 sm:py-7">
-        <div className="flex flex-wrap justify-between gap-6">
-          <div>
-            <p className="text-[15px] font-semibold tracking-tight">{firma?.name ?? ""}</p>
-            {firmaZeilen.map((z, i) => (
-              <p key={i} className="text-[12.5px] text-muted">{z}</p>
-            ))}
-            {firmaKontakt && <p className="text-[12.5px] text-muted">{firmaKontakt}</p>}
-          </div>
-          <div className="text-right">
-            <p className="text-[13px] font-semibold">{kunde ? `${kunde.vorname} ${kunde.nachname}` : ""}</p>
-            {kunde?.nummer && (
-              <p className="text-[12.5px] text-muted">Kundennummer: {kunde.nummer}</p>
-            )}
+        {/* Briefkopf (DIN 5008 Form B) — oben links */}
+        <div>
+          <p className="text-[15px] font-semibold tracking-tight">{firma?.name ?? ""}</p>
+          {firmaZeilen.map((z, i) => (
+            <p key={i} className="text-[12.5px] text-muted">{z}</p>
+          ))}
+          {firmaKontakt && <p className="text-[12.5px] text-muted">{firmaKontakt}</p>}
+        </div>
+
+        {/* Anschriftfeld links (fürs Fenster im Umschlag) + Informationsblock rechts */}
+        <div className="mt-5 flex flex-wrap gap-6">
+          <div className="w-[45%] min-w-[220px]">
+            <p className="text-[11px] text-muted">
+              {[firma?.name, firma?.strasse, `${firma?.plz ?? ""} ${firma?.ort ?? ""}`.trim()]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <p className="mt-3 text-[13px] font-semibold">{kunde ? `${kunde.vorname} ${kunde.nachname}` : ""}</p>
             {kundeZeilen.map((z, i) => (
               <p key={i} className="text-[12.5px] text-muted">{z}</p>
             ))}
           </div>
+          <div className="flex-1 space-y-0.5 text-[12px] text-muted">
+            <p>
+              Rechnungsnr.: <span className="text-ink">{nummer ?? "…"}</span>
+            </p>
+            <p>
+              Rechnungsdatum: <span className="text-ink">{datum ? datum.split("-").reverse().join(".") : ""}</span>
+            </p>
+            <p>
+              Leistungsdatum: <span className="text-ink">{leistung ? leistung.split("-").reverse().join(".") : ""}</span>
+            </p>
+            <p>
+              Kundennummer: <span className="text-ink">{kunde?.nummer ?? ""}</span>
+            </p>
+          </div>
         </div>
-
-        <p className="mt-5 text-right text-[13px] text-muted">
-          {firma?.ort ? `${firma.ort}, ` : ""}
-          {datum ? datum.split("-").reverse().join(".") : ""}
-        </p>
 
         <p className="mt-5 text-[14px] font-semibold tracking-tight">
           Rechnung{nummer ? ` Nr. ${nummer}` : ""} — {erstePos?.beschreibung ?? ""}
@@ -675,7 +689,7 @@ function RechnungsEditor({
           + Zeile
         </button>
 
-        <div className="mt-4 flex flex-col items-end gap-0.5 text-[13px]">
+        <div className="mt-5 flex flex-col items-center gap-0.5 text-[13px]">
           <p className="text-muted">
             Netto: <span className="tabular-nums text-ink">{money(summen.netto)}</span>
           </p>

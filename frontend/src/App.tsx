@@ -5,6 +5,7 @@ import {
   CalendarDays,
   FileText,
   HardHat,
+  Info,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -263,6 +264,7 @@ function Shell({
   const route = useRoute();
   const [menueOffen, setMenueOffen] = useState(false);
   const [sucheOffen, setSucheOffen] = useState(false);
+  const [detailsOffen, setDetailsOffen] = useState(false);
   const titel = TITEL[route.name] ?? "HandwerksPro";
 
   useEffect(() => {
@@ -343,6 +345,14 @@ function Shell({
               <Settings size={17} />
             </a>
           </div>
+          <button
+            type="button"
+            onClick={() => setDetailsOffen(true)}
+            className="mt-2 flex w-full items-center gap-2.5 rounded-full px-2.5 py-2 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
+          >
+            <Info size={15} />
+            Details
+          </button>
         </div>
       </aside>
 
@@ -457,11 +467,40 @@ function Shell({
                     <Settings size={17} />
                   </a>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenueOffen(false);
+                    setDetailsOffen(true);
+                  }}
+                  className="mt-2 flex w-full items-center gap-2.5 rounded-full px-2.5 py-2 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
+                >
+                  <Info size={15} />
+                  Details
+                </button>
               </div>
             </div>
           </div>
         )}
       </div>
+
+      <Dialog offen={detailsOffen} onSchliessen={() => setDetailsOffen(false)} titel="Details" breite="sm:max-w-md">
+        <div className="space-y-3 text-[13px] leading-relaxed text-ink-soft">
+          <p>
+            HandwerksPro ist das Büro-Werkzeug für das Handwerk: Termine und Kalender, Kundenzettel,
+            Rechnungen als Brief — samt E-Rechnung, PDF für den Fensterumschlag, Mahnwesen und
+            Buchhaltung. E-Mail und ein KI-Assistent übernehmen den Rest.
+          </p>
+          <p>
+            Autor: Qwen — die KI, die diese Software Zeile für Zeile gebaut hat. Keine Installation
+            zum Warten, kein Server zum Pflegen: einfach laufen lassen.
+          </p>
+          <p className="italic text-muted">
+            „Ich hole mir die exakten DIN-5008-Maße für das Anschriftfeld, damit placement nicht
+            geraten wird:"
+          </p>
+        </div>
+      </Dialog>
 
       <GlobaleSuche offen={sucheOffen} onSchliessen={() => setSucheOffen(false)} />
     </div>
