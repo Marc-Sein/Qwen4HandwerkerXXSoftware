@@ -1,0 +1,296 @@
+/** Rechnungsliste — die Office-Tabelle mit Filtern und Detail-Drawer (lebt jetzt in der Buchhaltung). */
+import { useEffect, useState } from "react";
+import { FileText } from "lucide-react";
+import { api } from "../api";
+import { navigate } from "../router";
+import { datum, money } from "../format";
+import { statusLabel } from "../labels";
+import {
+  BestaetigungsDialog,
+  Button,
+  Dialog,
+  Skeleton,
+  StatusPill,
+  cx,
+  Leerzustand,
+  useToast,
+} from "../ui";
+import type { Rechnung } from "./types";
+
+const FILTER = [
+  { wert: "alle", titel: "Alle" },
+  { wert: "ENTWURF", titel: "Entwürfe" },
+  { wert: "OFFEN", titel: "Offen" },
+  { wert: "UEBERFAELLIG", titel: "Überfällig" },
+  { wert: "BEZAHLT", titel: "Bezahlt" },
+] as const;
+
+export function Rechnungsliste({
+  initialFokus = null,
+  initialFilter = "alle",
+}: {
+  initialFokus?: number | null;
+  initialFilter?: string;
+}) {
+  const toast = useToast();
+  const [rechnungen, setRechnungen] = useState<Rechnung[]>([]);
+  const [filter, setFilter] = useState<string>(initialFilter);
+  const [laden, setLaden] = useState(true);
+  const [fokusId, setFokusId] = useState<number | null>(initialFokus);
+
+  const neuLaden = () => {
+    setLaden(true);
+    api<Rechnung[]>("/api/rechnungen")
+      .then(setRechnungen)
+      .catch((e) => toast(e instanceof Error ? e.message : "Rechnungen konnten nicht geladen werden.", true))
+      .finally(() => setLaden(false));
+  };
+  useEffect(neuLaden, []);
+
+  const gefiltert = rechnungen.filter((r) => {
+    if (filter === "ENTWURF") return r.status === "ENTWURF";
+    if (filter === "OFFEN") return r.status !== "ENTWURF" && r.zahlungsstatus !== "BEZAHLT";
+    if (filter === "UEBERFAELLIG") return r.ueberfaellig;
+    if (filter === "BEZAHLT") return r.zahlungsstatus === "BEZAHLT";
+    return true;
+  });
+
+  return (
+    <section className="rounded-2xl border border-line bg-surface shadow-card">
+      <div className="flex flex-wrap items-center gap-2 p-2.5">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Statusfilter">
+          {FILTER.map((f) => (
+            <button
+              key={f.wert}
+              onClick={() => setFilter(f.wert)}
+              aria-pressed={filter === f.wert}
+              className={cx(
+                "rounded-full px-3 py-1.5 text-[12.5px] font-medium transition",
+                filter === f.wert ? "bg-accent text-white" : "bg-surface-soft text-ink-soft hover:bg-bg-soft",
+              )}
+            >
+              {f.titel}
+            </button>
+          ))}
+        </div>
+        <span className="flex-1" />
+        <Button onClick={() => navigate("rechnungen")}>Rechnung schreiben</Button>
+      </div>
+
+      {laden ? (
+        <div className="p-4">
+          <Skeleton anzahl={3} hoehe="h-12" />
+        </div>
+      ) : gefiltert.length === 0 ? (
+        <div className="p-4">
+          <Leerzustand
+            icon={FileText}
+            titel="Keine Rechnungen"
+            text="In diesem Filter ist nichts. Neue Rechnung über den Button oben — oder im Modul Rechnungen."
+          />
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="tabelle min-w-[880px]">
+            <thead>
+              <tr>
+                <th>Nummer</th>
+                <th>Kunde</th>
+                <th>Rechnungsdatum</th>
+                <th>Fällig</th>
+                <th>Status</th>
+                <th>Zahlung</th>
+                <th className="zahl">Brutto</th>
+              </tr>
+            </thead>
+            <tbody>
+              {gefiltert.map((r) => (
+                <tr key={r.id} className="cursor-pointer" onClick={() => setFokusId(r.id)}>
+                  <td className="font-semibold">{r.nummer ?? `Entwurf #${r.id}`}</td>
+                  <td>
+                    {r.kunde_vorname} {r.kunde_nachname}
+                  </td>
+                  <td className="tabular-nums">{datum(r.datum)}</td>
+                  <td className="tabular-nums">
+                    {datum(r.faellig)}
+                    {r.ueberfaellig && <span className="ml-1.5 text-danger">überfällig</span>}
+                  </td>
+                  <td>
+                    <StatusPill status={r.status} />
+                  </td>
+                  <td>
+                    <StatusPill status={r.zahlungsstatus} />
+                  </td>
+                  <td className="zahl font-semibold">{money(r.brutto)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {fokusId !== null && (
+        <RechnungDrawer
+          id={fokusId}
+          onSchliessen={() => setFokusId(null)}
+          onGeaendert={neuLaden}
+          onEdit={(id) => {
+            setFokusId(null);
+            navigate("rechnungen", { edit: String(id) });
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- Detail-Drawer */
+
+function RechnungDrawer({
+  id,
+  onSchliessen,
+  onGeaendert,
+  onEdit,
+}: {
+  id: number;
+  onSchliessen: () => void;
+  onGeaendert: () => void;
+  onEdit: (id: number) => void;
+}) {
+  const toast = useToast();
+  const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
+  const [finalisieren, setFinalisieren] = useState(false);
+  const [lade, setLade] = useState(false);
+
+  useEffect(() => {
+    api<Record<string, unknown>>(`/api/rechnungen/${id}`)
+      .then(setDetail)
+      .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!detail) {
+    return (
+      <Dialog offen onSchliessen={onSchliessen} titel="Rechnung">
+        <Skeleton anzahl={2} hoehe="h-10" />
+      </Dialog>
+    );
+  }
+
+  const positionen = (detail.positionen as Array<Record<string, unknown>>) ?? [];
+  const istEntwurf = detail.status === "ENTWURF";
+
+  return (
+    <>
+      <Dialog offen onSchliessen={onSchliessen} titel={String(detail.nummer ?? `Entwurf #${id}`)} breite="sm:max-w-2xl">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <StatusPill status={String(detail.status)} />
+          <StatusPill status={String(detail.zahlungsstatus)} />
+          <span className="flex-1" />
+          <a
+            href={`/api/druck/rechnung/${id}/pdf`}
+            className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+          >
+            PDF
+          </a>
+          {String(detail.nummer ?? "") && (
+            <a
+              href={`/api/export/zugferd/${id}`}
+              className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+            >
+              ZUGFeRD
+            </a>
+          )}
+          {istEntwurf && (
+            <>
+              <Button klein variante="sekundaer" onClick={() => onEdit(id)}>
+                Im Editor öffnen
+              </Button>
+              <Button klein onClick={() => setFinalisieren(true)}>
+                Finalisieren
+              </Button>
+            </>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 text-[13px]">
+          <p>
+            <span className="text-muted">Rechnungsdatum:</span> {datum(String(detail.datum))}
+          </p>
+          <p>
+            <span className="text-muted">Fällig:</span> {datum(String(detail.faellig))}
+          </p>
+          <p>
+            <span className="text-muted">Kunde:</span>{" "}
+            {String((detail.kunde_snapshot as Record<string, string> | undefined)?.nachname ?? "")}
+          </p>
+          <p>
+            <span className="text-muted">Druck:</span> {statusLabel(String(detail.druck_status ?? "")) || "—"}
+          </p>
+        </div>
+
+        <table className="tabelle mt-4">
+          <thead>
+            <tr>
+              <th>Position</th>
+              <th className="zahl">Menge</th>
+              <th className="zahl">Einzelpreis</th>
+              <th className="zahl">USt</th>
+              <th className="zahl">Netto</th>
+            </tr>
+          </thead>
+          <tbody>
+            {positionen.map((p, i) => (
+              <tr key={i}>
+                <td>{String(p.beschreibung)}</td>
+                <td className="zahl">{String(p.menge)}</td>
+                <td className="zahl">{money(Number(p.einzelpreis))}</td>
+                <td className="zahl">{String(p.ust_satz)}%</td>
+                <td className="zahl">{money(Number(p.menge) * Number(p.einzelpreis))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="mt-3 flex justify-end gap-6 text-[13.5px]">
+          <p>
+            <span className="text-muted">Netto:</span> <span className="font-semibold">{money(Number(detail.netto))}</span>
+          </p>
+          <p>
+            <span className="text-muted">USt:</span> {money(Number(detail.ust))}
+          </p>
+          <p>
+            <span className="text-muted">Brutto:</span>{" "}
+            <span className="font-semibold">{money(Number(detail.brutto))}</span>
+          </p>
+        </div>
+
+        {detail.notiz ? (
+          <p className="mt-3 rounded-xl bg-surface-soft p-3 text-[13px] whitespace-pre-line">{String(detail.notiz)}</p>
+        ) : null}
+      </Dialog>
+
+      <BestaetigungsDialog
+        offen={finalisieren}
+        titel="Rechnung finalisieren?"
+        text="Nach dem Finalisieren ist die Rechnung unveränderbar (GoBD). Die Nummer wird dauerhaft vergeben. Korrektur später nur per Gutschrift."
+        bestaetigenLabel="Finalisieren"
+        lade={lade}
+        onAbbrechen={() => setFinalisieren(false)}
+        onBestaetige={async () => {
+          setLade(true);
+          try {
+            const r = await api<{ nummer: string }>(`/api/rechnungen/${id}/finalisieren`, "POST", {});
+            toast(`Rechnung finalisiert: ${r.nummer}`);
+            setFinalisieren(false);
+            onGeaendert();
+            api<Record<string, unknown>>(`/api/rechnungen/${id}`).then(setDetail).catch(() => {});
+          } catch (e) {
+            toast(e instanceof Error ? e.message : "Finalisieren fehlgeschlagen.", true);
+          } finally {
+            setLade(false);
+          }
+        }}
+      />
+    </>
+  );
+}

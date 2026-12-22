@@ -146,7 +146,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
         titel="Umsatz Monat"
         wert={k ? money(k.umsatzMonat) : "…"}
         untertitel={k ? `Jahr: ${money(k.umsatzJahr)}` : ""}
-        onClick={() => navigate("rechnungen")}
+        onClick={() => navigate("buchhaltung")}
       />
       <Kpi
         icon={ReceiptText}
@@ -159,7 +159,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
         titel="Offene Rechnungen"
         wert={k ? `${k.offeneRechnungen.anzahl}` : "…"}
         untertitel={k ? money(k.offeneRechnungen.summe) : ""}
-        onClick={() => navigate("rechnungen", { status: "OFFEN" })}
+        onClick={() => navigate("buchhaltung", { status: "OFFEN" })}
       />
       <Kpi
         icon={CircleAlert}
@@ -167,7 +167,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
         ton="danger"
         wert={k ? `${k.ueberfaellig.anzahl}` : "…"}
         untertitel={k && k.ueberfaellig.anzahl > 0 ? `${money(k.ueberfaellig.summe)} · ${ueberfaelligText(k.ueberfaellig.aeltesteTage)}` : "Alles im Rahmen"}
-        onClick={() => navigate("rechnungen", { status: "UEBERFAELLIG" })}
+        onClick={() => navigate("buchhaltung", { status: "UEBERFAELLIG" })}
       />
       </div>
 
@@ -182,7 +182,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
             {daten.ueberfaellig.map((r) => (
               <li key={r.id}>
                 <button
-                  onClick={() => navigate("rechnungen", { fokus: String(r.id) })}
+                  onClick={() => navigate("buchhaltung", { fokus: String(r.id) })}
                   className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-surface-soft rounded-xl px-2"
                 >
                   <span className="w-28 flex-none font-semibold text-[13px]">{r.nummer ?? "—"}</span>

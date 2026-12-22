@@ -1,294 +1,57 @@
-/** Rechnungen — Office-Tabelle mit Filtern, Detail-Drawer und Rechnungs-Editor. */
+/** Rechnungen — das Schreibprogramm: das Blatt in Vollansicht, wie in einem Textverarbeitungsprogramm. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bold, FileText, Italic, List, Trash2, Underline, Wand2 } from "lucide-react";
+import { Bold, Italic, List, Trash2, Underline } from "lucide-react";
 import { api } from "../api";
-import { useRoute } from "../router";
-import { datum, money } from "../format";
-import { statusLabel } from "../labels";
+import { money } from "../format";
 import {
   BestaetigungsDialog,
   Button,
-  Dialog,
   Feld,
   IconButton,
- Leerzustand,
   Skeleton,
   StatusPill,
-  cx,
   eingabeKlasse,
   useToast,
 } from "../ui";
-import type { AnsichtProps, Kunde, Rechnung } from "./types";
-
-const FILTER = [
-  { wert: "alle", titel: "Alle" },
-  { wert: "ENTWURF", titel: "Entwürfe" },
-  { wert: "OFFEN", titel: "Offen" },
-  { wert: "UEBERFAELLIG", titel: "Überfällig" },
-  { wert: "BEZAHLT", titel: "Bezahlt" },
-] as const;
+import type { AnsichtProps, Kunde } from "./types";
 
 export default function Rechnungen({ query }: AnsichtProps) {
-  const route = useRoute();
-  const toast = useToast();
-  const [rechnungen, setRechnungen] = useState<Rechnung[]>([]);
   const [kunden, setKunden] = useState<Kunde[]>([]);
-  const [filter, setFilter] = useState<string>(query.get("status") ?? "alle");
   const [laden, setLaden] = useState(true);
-  const [fokusId, setFokusId] = useState<number | null>(query.get("fokus") ? Number(query.get("fokus")) : null);
-  const [wizard, setWizard] = useState(query.get("neu") === "1");
-  const [editorId, setEditorId] = useState<number | null>(null);
+  const [editId, setEditId] = useState<number | null>(query.get("edit") ? Number(query.get("edit")) : null);
 
-  const neuLaden = () => {
-    setLaden(true);
-    Promise.all([api<Rechnung[]>("/api/rechnungen"), api<Kunde[]>("/api/kunden")])
-      .then(([r, k]) => {
-        setRechnungen(r);
-        setKunden(k);
-      })
-      .catch((e) => toast(e instanceof Error ? e.message : "Rechnungen konnten nicht geladen werden.", true))
+  useEffect(() => {
+    api<Kunde[]>("/api/kunden")
+      .then(setKunden)
+      .catch(() => {})
       .finally(() => setLaden(false));
-  };
-  useEffect(neuLaden, []);
-
-  const gefiltert = useMemo(() => {
-    let liste = rechnungen;
-    if (filter === "ENTWURF") liste = liste.filter((r) => r.status === "ENTWURF");
-    else if (filter === "OFFEN")
-      liste = liste.filter((r) => r.status !== "ENTWURF" && r.zahlungsstatus !== "BEZAHLT");
-    else if (filter === "UEBERFAELLIG") liste = liste.filter((r) => r.ueberfaellig);
-    else if (filter === "BEZAHLT") liste = liste.filter((r) => r.zahlungsstatus === "BEZAHLT");
-    return liste;
-  }, [rechnungen, filter]);
+  }, []);
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Statusfilter">
-          {FILTER.map((f) => (
-            <button
-              key={f.wert}
-              onClick={() => setFilter(f.wert)}
-              aria-pressed={filter === f.wert}
-              className={cx(
-                "rounded-full px-3 py-1.5 text-[12.5px] font-medium transition",
-                filter === f.wert ? "bg-accent text-white" : "bg-surface-soft text-ink-soft hover:bg-bg-soft",
-              )}
-            >
-              {f.titel}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[15px] font-semibold tracking-tight">
+          {editId === null ? "Rechnung schreiben" : "Rechnung überarbeiten"}
+        </p>
         <span className="flex-1" />
-        <Button icon={Wand2} onClick={() => setWizard(true)}>
-          Neue Rechnung
-        </Button>
+        {editId !== null && (
+          <Button variante="sekundaer" onClick={() => setEditId(null)}>
+            Neue Rechnung
+          </Button>
+        )}
       </div>
 
       {laden ? (
-        <Skeleton anzahl={3} hoehe="h-12" />
-      ) : gefiltert.length === 0 ? (
-        <Leerzustand
-          icon={FileText}
-          titel="Keine Rechnungen"
-          text="In diesem Filter ist nichts. Neue Rechnung über den Button oben — oder vom Termin aus im Kalender."
-        />
+        <Skeleton anzahl={2} hoehe="h-24" />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
-          <table className="tabelle min-w-[880px]">
-            <thead>
-              <tr>
-                <th>Nummer</th>
-                <th>Kunde</th>
-                <th>Rechnungsdatum</th>
-                <th>Fällig</th>
-                <th>Status</th>
-                <th>Zahlung</th>
-                <th className="zahl">Brutto</th>
-              </tr>
-            </thead>
-            <tbody>
-              {gefiltert.map((r) => (
-                <tr
-                  key={r.id}
-                  className="cursor-pointer"
-                  onClick={() => setFokusId(r.id)}
-                >
-                  <td className="font-semibold">{r.nummer ?? `Entwurf #${r.id}`}</td>
-                  <td>{r.kunde_vorname} {r.kunde_nachname}</td>
-                  <td className="tabular-nums">{datum(r.datum)}</td>
-                  <td className="tabular-nums">
-                    {datum(r.faellig)}
-                    {r.ueberfaellig && <span className="ml-1.5 text-danger">überfällig</span>}
-                  </td>
-                  <td><StatusPill status={r.status} /></td>
-                  <td><StatusPill status={r.zahlungsstatus} /></td>
-                  <td className="zahl font-semibold">{money(r.brutto)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {fokusId !== null && (
-        <RechnungDrawer
-          id={fokusId}
-          onSchliessen={() => setFokusId(null)}
-          onGeaendert={neuLaden}
-          onEdit={(id) => {
-            setFokusId(null);
-            setEditorId(id);
-          }}
+        <RechnungsEditor
+          kunden={kunden}
+          query={query}
+          bearbeitungId={editId}
+          onGespeichert={setEditId}
         />
       )}
-
-      <RechnungsEditor
-        offen={wizard || editorId !== null}
-        bearbeitungId={editorId}
-        kunden={kunden}
-        query={query}
-        onSchliessen={() => {
-          setWizard(false);
-          setEditorId(null);
-        }}
-        onGespeichert={(id) => {
-          setWizard(false);
-          setEditorId(null);
-          neuLaden();
-          setFokusId(id);
-        }}
-      />
     </div>
-  );
-}
-
-/* ---------------------------------------------------------------- Detail-Drawer */
-
-function RechnungDrawer({
-  id,
-  onSchliessen,
-  onGeaendert,
-  onEdit,
-}: {
-  id: number;
-  onSchliessen: () => void;
-  onGeaendert: () => void;
-  onEdit: (id: number) => void;
-}) {
-  const toast = useToast();
-  const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
-  const [finalisieren, setFinalisieren] = useState(false);
-  const [lade, setLade] = useState(false);
-
-  useEffect(() => {
-    api<Record<string, unknown>>(`/api/rechnungen/${id}`)
-      .then(setDetail)
-      .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!detail) {
-    return (
-      <Dialog offen onSchliessen={onSchliessen} titel="Rechnung">
-        <Skeleton anzahl={2} hoehe="h-10" />
-      </Dialog>
-    );
-  }
-
-  const positionen = (detail.positionen as Array<Record<string, unknown>>) ?? [];
-  const istEntwurf = detail.status === "ENTWURF";
-
-  return (
-    <>
-      <Dialog offen onSchliessen={onSchliessen} titel={String(detail.nummer ?? `Entwurf #${id}`)} breite="sm:max-w-2xl">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <StatusPill status={String(detail.status)} />
-          <StatusPill status={String(detail.zahlungsstatus)} />
-          <span className="flex-1" />
-          <a href={`/api/druck/rechnung/${id}/pdf`} className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium">
-            PDF
-          </a>
-          {String(detail.nummer ?? "") && (
-            <a href={`/api/export/zugferd/${id}`} className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium">
-              ZUGFeRD
-            </a>
-          )}
-          {istEntwurf && (
-            <>
-              <Button klein variante="sekundaer" onClick={() => onEdit(id)}>
-                Im Editor öffnen
-              </Button>
-              <Button klein onClick={() => setFinalisieren(true)}>
-                Finalisieren
-              </Button>
-            </>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 text-[13px]">
-          <p><span className="text-muted">Rechnungsdatum:</span> {datum(String(detail.datum))}</p>
-          <p><span className="text-muted">Fällig:</span> {datum(String(detail.faellig))}</p>
-          <p><span className="text-muted">Kunde:</span> {String(detail.kunde_snapshot ? (detail.kunde_snapshot as Record<string, string>).nachname ?? "" : "") || ""}</p>
-          <p><span className="text-muted">Druck:</span> {statusLabel(String(detail.druck_status ?? "")) || "—"}</p>
-        </div>
-
-        <table className="tabelle mt-4">
-          <thead>
-            <tr>
-              <th>Position</th>
-              <th className="zahl">Menge</th>
-              <th className="zahl">Einzelpreis</th>
-              <th className="zahl">USt</th>
-              <th className="zahl">Netto</th>
-            </tr>
-          </thead>
-          <tbody>
-            {positionen.map((p, i) => (
-              <tr key={i}>
-                <td>{String(p.beschreibung)}</td>
-                <td className="zahl">{String(p.menge)}</td>
-                <td className="zahl">{money(Number(p.einzelpreis))}</td>
-                <td className="zahl">{String(p.ust_satz)}%</td>
-                <td className="zahl">{money(Number(p.menge) * Number(p.einzelpreis))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <div className="mt-3 flex justify-end gap-6 text-[13.5px]">
-          <p><span className="text-muted">Netto:</span> <span className="font-semibold">{money(Number(detail.netto))}</span></p>
-          <p><span className="text-muted">USt:</span> {money(Number(detail.ust))}</p>
-          <p><span className="text-muted">Brutto:</span> <span className="font-semibold">{money(Number(detail.brutto))}</span></p>
-        </div>
-
-        {detail.notiz ? (
-          <p className="mt-3 rounded-xl bg-surface-soft p-3 text-[13px] whitespace-pre-line">{String(detail.notiz)}</p>
-        ) : null}
-      </Dialog>
-
-      <BestaetigungsDialog
-        offen={finalisieren}
-        titel="Rechnung finalisieren?"
-        text="Nach dem Finalisieren ist die Rechnung unveränderbar (GoBD). Die Nummer wird dauerhaft vergeben. Korrektur später nur per Gutschrift."
-        bestaetigenLabel="Finalisieren"
-        lade={lade}
-        onAbbrechen={() => setFinalisieren(false)}
-        onBestaetige={async () => {
-          setLade(true);
-          try {
-            const r = await api<{ nummer: string }>(`/api/rechnungen/${id}/finalisieren`, "POST", {});
-            toast(`Rechnung finalisiert: ${r.nummer}`);
-            setFinalisieren(false);
-            onGeaendert();
-            api<Record<string, unknown>>(`/api/rechnungen/${id}`).then(setDetail).catch(() => {});
-          } catch (e) {
-            toast(e instanceof Error ? e.message : "Finalisieren fehlgeschlagen.", true);
-          } finally {
-            setLade(false);
-          }
-        }}
-      />
-    </>
   );
 }
 
@@ -331,7 +94,7 @@ interface RechtCheck {
   text: string;
 }
 
-/** Live-Checkliste der Pflichtangaben nach § 14 Abs. 4 UStG. */
+/** Live-Checkliste der Pflichtangaben nach § 14 Abs. 4 UStG — nur für das Finalisieren. */
 function rechtlicheChecks(args: {
   kunde?: Kunde;
   firma: Firmenkopf | null;
@@ -354,19 +117,15 @@ function rechtlicheChecks(args: {
 }
 
 function RechnungsEditor({
-  offen,
   kunden,
   query,
   bearbeitungId,
-  onSchliessen,
   onGespeichert,
 }: {
-  offen: boolean;
   kunden: Kunde[];
   query: URLSearchParams;
   bearbeitungId: number | null;
-  onSchliessen: () => void;
-  onGespeichert: (id: number) => void;
+  onGespeichert: (id: number | null) => void;
 }) {
   const toast = useToast();
   const [kundeId, setKundeId] = useState("");
@@ -381,19 +140,17 @@ function RechnungsEditor({
   const [geladen, setGeladen] = useState(false);
   const [gate, setGate] = useState(false);
   const [nummer, setNummer] = useState<string | null>(null);
+  const [schreibbar, setSchreibbar] = useState(true);
   const briefRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!offen) {
-      setGeladen(false);
-      return;
-    }
     setFehler(null);
     api<Firmenkopf>("/api/einstellungen/firma").then(setFirma).catch(() => {});
     if (bearbeitungId !== null) {
       api<Record<string, unknown>>(`/api/rechnungen/${bearbeitungId}`)
         .then((d) => {
           const r = (d.rechnung ?? {}) as Record<string, unknown>;
+          setSchreibbar(String(r.status ?? "ENTWURF") === "ENTWURF");
           setKundeId(String(r.kunde_id ?? ""));
           setDatum(String(r.datum ?? "").slice(0, 10));
           setFaellig(String(r.faellig ?? "").slice(0, 10));
@@ -412,6 +169,7 @@ function RechnungsEditor({
         })
         .catch((e) => toast(e instanceof Error ? e.message : "Rechnung konnte nicht geladen werden.", true));
     } else {
+      setSchreibbar(true);
       const heute = new Date().toISOString().slice(0, 10);
       const spaeter = new Date(`${heute}T00:00:00Z`);
       spaeter.setUTCDate(spaeter.getUTCDate() + 14);
@@ -425,7 +183,7 @@ function RechnungsEditor({
       setPositionen([{ beschreibung: titel, menge: "1", einzelpreis: "", ustSatz: "19" }]);
       setGeladen(true);
     }
-  }, [offen, bearbeitungId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bearbeitungId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Brief-Fläche befüllen, sobald der Inhalt geladen ist — uncontrolled, damit der
   // Cursor beim Tippen springt-frei bleibt.
@@ -490,16 +248,17 @@ function RechnungsEditor({
         const terminIds = query.get("termin") ? [Number(query.get("termin"))] : undefined;
         const r = await api<{ id: number }>("/api/rechnungen", "POST", { ...body, terminIds });
         id = r.id;
+        onGespeichert(id);
       } else {
         await api<unknown>(`/api/rechnungen/${id}`, "PUT", body);
       }
       if (finalisieren) {
         await api<{ nummer: string }>(`/api/rechnungen/${id}/finalisieren`, "POST", {});
         toast("Rechnung finalisiert.");
+        setSchreibbar(false);
       } else {
         toast("Entwurf gespeichert.");
       }
-      onGespeichert(id);
     } catch (e) {
       setFehler(e instanceof Error ? e.message : "Speichern fehlgeschlagen.");
     } finally {
@@ -507,7 +266,7 @@ function RechnungsEditor({
     }
   };
 
-  if (!offen) return null;
+  if (!geladen) return <Skeleton anzahl={2} hoehe="h-24" />;
 
   const firmaZeilen = [firma?.strasse, `${firma?.plz ?? ""} ${firma?.ort ?? ""}`.trim()].filter(Boolean);
   const firmaKontakt = [firma?.telefon, firma?.email].filter(Boolean).join(" · ");
@@ -532,17 +291,17 @@ function RechnungsEditor({
   };
 
   return (
-    <Dialog
-      offen
-      onSchliessen={onSchliessen}
-      titel={bearbeitungId === null ? "Neue Rechnung" : "Rechnung"}
-      breite="sm:max-w-4xl"
-    >
-      {/* Leiste: Empfänger, Datum, Formatierung — ohne Belehrung */}
-      <div className="mb-3 flex flex-wrap items-end gap-2">
+    <>
+      {/* Leiste: Empfänger und Formatierung — ohne Belehrung */}
+      <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
         <div className="min-w-[200px] flex-1">
           <Feld label="Empfänger">
-            <select className={eingabeKlasse} value={kundeId} onChange={(e) => setKundeId(e.target.value)}>
+            <select
+              className={eingabeKlasse}
+              value={kundeId}
+              onChange={(e) => setKundeId(e.target.value)}
+              disabled={!schreibbar}
+            >
               <option value="">— wählen —</option>
               {kunden.map((k) => (
                 <option key={k.id} value={k.id}>
@@ -553,27 +312,29 @@ function RechnungsEditor({
           </Feld>
         </div>
 
-        <div className="flex items-center gap-1 pb-1">
-          <IconButton label="Fett" icon={Bold} onClick={() => formatieren("bold")} />
-          <IconButton label="Kursiv" icon={Italic} onClick={() => formatieren("italic")} />
-          <IconButton label="Unterstreichen" icon={Underline} onClick={() => formatieren("underline")} />
-          <IconButton label="Aufzählung" icon={List} onClick={() => formatieren("insertUnorderedList")} />
-          <span className="mx-1 h-6 w-px bg-line" />
-          <Button klein variante="sekundaer" onClick={() => einfuegen(`${anredeText(kunde)},<br><br>`)}>
-            Anrede
-          </Button>
-          <Button
-            klein
-            variante="sekundaer"
-            onClick={() => einfuegen(`<br><br>Mit freundlichen Grüßen<br>${firma?.name ?? ""}`)}
-          >
-            Gruß
-          </Button>
-        </div>
+        {schreibbar && (
+          <div className="flex items-center gap-1 pb-1">
+            <IconButton label="Fett" icon={Bold} onClick={() => formatieren("bold")} />
+            <IconButton label="Kursiv" icon={Italic} onClick={() => formatieren("italic")} />
+            <IconButton label="Unterstreichen" icon={Underline} onClick={() => formatieren("underline")} />
+            <IconButton label="Aufzählung" icon={List} onClick={() => formatieren("insertUnorderedList")} />
+            <span className="mx-1 h-6 w-px bg-line" />
+            <Button klein variante="sekundaer" onClick={() => einfuegen(`${anredeText(kunde)},<br><br>`)}>
+              Anrede
+            </Button>
+            <Button
+              klein
+              variante="sekundaer"
+              onClick={() => einfuegen(`<br><br>Mit freundlichen Grüßen<br>${firma?.name ?? ""}`)}
+            >
+              Gruß
+            </Button>
+          </div>
+        )}
       </div>
 
       {fehler && (
-        <p className="mb-3 rounded-xl border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger">{fehler}</p>
+        <p className="rounded-xl border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger">{fehler}</p>
       )}
 
       {/* Das Blatt: die Rechnung selbst — wie in einem Textverarbeitungsprogramm */}
@@ -582,7 +343,9 @@ function RechnungsEditor({
         <div>
           <p className="text-[15px] font-semibold tracking-tight">{firma?.name ?? ""}</p>
           {firmaZeilen.map((z, i) => (
-            <p key={i} className="text-[12.5px] text-muted">{z}</p>
+            <p key={i} className="text-[12.5px] text-muted">
+              {z}
+            </p>
           ))}
           {firmaKontakt && <p className="text-[12.5px] text-muted">{firmaKontakt}</p>}
         </div>
@@ -591,13 +354,13 @@ function RechnungsEditor({
         <div className="mt-5 flex flex-wrap gap-6">
           <div className="w-[45%] min-w-[220px]">
             <p className="text-[11px] text-muted">
-              {[firma?.name, firma?.strasse, `${firma?.plz ?? ""} ${firma?.ort ?? ""}`.trim()]
-                .filter(Boolean)
-                .join(" · ")}
+              {[firma?.name, firma?.strasse, `${firma?.plz ?? ""} ${firma?.ort ?? ""}`.trim()].filter(Boolean).join(" · ")}
             </p>
             <p className="mt-3 text-[13px] font-semibold">{kunde ? `${kunde.vorname} ${kunde.nachname}` : ""}</p>
             {kundeZeilen.map((z, i) => (
-              <p key={i} className="text-[12.5px] text-muted">{z}</p>
+              <p key={i} className="text-[12.5px] text-muted">
+                {z}
+              </p>
             ))}
           </div>
           <div className="flex-1 space-y-0.5 text-[12px] text-muted">
@@ -639,6 +402,7 @@ function RechnungsEditor({
                     className="w-full bg-transparent text-[12.5px] outline-none placeholder:text-muted/50"
                     placeholder="Leistung"
                     value={p.beschreibung}
+                    disabled={!schreibbar}
                     onChange={(e) => setzen(i, "beschreibung", e.target.value)}
                   />
                 </td>
@@ -647,6 +411,7 @@ function RechnungsEditor({
                     className="w-full bg-transparent text-right text-[12.5px] outline-none"
                     inputMode="decimal"
                     value={p.menge}
+                    disabled={!schreibbar}
                     onChange={(e) => setzen(i, "menge", e.target.value)}
                   />
                 </td>
@@ -656,6 +421,7 @@ function RechnungsEditor({
                     inputMode="decimal"
                     placeholder="0,00"
                     value={p.einzelpreis}
+                    disabled={!schreibbar}
                     onChange={(e) => setzen(i, "einzelpreis", e.target.value)}
                   />
                 </td>
@@ -664,6 +430,7 @@ function RechnungsEditor({
                     className="w-full bg-transparent text-right text-[12.5px] outline-none"
                     inputMode="numeric"
                     value={p.ustSatz}
+                    disabled={!schreibbar}
                     onChange={(e) => setzen(i, "ustSatz", e.target.value)}
                   />
                 </td>
@@ -671,23 +438,27 @@ function RechnungsEditor({
                   {money(Number(p.menge || 0) * Number(p.einzelpreis || 0))}
                 </td>
                 <td className="py-1 text-right">
-                  <IconButton
-                    label="Zeile entfernen"
-                    icon={Trash2}
-                    onClick={() => setPositionen((ps) => ps.filter((_, idx) => idx !== i))}
-                  />
+                  {schreibbar && (
+                    <IconButton
+                      label="Zeile entfernen"
+                      icon={Trash2}
+                      onClick={() => setPositionen((ps) => ps.filter((_, idx) => idx !== i))}
+                    />
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        <button
-          type="button"
-          className="mt-1.5 text-[12px] text-muted transition hover:text-ink"
-          onClick={() => setPositionen((ps) => [...ps, { beschreibung: "", menge: "1", einzelpreis: "", ustSatz: "19" }])}
-        >
-          + Zeile
-        </button>
+        {schreibbar && (
+          <button
+            type="button"
+            className="mt-1.5 text-[12px] text-muted transition hover:text-ink"
+            onClick={() => setPositionen((ps) => [...ps, { beschreibung: "", menge: "1", einzelpreis: "", ustSatz: "19" }])}
+          >
+            + Zeile
+          </button>
+        )}
 
         <div className="mt-5 flex flex-col items-center gap-0.5 text-[13px]">
           <p className="text-muted">
@@ -708,7 +479,7 @@ function RechnungsEditor({
 
         <div
           ref={briefRef}
-          contentEditable
+          contentEditable={schreibbar}
           suppressContentEditableWarning
           role="textbox"
           aria-multiline="true"
@@ -722,16 +493,35 @@ function RechnungsEditor({
         )}
       </div>
 
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variante="sekundaer" onClick={onSchliessen}>
-          Schließen
-        </Button>
-        <Button variante="sekundaer" lade={lade} onClick={() => speichern(false)}>
-          Entwurf speichern
-        </Button>
-        <Button lade={lade} onClick={finalisierenKlick}>
-          Finalisieren
-        </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {schreibbar ? (
+          <>
+            <Button variante="sekundaer" lade={lade} onClick={() => speichern(false)}>
+              Entwurf speichern
+            </Button>
+            <Button lade={lade} onClick={finalisierenKlick}>
+              Finalisieren
+            </Button>
+          </>
+        ) : (
+          <>
+            <StatusPill status="FINALISIERED" />
+            <a
+              href={`/api/druck/rechnung/${bearbeitungId ?? ""}/pdf`}
+              className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+            >
+              PDF
+            </a>
+            {nummer && (
+              <a
+                href={`/api/export/zugferd/${bearbeitungId ?? ""}`}
+                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+              >
+                ZUGFeRD
+              </a>
+            )}
+          </>
+        )}
       </div>
 
       <BestaetigungsDialog
@@ -746,6 +536,6 @@ function RechnungsEditor({
           await speichern(true);
         }}
       />
-    </Dialog>
+    </>
   );
 }

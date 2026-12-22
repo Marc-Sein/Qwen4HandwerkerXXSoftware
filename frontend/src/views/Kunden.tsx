@@ -301,7 +301,7 @@ function KundenDrawer({
                 <ul className="flex flex-col gap-1.5 text-[12.5px]">
                   {(vorgaenge.rechnungen ?? []).map((r) => (
                     <li key={String(r.id)} className="flex items-center justify-between gap-2">
-                      <button className="truncate font-medium text-accent hover:underline" onClick={() => { onSchliessen(); navigate("rechnungen", { fokus: String(r.id) }); }}>
+                      <button className="truncate font-medium text-accent hover:underline" onClick={() => { onSchliessen(); navigate("buchhaltung", { fokus: String(r.id) }); }}>
                         {String(r.nummer ?? "Entwurf")} · {datum(String(r.datum))}
                       </button>
                       <span className="tabular-nums">{money(Number(r.brutto))}</span>
@@ -321,7 +321,7 @@ function KundenDrawer({
                 <Button klein variante="sekundaer" icon={Plus} onClick={() => { onSchliessen(); navigate("termine", { kunde: String(k!.id) }); }}>
                   Termin
                 </Button>
-                <Button klein variante="sekundaer" icon={Plus} onClick={() => { onSchliessen(); navigate("rechnungen", { neu: "1", kunde: String(k!.id) }); }}>
+                <Button klein variante="sekundaer" icon={Plus} onClick={() => { onSchliessen(); navigate("rechnungen", { kunde: String(k!.id) }); }}>
                   Rechnung
                 </Button>
               </div>
