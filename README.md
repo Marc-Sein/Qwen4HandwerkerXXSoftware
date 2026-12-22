@@ -25,7 +25,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1–7 sind implementiert** (Stand 22.12.2026, Version 0.7.0):
+**Phase 1–7 sind implementiert** (Stand 22.12.2026, Version 0.8.0):
 - Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
   Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
   Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),
@@ -52,7 +52,10 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 - Phase 7 „Steuer- & Export": CSV-Export für den Steuerberater (USt-
    Zusammenfassung + Rechnungsdetail, DATEV-fähig), ZUGFeRD/Factur-X-XML
    nach EN16931 je finalisierter Rechnung, rechtliche Prüfung gegen § 14 UStG.
-59 Tests laufen ohne externe Dienste.
+- PDF-Druck: Rechnungen und Mahnungen als PDF (pdfkit), austauschbares
+   Druckziel-Interface, Consumer für die Druckwarteschlange mit Retry.
+   Echter Netzwerkdrucker und ZUGFeRD-Einbettung in PDF/A-3 offen.
+64 Tests laufen ohne externe Dienste.
 
 Betrieb: Der Docker-Compose-Stack (app + PostgreSQL + nginx) ist auf der
 Entwicklungsmaschine gebaut und getestet — kompletter Arbeitsfluss inklusive

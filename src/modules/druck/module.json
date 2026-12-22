@@ -1,0 +1,10 @@
+{
+  "name": "druck",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Druck-Modul (Plan Kap. 2.3/12.3): PDF-Erzeugung fuer Rechnungen und Mahnungen (pdfkit), austauschbares Druckziel-Interface (aktuell PDF-Datei-Abgabe; Netzwerkdrucker/E-Mail/Portal spaeter steckbar), Consumer fuer die Druckwarteschlange mit Retry und Statusprotokoll.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: Arbeiten an der Warteschlange", "NUR_LESEN: PDFs lesen"],
+  "tabellen": []
+}

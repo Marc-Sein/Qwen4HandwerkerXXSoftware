@@ -1,4 +1,4 @@
-# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
+﻿# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
 
 **Arbeitsname:** „HandwerksPro" (selbstgebaute Handwerker-Software)
 **Status:** Theoretisches Konzept / Planungsdokument — **Version 2.0 (technisch korrigiert nach externer Review)**
@@ -663,7 +663,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [ ] KI-Audit-Log (Akteur KI + menschliche Bestätigung)
 - [ ] E-Mail-Anbindung (IMAP/SMTP, eigener App-Account) + KI-Klassifizierung
 - [ ] Steuerberater-Modus: autonomer Unterlagenversand mit Autonomie-Stufen (auto/approval/read-only)
-- [ ] PDF-Erzeugung & Drucktest
+- [x] PDF-Erzeugung & Drucktest — fertig: `/api/druck/rechnung/:id/pdf` und `/api/druck/mahnung/:id/pdf` (pdfkit), Consumer `POST /api/druck/arbeiten` mit Retry bis 3 Versuchen; echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3 offen
 - [x] Backup-Automatisierung — fertig lokal: `scripts/backup.ps1` (pg_dump/SQLite-Kopie, Aufbewahrung) + `scripts/restore.ps1` (idempotent, Restore-Test via `-ZielDb` verifiziert); NAS-Ziel via `BACKUP_DIR` später einhängen, Hyper Backup/Offsite bleiben NAS-Aufgabe
 - [ ] LAN-Zugriff testen, danach VPN/Internet-Freigabe absichern
 - [ ] Jahreswechsel-Nummernkontrolle einplanen (01.01.)
@@ -706,9 +706,10 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 - Modul Kalender (Phase 2; in Kap. 12 nicht separat aufgeführt): umgesetzt —
   Termine-CRUD, Zeitbereichs-Abfragen, Ampelsystem per Event-Abonnement
   (`RechnungFinalisiert`, `ZahlungZugeordnet`) mit Tests.
-- 12.3 Rechnung: Schritte 1–5 umgesetzt (Entwurfs-CRUD, Pre-fill aus Termin,
-  Positionen + Live-Summen, Datenstruktur für Briefkopf; PDF-Layout/Druck als
-  Schritt 6 offen), Finalisierung mit Nummernvergabe + Snapshots + Event.
+- 12.3 Rechnung: Schritte 1–6 umgesetzt (Entwurfs-CRUD, Pre-fill aus Termin,
+  Positionen + Live-Summen, Datenstruktur für Briefkopf, Finalisierung mit
+  Nummernvergabe + Snapshots + Event); PDF-Layout/Druck als Schritt 6 erledigt
+  über das Modul „Druck" (PDF per pdfkit, echter Netzwerkdrucker offen).
 - Modul Buchhaltung (Phase 4; Kap. 12.4): Schritte 1–5 + 8 umgesetzt
   (CSV-Upload append-only, Parsing mit Kopfzeilen-Erkennung, exakter Abgleich
   über Rechnungsnummer, Betrags-Vorschlag, Bestätigungs-Flow => BEZAHLT +
@@ -721,12 +722,18 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 - Modul Mahnwesen (Phase 6; Kap. 12.5): umgesetzt — 1-Monats-Regel-Scan,
   Mahnstufen mit Textvorlagen aus Einstellungen, Mensch bestätigt die Mahnung,
   Zahlung beendet die Mahnung (ERLEDIGT), Druckwarteschlange mit Statusprotokoll.
-  Echter Drucktreiber/PDF-Rendering als nächster Schritt offen.
+  PDF-Rendering erledigt über das Modul „Druck"; echter Netzwerkdrucker offen.
 - Modul Export (Phase 7; Kap. 12.6): Schritte 1–2 umgesetzt (DATEV-fähiger
   CSV-Export fuer den Steuerberater; ZUGFeRD/Factur-X-XML nach EN16931 als
   Download), dazu § 14 UStG-Pruefung als eigenes Modul-Endpoint. Schritt 3
   (E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen) offen; PDF/A-3-Einbettung
-  folgt mit dem Druck-Modul.
+  folgt als eigener Schritt (Druck-Modul steht, Einbettung noch offen).
+- Modul Druck (PDF-Erzeugung): umgesetzt — `GET /api/druck/rechnung/:id/pdf`
+  und `GET /api/druck/mahnung/:id/pdf` (pdfkit, Briefkopf aus Snapshots),
+  austauschbares `Druckziel`-Interface (aktuell PDF-Datei-Abgabe via
+  `DRUCK_AUSGABE`; Netzwerkdrucker/E-Mail/Portal später steckbar),
+  Consumer `POST /api/druck/arbeiten` mit Retry bis 3 Versuchen und
+  Statusprotokoll. Echter Netzwerkdrucker + ZUGFeRD-Einbettung in PDF/A-3 offen.
 - 12.7 (Kassenbuch/Verfahrensdokumentation) offen.
 
 **Bekannte Limits:** Docker-Compose-Stack ist lokal gebaut und getestet

@@ -1,7 +1,8 @@
 # Entwicklungsdoku — HandwerksPro
 
-Stand: 22.12.2026 (Phase 1–7 implementiert: Grundsystem, Kalender, Rechnung,
-Buchhaltung, Dashboard, Mahnwesen, Steuer- & Export — Version 0.7.0).
+Stand: 22.12.2026 (Phase 1–7 + PDF-Druck implementiert: Grundsystem, Kalender,
+Rechnung, Buchhaltung, Dashboard, Mahnwesen, Steuer- & Export, PDF-Erzeugung
+mit Druckwarteschlangen-Consumer — Version 0.8.0).
 Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie: `CHANGELOG.md`.
 
 ---
@@ -32,7 +33,7 @@ Copy-Item .env.example .env        # oder: cp .env.example .env
 npm run migrate                    # Schema anlegen (idempotent)
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                        # http://localhost:3000
-npm test                           # 59 Tests, ohne externe Dienste
+npm test                           # 64 Tests, ohne externe Dienste
 ```
 
 Ohne `.env` läuft alles mit Defaults: SQLite-Datei `data/handwerkspro.sqlite`,
@@ -81,9 +82,11 @@ src/
                            #   1-Monats-Regel-Scan + Mahnstufen + Druckwarteschlange)
     export/                # Modul „Export" (module.json, rein lesend,
                            #   Steuer-CSV + ZUGFeRD-XML + § 14 UStG-Pruefung)
+    druck/                 # Modul „Druck" (module.json, PDF per pdfkit,
+                           #   Druckziel-Interface + Warteschlangen-Consumer)
     dashboard/             # Modul „Dashboard" (module.json, rein lesend,
                            #   Aggregat-Endpoint /api/dashboard, keine Migration)
-test/                      # Vitest-Suite (59 Tests)
+test/                      # Vitest-Suite (64 Tests)
 ```
 
 ### 5.1 Modul-Vertrag (Plan Kap. 3.3)
@@ -138,7 +141,7 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
   (sonst keine Atomicität). Der Hintergrund-Loop (`startEventLoop`, 5 s) stellt
   zu und markiert `verarbeitet_am`. Tests decken Rollback- und Zustell-Fälle ab.
 
-## 6. API-Überblick (Phase 1–7)
+## 6. API-Überblick (Phase 1–7 + Druck)
 
 | Methode | Pfad | Zweck | Rolle |
 |---|---|---|---|
@@ -179,6 +182,9 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
 | GET | `/api/export/steuer[?von=&bis=]` | CSV für den Steuerberater (USt-Summe + Rechnungsdetail, DATEV-fähig) | angemeldet |
 | GET | `/api/export/zugferd/:rechnungId` | ZUGFeRD/Factur-X-XML (EN16931) je finalisierter Rechnung | angemeldet |
 | GET | `/api/export/validierung[?rechnungId=]` | § 14 UStG-Prüfung der Pflichtangaben | angemeldet |
+| GET | `/api/druck/rechnung/:id/pdf` | Rechnung als PDF (pdfkit) | angemeldet |
+| GET | `/api/druck/mahnung/:id/pdf` | Mahnung als PDF (Stufe, Frist, eingefrorener Text) | angemeldet |
+| POST | `/api/druck/arbeiten` | Druckwarteschlange abarbeiten (Retry bis 3 Versuche, Ziel via `DRUCK_AUSGABE`) | ADMIN |
 
 **Event-Verträge:** Das Kalender-Modul abonniert `RechnungFinalisiert` und
 `ZahlungZugeordnet`; Payloads tragen `{ terminIds: number[] }` (plus

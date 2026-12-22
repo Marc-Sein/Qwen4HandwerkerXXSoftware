@@ -4,6 +4,7 @@ coverage/
 .env
 data/
 backups/
+drucksachen/
 *.sqlite
 *.sqlite-journal
 *.log

@@ -1,0 +1,171 @@
+/** Druck-Tests (PDF-Erzeugung + Warteschlangen-Consumer mit Retry). */
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import type { Db } from "../src/kernel/db/driver";
+import type { FastifyInstance } from "fastify";
+import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { legeBenutzerAn } from "../src/kernel/auth/service";
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+
+describe("Modul Druck", () => {
+  let db: Db;
+  let app: FastifyInstance;
+  let cookie: string;
+  let rechnungId: number;
+  let ausgabeOrdner: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    await seedAdmin(db);
+    const testApp = await createTestApp(db);
+    app = testApp.app;
+    cookie = await loginAdmin(app);
+    ausgabeOrdner = path.join(os.tmpdir(), `druck-test-${Date.now()}`);
+    process.env.DRUCK_AUSGABE = ausgabeOrdner;
+
+    await app.inject({
+      method: "PUT",
+      url: "/api/einstellungen/firma",
+      headers: { cookie },
+      payload: {
+        name: "Test GmbH",
+        strasse: "Gewerbeweg 7",
+        plz: "10115",
+        ort: "Berlin",
+        telefon: "030/123456",
+        email: "info@test-gmbh.de",
+        steuer_nr: "123/456/789",
+        ust_id: "DE123456789",
+        bank: "1234567890",
+        briefkopf_text: "",
+        logo_ref: "",
+      },
+    });
+
+    const kunde = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { vorname: "Anton", nachname: "Müller", strasse: "Testweg 5", plz: "10115", ort: "Berlin" },
+    });
+    expect(kunde.statusCode).toBe(201);
+
+    const termin = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: { kundeId: kunde.json().id, titel: "Heizungswartung", beginn: "2026-12-23T14:00", ende: "2026-12-23T16:00" },
+    });
+    expect(termin.statusCode).toBe(201);
+
+    const entwurf = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        terminIds: [termin.json().id],
+        positionen: [{ beschreibung: "Arbeitszeit", menge: 2, einzelpreis: 60, ustSatz: 19 }],
+      },
+    });
+    expect(entwurf.statusCode).toBe(201);
+    rechnungId = entwurf.json().id;
+    const finalisiert = await app.inject({
+      method: "POST",
+      url: `/api/rechnungen/${rechnungId}/finalisieren`,
+      headers: { cookie },
+    });
+    expect(finalisiert.statusCode).toBe(200);
+  });
+
+  afterEach(async () => {
+    delete process.env.DRUCK_AUSGABE;
+    if (app) await app.close();
+    if (db) await db.close();
+    await fs.rm(ausgabeOrdner, { recursive: true, force: true });
+  });
+
+  it("Rechnung als PDF", async () => {
+    const res = await app.inject({ method: "GET", url: `/api/druck/rechnung/${rechnungId}/pdf`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers["content-type"])).toContain("application/pdf");
+    expect(String(res.body).startsWith("%PDF")).toBe(true);
+  });
+
+  it("Mahnung als PDF nach Vorschlag + Bestaetigung", async () => {
+    await db.run("UPDATE rechnung SET faellig = '2026-11-01' WHERE id = ?", [rechnungId]);
+    const vorschlag = await app.inject({
+      method: "POST",
+      url: `/api/mahnwesen/vorschlaege/${rechnungId}`,
+      headers: { cookie },
+    });
+    expect(vorschlag.statusCode).toBe(201);
+    const mahnungId = vorschlag.json().mahnungId as number;
+    await app.inject({ method: "POST", url: `/api/mahnwesen/${mahnungId}/bestaetigen`, headers: { cookie } });
+
+    const res = await app.inject({ method: "GET", url: `/api/druck/mahnung/${mahnungId}/pdf`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.body).startsWith("%PDF")).toBe(true);
+    expect(res.headers["content-disposition"]).toContain("mahnung");
+  });
+
+  it("Warteschlange abarbeiten: ERLEDIGT + PDF-Datei im Ausgabeordner", async () => {
+    await db.run("UPDATE rechnung SET faellig = '2026-11-01' WHERE id = ?", [rechnungId]);
+    const vorschlag = await app.inject({
+      method: "POST",
+      url: `/api/mahnwesen/vorschlaege/${rechnungId}`,
+      headers: { cookie },
+    });
+    const mahnungId = vorschlag.json().mahnungId as number;
+    await app.inject({ method: "POST", url: `/api/mahnwesen/${mahnungId}/bestaetigen`, headers: { cookie } });
+    const auftrag = await app.inject({
+      method: "POST",
+      url: `/api/mahnwesen/${mahnungId}/druckauftrag`,
+      headers: { cookie },
+    });
+    expect(auftrag.statusCode).toBe(201);
+
+    const arbeiten = await app.inject({ method: "POST", url: "/api/druck/arbeiten", headers: { cookie } });
+    expect(arbeiten.statusCode).toBe(200);
+    expect(arbeiten.json()).toEqual({ verarbeitet: 1, fehler: 0 });
+
+    const liste = await app.inject({ method: "GET", url: "/api/mahnwesen/druckauftraege", headers: { cookie } });
+    expect(liste.json().auftraege[0].status).toBe("ERLEDIGT");
+
+    const dateien = await fs.readdir(ausgabeOrdner);
+    expect(dateien.some((d) => d.startsWith("mahnung-") && d.endsWith(".pdf"))).toBe(true);
+  });
+
+  it("Retry-Grenze: FEHLER mit 3 Versuchen wird nicht erneut gedruckt", async () => {
+    await db.run("UPDATE rechnung SET faellig = '2026-11-01' WHERE id = ?", [rechnungId]);
+    const vorschlag = await app.inject({
+      method: "POST",
+      url: `/api/mahnwesen/vorschlaege/${rechnungId}`,
+      headers: { cookie },
+    });
+    const mahnungId = vorschlag.json().mahnungId as number;
+    await app.inject({ method: "POST", url: `/api/mahnwesen/${mahnungId}/bestaetigen`, headers: { cookie } });
+    await app.inject({ method: "POST", url: `/api/mahnwesen/${mahnungId}/druckauftrag`, headers: { cookie } });
+    await db.run("UPDATE druck_auftrag SET status = 'FEHLER', versuche = 3");
+
+    const arbeiten = await app.inject({ method: "POST", url: "/api/druck/arbeiten", headers: { cookie } });
+    expect(arbeiten.json()).toEqual({ verarbeitet: 0, fehler: 0 });
+  });
+
+  it("NUR_LESEN: PDFs lesen ja, Arbeiten nein", async () => {
+    await legeBenutzerAn(db, { name: "lesend", passwort: "Lesen12345!", rolle: "NUR_LESEN" });
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { name: "lesend", passwort: "Lesen12345!" },
+    });
+    const raw = login.headers["set-cookie"];
+    const lesendCookie = (Array.isArray(raw) ? String(raw[0]) : String(raw)).split(";")[0];
+
+    const pdf = await app.inject({ method: "GET", url: `/api/druck/rechnung/${rechnungId}/pdf`, headers: { cookie: lesendCookie } });
+    expect(pdf.statusCode).toBe(200);
+
+    const arbeiten = await app.inject({ method: "POST", url: "/api/druck/arbeiten", headers: { cookie: lesendCookie } });
+    expect(arbeiten.statusCode).toBe(403);
+  });
+});

@@ -10,11 +10,28 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - CAMT.052/053-Import und FinTS-Bank-API als steckbare Zahlungsquellen
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
 - E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen (Plan Kap. 12.6)
-- PDF-Erzeugung & Druck (Rechnung als PDF/A-3 mit ZUGFeRD-Einbettung; echter
-  Drucktreiber hinter der Druckwarteschlange)
+- Echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3
 - PWA-Frontend (Phase laut Roadmap ab Kap. 12.9)
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+
+## [0.8.0] - 2026-12-22
+
+### Hinzugefügt
+- Modul „Druck" (Plan Kap. 2.3 & 12.3 Schritt 6):
+  - PDF-Erzeugung per pdfkit: `GET /api/druck/rechnung/:id/pdf` und
+    `GET /api/druck/mahnung/:id/pdf` (Briefkopf aus Snapshots, Positionen,
+    Summen, Bankverbindung; Mahnung mit Stufe, Frist und eingefrorenem Text).
+  - Austauschbares `Druckziel`-Interface (aktuell PDF-Datei-Abgabe via
+    `DRUCK_AUSGABE`; Netzwerkdrucker/E-Mail/Portal später steckbar).
+  - `POST /api/druck/arbeiten` (ADMIN): Consumer für die Druckwarteschlange
+    mit Retry bis 3 Versuche und Statusprotokoll (Plan Kap. 6).
+- Tests: 5 weitere — Suite jetzt 64 Tests.
+
+### Verifiziert
+- PDF-Endpunkte und Warteschlangen-Consumer auf dem Docker-Compose-Stack
+  gegen echtes PostgreSQL: Rechnung-PDF (2,1 KB, `%PDF-1.3`), Mahnung-PDF,
+  `arbeiten` => ERLEDIGT + Datei im Ausgabeordner.
 
 ## [0.7.0] - 2026-12-22
 
