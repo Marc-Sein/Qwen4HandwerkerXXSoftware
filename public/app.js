@@ -92,27 +92,70 @@ function zeigeLogin(fehler) {
 }
 
 // ---------------------------------------------------------------- App-Geruest
-const NAV = [
-  ["#dashboard", "Dashboard"],
-  ["#kunden", "Kunden"],
-  ["#termine", "Termine"],
-  ["#rechnungen", "Rechnungen"],
-  ["#buchhaltung", "Buchhaltung"],
-  ["#mahnwesen", "Mahnwesen"],
-  ["#ki", "KI"],
-  ["#email", "E-Mail"],
-  ["#einstellungen", "Einstellungen"],
+// Navigation in Gruppen (Sidebar); Reihenfolge = Arbeitsablauf.
+const NAV_GRUPPEN = [
+  ["Übersicht", [["#dashboard", "Dashboard"]]],
+  ["Planung", [["#termine", "Kalender"], ["#email", "E-Mail"]]],
+  ["Stammdaten", [["#kunden", "Kunden"]]],
+  ["Finanzen", [["#rechnungen", "Rechnungen"], ["#buchhaltung", "Buchhaltung"], ["#mahnwesen", "Mahnwesen"]]],
+  ["Werkzeug", [["#ki", "KI-Assistent"], ["#einstellungen", "Einstellungen"]]],
 ];
+const NAV_TITEL = Object.fromEntries(NAV_GRUPPEN.flatMap(([, links]) => links));
+
+// ---------------------------------------------------------------- Theme
+function setzeTheme(wert) {
+  const theme = wert === "dark" ? "dark" : "light";
+  try {
+    localStorage.setItem("hp-theme", theme);
+  } catch {
+    /* Storage kann blockiert sein */
+  }
+  document.documentElement.dataset.theme = theme;
+  const knopf = document.getElementById("theme-umschalter");
+  if (knopf) knopf.textContent = theme === "dark" ? "☀ Hell" : "☾ Dunkel";
+}
+
+function themeStartwert() {
+  try {
+    const gespeichert = localStorage.getItem("hp-theme");
+    if (gespeichert === "dark" || gespeichert === "light") return gespeichert;
+  } catch {
+    /* Storage blockiert */
+  }
+  return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light";
+}
 
 function zeigeApp() {
+  setzeTheme(themeStartwert());
   appRoot.innerHTML = `
-    <header class="kopf">
-      <h1>HandwerksPro</h1>
-      <span class="benutzer">${esc(benutzer?.name)} (${esc(benutzer?.rolle)})</span>
-      <button class="sekundaer" id="logout">Abmelden</button>
-    </header>
-    <nav class="tabs">${NAV.map(([hash, titel]) => `<a href="${hash}">${esc(titel)}</a>`).join("")}</nav>
-    <main id="inhalt"></main>`;
+    <div class="shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-marke"><span class="marke-punkt"></span>HandwerksPro</div>
+        <nav class="side-nav" aria-label="Hauptnavigation">
+          ${NAV_GRUPPEN.map(
+            ([gruppe, links]) => `
+          <div class="nav-gruppe">
+            <div class="nav-gruppe-titel">${esc(gruppe)}</div>
+            ${links.map(([hash, titel]) => `<a href="${hash}">${esc(titel)}</a>`).join("")}
+          </div>`,
+          ).join("")}
+        </nav>
+        <div class="sidebar-fuss">
+          <div class="benutzer-zeile"><span class="benutzer-punkt"></span><span class="benutzer-name">${esc(benutzer?.name)}</span><small>${esc(benutzer?.rolle ?? "")}</small></div>
+        </div>
+      </aside>
+      <div class="backdrop" id="backdrop" hidden></div>
+      <div class="app-bereich">
+        <header class="kopf">
+          <button class="sekundaer menue-knopf" id="menue" aria-label="Navigation öffnen">☰</button>
+          <h1 id="kopf-titel">HandwerksPro</h1>
+          <span class="benutzer">${esc(benutzer?.name)} (${esc(benutzer?.rolle)})</span>
+          <button class="sekundaer" id="theme-umschalter">☾ Dunkel</button>
+          <button class="sekundaer" id="logout">Abmelden</button>
+        </header>
+        <main id="inhalt"></main>
+      </div>
+    </div>`;
   document.getElementById("logout").addEventListener("click", async () => {
     try {
       await api("/api/auth/logout", "POST");
@@ -122,15 +165,33 @@ function zeigeApp() {
     benutzer = null;
     zeigeLogin();
   });
+  document.getElementById("theme-umschalter").addEventListener("click", () => {
+    setzeTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
+  const sidebar = document.getElementById("sidebar");
+  const backdrop = document.getElementById("backdrop");
+  const menueOffen = (offen) => {
+    sidebar.classList.toggle("offen", offen);
+    backdrop.hidden = !offen;
+  };
+  document.getElementById("menue").addEventListener("click", () => menueOffen(!sidebar.classList.contains("offen")));
+  backdrop.addEventListener("click", () => menueOffen(false));
+  sidebar.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => menueOffen(false)));
   window.addEventListener("hashchange", render);
   render();
 }
 
+function skeletonHtml() {
+  return `<div class="skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span></div>`;
+}
+
 async function render() {
   const hash = location.hash || "#dashboard";
-  document.querySelectorAll("nav.tabs a").forEach((a) => a.classList.toggle("aktiv", a.getAttribute("href") === hash));
+  document.querySelectorAll(".side-nav a").forEach((a) => a.classList.toggle("aktiv", a.getAttribute("href") === hash));
+  const kopf = document.getElementById("kopf-titel");
+  if (kopf) kopf.textContent = NAV_TITEL[hash] ?? "HandwerksPro";
   const inhalt = document.getElementById("inhalt");
-  inhalt.innerHTML = `<div class="leer">Lade …</div>`;
+  inhalt.innerHTML = skeletonHtml();
   try {
     if (hash === "#dashboard") await ansichtDashboard(inhalt);
     else if (hash === "#kunden") await ansichtKunden(inhalt);
@@ -145,6 +206,9 @@ async function render() {
   } catch (err) {
     inhalt.innerHTML = meldungBox(err.message, true);
   }
+  inhalt.classList.remove("ein");
+  void inhalt.offsetWidth;
+  inhalt.classList.add("ein");
 }
 
 function istAdmin() {
@@ -155,7 +219,28 @@ function istAdmin() {
 async function ansichtDashboard(inhalt) {
   const dash = await api("/api/dashboard");
   const kpis = dash.kpis ?? {};
+  const heuteIso = tagSchluessel(new Date());
+  const morgenIso = tagSchluessel(new Date(Date.now() + 86400000));
+  let heuteTermine = [];
+  try {
+    heuteTermine = await api(`/api/termine?von=${heuteIso}&bis=${morgenIso}`);
+  } catch {
+    heuteTermine = [];
+  }
   inhalt.innerHTML = `
+    <section class="block heute-block">
+      <h2>Heute</h2>
+      ${
+        heuteTermine.length
+          ? heuteTermine
+              .map(
+                (t) =>
+                  `<a class="heute-zeile" href="#termine"><span class="heute-zeit">${ampel(t.farbe)} ${esc(String(t.beginn).slice(11, 16))}</span><span class="heute-titel">${esc(t.titel)}</span><span class="heute-kunde">${esc(`${t.kunde_vorname ?? ""} ${t.kunde_nachname ?? ""}`)}</span></a>`,
+              )
+              .join("")
+          : `<div class="leer">Keine Termine heute.</div>`
+      }
+    </section>
     <div class="karten">
       <div class="karte"><div class="titel">Umsatz Monat</div><div class="wert">${esc(money(kpis.umsatzMonat))}</div></div>
       <div class="karte"><div class="titel">Umsatz Jahr</div><div class="wert">${esc(money(kpis.umsatzJahr))}</div></div>
@@ -472,6 +557,7 @@ async function ansichtTermine(inhalt) {
     (nachTag[schluessel] ??= []).push(t);
   }
 
+  const admin = istAdmin();
   const zellen = [];
   for (let i = 0; i < 42; i += 1) {
     const tag = new Date(grenzErst.getFullYear(), grenzErst.getMonth(), grenzErst.getDate() + i);
@@ -486,7 +572,7 @@ async function ansichtTermine(inhalt) {
         events
           .map(
             (t) =>
-              `<div class="chip ${String(t.farbe).toLowerCase()}" title="${esc(t.titel)} — ${esc(String(t.beginn).replace("T", " ").slice(0, 16))}">${esc(String(t.beginn).slice(11, 16))} ${esc(t.titel)}</div>`,
+              `<div class="chip ${String(t.farbe).toLowerCase()}"${admin ? ` draggable="true" data-termin="${t.id}" data-beginn="${esc(String(t.beginn))}" data-ende="${esc(String(t.ende))}"` : ""} title="${esc(t.titel)} — ${esc(String(t.beginn).replace("T", " ").slice(0, 16))}">${esc(String(t.beginn).slice(11, 16))} ${esc(t.titel)}</div>`,
           )
           .join("") +
         `</div>`,
@@ -494,7 +580,6 @@ async function ansichtTermine(inhalt) {
   }
 
   const tagTermine = ausgewaehlterTag ? (nachTag[ausgewaehlterTag] ?? []) : [];
-  const admin = istAdmin();
 
   inhalt.innerHTML = `
     <section class="block">
@@ -565,6 +650,48 @@ async function ansichtTermine(inhalt) {
       ansichtTermine(inhalt);
     }),
   );
+  // Drag & Drop: Termin per Maus auf einen anderen Tag ziehen (Zeit bleibt gleich).
+  if (admin) {
+    document.querySelectorAll(".chip[data-termin]").forEach((chip) => {
+      chip.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", chip.dataset.termin ?? "");
+        e.dataTransfer.effectAllowed = "move";
+        chip.classList.add("drag");
+      });
+      chip.addEventListener("dragend", () => chip.classList.remove("drag"));
+    });
+    document.querySelectorAll(".kalender-tag").forEach((tag) => {
+      tag.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        tag.classList.add("drop-ziel");
+      });
+      tag.addEventListener("dragleave", () => tag.classList.remove("drop-ziel"));
+      tag.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        tag.classList.remove("drop-ziel");
+        const id = e.dataTransfer.getData("text/plain");
+        if (!id) return;
+        const chip = document.querySelector(`.chip[data-termin="${id}"]`);
+        const altBeginn = chip?.dataset.beginn ?? "";
+        const altEnde = chip?.dataset.ende ?? "";
+        const ziel = tag.dataset.tag;
+        const zeitB = altBeginn.slice(11, 16) || "08:00";
+        const dauerMs = Math.max(0, new Date(altEnde).getTime() - new Date(altBeginn).getTime());
+        const neuB = new Date(`${ziel}T${zeitB}`);
+        const neuE = new Date(neuB.getTime() + dauerMs);
+        const isoLokal = (d) =>
+          `${tagSchluessel(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        try {
+          await api(`/api/termine/${id}`, "PUT", { beginn: isoLokal(neuB), ende: isoLokal(neuE) });
+          kalMeldung = { text: `Termin auf ${datum(ziel)} verschoben.`, fehler: false };
+        } catch (err) {
+          kalMeldung = { text: err.message, fehler: true };
+        }
+        ansichtTermine(inhalt);
+      });
+    });
+  }
   document.getElementById("kal-neu").addEventListener("click", () => {
     const box = document.getElementById("termin-anlegen");
     box.hidden = !box.hidden;
@@ -910,31 +1037,61 @@ function mahnAktionen(m) {
 }
 
 // ---------------------------------------------------------------- KI-Assistent
+let kiChat = [];
 async function ansichtKi(inhalt) {
   const info = await api("/api/ki/tools");
-  inhalt.innerHTML = `
-    <section class="block"><h2>KI-Assistent</h2>
-      <div class="leer">Aktiver Provider: ${esc(info.provider)} — Kernel-Tools: ${info.tools.map((t) => esc(t.name)).join(", ")}</div>
-      <form id="ki-form" class="formular">
-        <label style="flex:1">Frage <textarea name="frage" rows="3" required></textarea></label>
-        <button ${istAdmin() ? "" : "disabled"}>Fragen</button>
-      </form>
-      <div id="ki-antwort"></div>
-    </section>`;
-  document.getElementById("ki-form").addEventListener("submit", async (event) => {
+  const kiKarte = (m) => {
+    if (m.rolle === "ich") return `<div class="ki-nachricht ich">${esc(m.text)}</div>`;
+    if (m.rolle === "wartet")
+      return `<div class="ki-nachricht bot wartet"><span class="ki-punkt"></span><span class="ki-punkt"></span><span class="ki-punkt"></span><span>Assistent antwortet …</span></div>`;
+    const tools = (m.tools ?? []).length
+      ? `<details class="ki-aktionen"><summary>${m.tools.length} Tool-Aufrufe angesehen</summary><ul>${m.tools
+          .map((t) => `<li><code>${esc(t.name)}</code> — ${esc(JSON.stringify(t.ergebnis).slice(0, 300))}</li>`)
+          .join("")}</ul></details>`
+      : "";
+    return `<div class="ki-nachricht bot">${esc(m.text ?? "(keine Antwort)")}
+      <div class="ki-fuss">KI-Vorschlag — Aktionen werden erst nach Bestätigung ausgeführt.</div>${tools}</div>`;
+  };
+  const kiZeichnen = () => {
+    inhalt.innerHTML = `
+      <section class="block ki-block">
+        <div class="ki-kopf">
+          <h2>KI-Assistent</h2>
+          <span class="ki-provider">Provider: ${esc(info.provider)}</span>
+        </div>
+        <div class="ki-chat" id="ki-chat">
+          ${
+            kiChat.length
+              ? kiChat.map(kiKarte).join("")
+              : `<div class="leer">Stell eine Frage — der Assistent kann Daten abfragen und dir bei Rechnungen, Kunden und Terminen helfen.</div>`
+          }
+        </div>
+        <form id="ki-form" class="ki-form">
+          <input name="frage" placeholder="Frage an den Assistent …" autocomplete="off" required />
+          <button ${istAdmin() ? "" : "disabled"}>Senden</button>
+        </form>
+      </section>`;
+    document.getElementById("ki-form").addEventListener("submit", kiSenden);
+    const chat = document.getElementById("ki-chat");
+    chat.scrollTop = chat.scrollHeight;
+  };
+  const kiSenden = async (event) => {
     event.preventDefault();
-    const frage = String(new FormData(event.target).get("frage") ?? "");
+    const input = event.target.querySelector("input[name='frage']");
+    const frage = String(input?.value ?? "").trim();
+    if (!frage) return;
+    kiChat.push({ rolle: "ich", text: frage });
+    kiChat.push({ rolle: "wartet" });
+    kiZeichnen();
     try {
       const ergebnis = await api("/api/ki/anfrage", "POST", { frage });
-      const tools = (ergebnis.toolAufrufe ?? [])
-        .map((t) => `<li>${esc(t.name)}: ${esc(JSON.stringify(t.ergebnis).slice(0, 300))}</li>`)
-        .join("");
-      document.getElementById("ki-antwort").innerHTML =
-        `<div class="meldung ok">${esc(ergebnis.antwort ?? "(keine Antwort)")}</div>${tools ? `<ul>${tools}</ul>` : ""}`;
+      kiChat[kiChat.length - 1] = { rolle: "bot", text: ergebnis.antwort, tools: ergebnis.toolAufrufe ?? [] };
     } catch (err) {
-      document.getElementById("ki-antwort").innerHTML = meldungBox(err.message, true);
+      kiChat[kiChat.length - 1] = { rolle: "bot", text: `Fehler: ${err.message}` };
     }
-  });
+    kiZeichnen();
+  };
+  kiZeichnen();
 }
 
 // ---------------------------------------------------------------- E-Mail (Board)

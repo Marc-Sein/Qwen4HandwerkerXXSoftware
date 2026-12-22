@@ -15,6 +15,19 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
 
+## [0.14.0] - 2026-12-22
+
+### Hinzugefügt
+- UI-Redesign: linke Sidebar mit gruppielter Navigation (Übersicht/Planung/
+  Stammdaten/Finanzen/Werkzeug), auf Mobil Geräten als Drawer; Dark-Mode mit
+  System-Präferenz und Schalter (lokal gespeichert); Skeleton-Loading und
+  sanfte View-Übergänge; Fokus-Ringe.
+- Dashboard-Block „Heute": Termine des Tages mit Ampel und Kunde.
+- KI-Assistent als Chat-Verlauf: eigene/Assistent-Blasen, Lade-Indikator,
+  Tool-Aufrufe als aufklappbarer Nachweis (Vorschlag vs. Ausführung klar).
+- Kalender: Drag & Drop verschiebt Termine auf andere Tage (Zeit bleibt
+  gleich, PUT auf bestehendem Endpoint).
+
 ## [0.13.1] - 2026-12-22
 
 ### Geändert

@@ -440,3 +440,106 @@ form.formular input:focus, form.formular select:focus, form.formular textarea:fo
 
 .kunden-detail[hidden] { display: none; }
 .vorgange[hidden] { display: none; }
+
+/* ================= Shell: linke Sidebar + Dark-Mode (0.14.0) ================= */
+.shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+.sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--karte); border-right: 1px solid var(--linie); padding: 18px 14px; }
+.sidebar-marke { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; padding: 4px 10px 14px; display: flex; align-items: center; gap: 9px; }
+.marke-punkt { width: 12px; height: 12px; border-radius: 4px; background: linear-gradient(135deg, var(--blau), var(--orange)); flex: none; }
+.side-nav { flex: 1; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+.nav-gruppe { display: flex; flex-direction: column; gap: 2px; }
+.nav-gruppe-titel { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-leicht); padding: 0 10px 4px; }
+.side-nav a { display: block; padding: 8px 10px; border-radius: 10px; color: var(--text); text-decoration: none; font-size: 14px; font-weight: 500; transition: background 0.15s ease, color 0.15s ease; }
+.side-nav a:hover { background: rgba(0, 113, 227, 0.08); }
+.side-nav a.aktiv { background: var(--blau); color: #fff; }
+.sidebar-fuss { border-top: 1px solid var(--linie); padding-top: 12px; }
+.benutzer-zeile { display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; }
+.benutzer-punkt { width: 8px; height: 8px; border-radius: 50%; background: var(--gruen); flex: none; }
+.benutzer-name { font-weight: 600; }
+.benutzer-zeile small { color: var(--text-leicht); }
+.backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 35; }
+.menue-knopf { display: none; }
+.app-bereich { display: flex; flex-direction: column; min-width: 0; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--blau); outline-offset: 2px; }
+
+/* Skeleton-Loading + View-Uebergang */
+.skeleton { display: grid; gap: 12px; }
+.skeleton span { display: block; height: 64px; border-radius: var(--rundung); background: linear-gradient(90deg, var(--karte) 25%, rgba(0, 0, 0, 0.06) 50%, var(--karte) 75%); background-size: 200% 100%; animation: skeleton 1.2s ease infinite; }
+@keyframes skeleton { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+#inhalt.ein { animation: einblenden 0.22s ease; }
+@keyframes einblenden { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #inhalt.ein, .skeleton span, .ki-punkt { animation: none; } }
+
+/* Dashboard-Heute-Block */
+.heute-block .heute-zeile { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; text-decoration: none; color: var(--text); transition: background 0.15s; }
+.heute-block .heute-zeile:hover { background: rgba(0, 113, 227, 0.07); }
+.heute-zeit { display: flex; align-items: center; gap: 6px; font-weight: 600; min-width: 96px; }
+.heute-titel { flex: 1; }
+.heute-kunde { color: var(--text-leicht); font-size: 13px; }
+
+/* KI-Chat */
+.ki-block { display: flex; flex-direction: column; gap: 12px; }
+.ki-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ki-kopf h2 { margin: 0; }
+.ki-provider { color: var(--text-leicht); font-size: 12px; }
+.ki-chat { display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; padding: 4px; }
+.ki-nachricht { max-width: 78%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+.ki-nachricht.ich { align-self: flex-end; background: var(--blau); color: #fff; border-bottom-right-radius: 4px; }
+.ki-nachricht.bot { align-self: flex-start; background: var(--hintergrund); border: 1px solid var(--linie); border-bottom-left-radius: 4px; }
+.ki-nachricht.wartet { color: var(--text-leicht); display: flex; gap: 6px; align-items: center; }
+.ki-punkt { width: 6px; height: 6px; border-radius: 50%; background: var(--text-leicht); animation: pulsieren 1s ease infinite; }
+.ki-punkt:nth-child(2) { animation-delay: 0.15s; }
+.ki-punkt:nth-child(3) { animation-delay: 0.3s; }
+@keyframes pulsieren { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+.ki-fuss { margin-top: 6px; font-size: 11px; color: var(--text-leicht); }
+.ki-aktionen { margin-top: 8px; font-size: 12px; }
+.ki-aktionen summary { cursor: pointer; color: var(--text-leicht); }
+.ki-aktionen ul { margin: 6px 0 0; padding-left: 18px; }
+.ki-form { display: flex; gap: 8px; }
+.ki-form input { flex: 1; border: 1px solid var(--linie); border-radius: 12px; padding: 10px 14px; font: inherit; background: var(--karte); color: var(--text); }
+.ki-form button { border: none; background: var(--blau); color: #fff; border-radius: 12px; padding: 10px 18px; font-weight: 600; cursor: pointer; }
+.ki-form button:disabled { opacity: 0.5; cursor: default; }
+
+/* Kalender Drag & Drop */
+.chip[draggable="true"] { cursor: grab; }
+.chip.drag { opacity: 0.5; }
+.kalender-tag.drop-ziel { outline: 2px dashed var(--orange); outline-offset: -2px; background: rgba(255, 149, 0, 0.08); }
+
+/* Dark-Mode (System-Präferenz oder Schalter, gespeichert im Browser) */
+:root[data-theme="dark"] {
+  --hintergrund: #16181b;
+  --karte: #202327;
+  --text: #eceef1;
+  --text-leicht: #9aa0a6;
+  --linie: #373b40;
+  --schatten: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.35);
+  --blau: #4d9fff;
+  --orange: #ffab33;
+}
+:root[data-theme="dark"] header.kopf, :root[data-theme="dark"] nav.tabs { background: rgba(24, 26, 29, 0.85); }
+:root[data-theme="dark"] input, :root[data-theme="dark"] select, :root[data-theme="dark"] textarea { background: #2a2d31; color: var(--text); border-color: #45484d; }
+:root[data-theme="dark"] .chip.gelb { background: #3b311f; color: #ffc46b; }
+:root[data-theme="dark"] .status.TEILBEZAHLT, :root[data-theme="dark"] .status.VORGESCHLAGEN, :root[data-theme="dark"] .status.GEPLACED { background: #3b311f; color: #ffc46b; }
+:root[data-theme="dark"] .mail-karte { background: #26282c; }
+:root[data-theme="dark"] .mail-karte.offen { background: #33291a; }
+:root[data-theme="dark"] .mail-detail { background: #26282c; }
+:root[data-theme="dark"] .mail-detail pre { background: #1a1c1f; color: var(--text); }
+:root[data-theme="dark"] .hinweis-karte { background: #33291a; border-color: #6b4d1f; }
+:root[data-theme="dark"] .kunden-seite { background: linear-gradient(160deg, #1d3a63, #14243c); }
+:root[data-theme="dark"] .kunden-seite input { background: #2a2d31; color: var(--text); }
+:root[data-theme="dark"] .kunden-zeile { background: #26282c; }
+:root[data-theme="dark"] .kunden-detail-felder div { background: #2a2d31; }
+:root[data-theme="dark"] .bemerkung.schmal input { background: #2a2d31; border-color: #45484d; }
+:root[data-theme="dark"] .vorgang-block { background: #26282c; }
+:root[data-theme="dark"] .vorgang-zeile.mahnung { background: #33291a; }
+:root[data-theme="dark"] .skeleton span { background: linear-gradient(90deg, var(--karte) 25%, #2c2f34 50%, var(--karte) 75%); background-size: 200% 100%; }
+
+/* Mobil: Sidebar als Drawer */
+@media (max-width: 900px) {
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { position: fixed; top: 0; left: 0; bottom: 0; height: auto; width: 264px; transform: translateX(-102%); transition: transform 0.2s ease; z-index: 40; box-shadow: var(--schatten); }
+  .sidebar.offen { transform: none; }
+  .menue-knopf { display: inline-flex; }
+  header.kopf .benutzer { display: none; }
+  .ki-nachricht { max-width: 92%; }
+}
