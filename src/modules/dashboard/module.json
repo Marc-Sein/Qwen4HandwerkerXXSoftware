@@ -1,0 +1,10 @@
+{
+  "name": "dashboard",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Finanzuebersicht (Plan Kap. 4.5): KPI-Kacheln (Umsatz Monat/Jahr, offene + ueberfaellige Rechnungen, Zahlungseingaenge), Listen (ueberfaellige Rechnungen mit Tagen, anstehende Faelligkeiten, nicht zugeordnete Zahlungen), Kunden-Salden. Rein lesend; Daten nur ausrechnung/zahlung/zahlung_zuordnung/kunde — keine doppelte Erfassung.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": [],
+  "berechtigungen": ["alle Rollen: lesen"],
+  "tabellen": ["rechnung", "zahlung", "zahlung_zuordnung", "kunde"]
+}

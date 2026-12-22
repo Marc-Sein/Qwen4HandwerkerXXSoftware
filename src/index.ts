@@ -10,13 +10,14 @@ import { kundenModul } from "./modules/kunden/index.js";
 import { kalenderModul } from "./modules/kalender/index.js";
 import { rechnungModul } from "./modules/rechnung/index.js";
 import { buchungModul } from "./modules/buchhaltung/index.js";
+import { dashboardModul } from "./modules/dashboard/index.js";
 import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
 import { legeBenutzerAn } from "./kernel/auth/service.js";
 import { logAudit } from "./kernel/audit/audit.js";
 import type { HandwerkerModul } from "./kernel/modules/modul.js";
 
-const moduleListe: readonly HandwerkerModul[] = [kundenModul, kalenderModul, rechnungModul, buchungModul];
+const moduleListe: readonly HandwerkerModul[] = [kundenModul, kalenderModul, rechnungModul, buchungModul, dashboardModul];
 
 export async function main(): Promise<void> {
   const db = await createDb({
