@@ -12,6 +12,7 @@ import {
   useToast,
   Leerzustand,
 } from "../ui";
+import { Rechnungsliste } from "./Rechnungsliste";
 import type { AnsichtProps } from "./types";
 
 interface Kandidat {
@@ -49,7 +50,7 @@ interface Auftrag {
   nummer: string | null;
 }
 
-export default function Mahnwesen({ admin }: AnsichtProps) {
+export default function Mahnwesen({ query, admin }: AnsichtProps) {
   const toast = useToast();
   const [kandidaten, setKandidaten] = useState<Kandidat[]>([]);
   const [mahnungen, setMahnungen] = useState<Mahnung[]>([]);
@@ -77,6 +78,12 @@ export default function Mahnwesen({ admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Die Rechnungsliste lebt jetzt hier im Mahnwesen */}
+      <Rechnungsliste
+        initialFokus={query.get("fokus") ? Number(query.get("fokus")) : null}
+        initialFilter={query.get("status") ?? "alle"}
+      />
+
       {/* Kandidaten */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
         <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">

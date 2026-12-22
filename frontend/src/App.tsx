@@ -598,7 +598,7 @@ function GlobaleSuche({ offen, onSchliessen }: { offen: boolean; onSchliessen: (
               gruppe: "Rechnungen",
               titel: `${nummer} · ${kunde}`,
               untertitel: String(r.status ?? ""),
-              ziel: `#buchhaltung?fokus=${r.id}`,
+              ziel: `#mahnwesen?fokus=${r.id}`,
             });
           }
         }

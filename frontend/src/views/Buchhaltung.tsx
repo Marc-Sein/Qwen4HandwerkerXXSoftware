@@ -14,7 +14,6 @@ import {
   useToast,
   Leerzustand,
 } from "../ui";
-import { Rechnungsliste } from "./Rechnungsliste";
 import type { AnsichtProps, Rechnung } from "./types";
 
 interface Zuordnung {
@@ -49,7 +48,7 @@ interface Saldo {
   ueberfaellig: boolean;
 }
 
-export default function Buchhaltung({ query, admin }: AnsichtProps) {
+export default function Buchhaltung({ admin }: AnsichtProps) {
   const toast = useToast();
   const [zuordnungen, setZuordnungen] = useState<Zuordnung[]>([]);
   const [zahlungen, setZahlungen] = useState<Zahlung[]>([]);
@@ -104,12 +103,6 @@ export default function Buchhaltung({ query, admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Die Rechnungsliste lebt jetzt hier in der Buchhaltung */}
-      <Rechnungsliste
-        initialFokus={query.get("fokus") ? Number(query.get("fokus")) : null}
-        initialFilter={query.get("status") ?? "alle"}
-      />
-
       {/* Import */}
       <div
         onDragOver={(e) => {
