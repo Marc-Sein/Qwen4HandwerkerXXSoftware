@@ -49,12 +49,15 @@ type Dichte = "komfortabel" | "kompakt";
 const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: string; icon: LucideIcon }> }> = [
   {
     gruppe: "Planung",
+    eintraege: [{ name: "termine", titel: "Kalender", icon: CalendarDays }],
+  },
+  {
+    gruppe: "Stammdaten",
     eintraege: [
-      { name: "termine", titel: "Kalender", icon: CalendarDays },
+      { name: "kunden", titel: "Kunden", icon: Users },
       { name: "email", titel: "E-Mail", icon: Mail },
     ],
   },
-  { gruppe: "Stammdaten", eintraege: [{ name: "kunden", titel: "Kunden", icon: Users }] },
   {
     gruppe: "Finanzen",
     eintraege: [
