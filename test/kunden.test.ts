@@ -240,4 +240,32 @@ describe("Modul Kunden", () => {
     expect(Number(zeile!.offener_betrag)).toBe(238);
     expect(Number(zeile!.anzahl_rechnungen)).toBe(1);
   });
+
+  it("Vorgaenge-Endpoint liefert Rechnungen des Kunden", async () => {
+    const kunde = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { nachname: "Vorgang", vorname: "Test" },
+    });
+    const kundeId = (kunde.json() as { id: number }).id;
+    await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        positionen: [{ beschreibung: "Leistung", menge: 1, einzelpreis: 50, ustSatz: 19 }],
+      },
+    });
+
+    const res = await app.inject({ method: "GET", url: `/api/kunden/${kundeId}/vorgaenge`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    const daten = res.json() as { rechnungen: Array<Record<string, unknown>>; mahnungen: unknown[] };
+    expect(daten.rechnungen.length).toBe(1);
+    expect(daten.mahnungen.length).toBe(0);
+
+    const unbekannt = await app.inject({ method: "GET", url: "/api/kunden/9999/vorgaenge", headers: { cookie } });
+    expect(unbekannt.statusCode).toBe(404);
+  });
 });

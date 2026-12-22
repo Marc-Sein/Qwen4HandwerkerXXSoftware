@@ -133,6 +133,35 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
     return kunde;
   });
 
+  // ---- Vorgänge eines Kunden: alle Rechnungen + Mahnungen (für die
+  //      Kunden-Vollansicht "Rechnungen angucken") ----
+  app.get<{ Params: { id: string } }>("/api/kunden/:id/vorgaenge", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const vorhanden = await db.one<{ id: number }>(
+      `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!vorhanden) return reply.code(404).send({ fehler: "Kunde nicht gefunden" });
+
+    const rechnungen = await db.all<Record<string, unknown>>(
+      `SELECT id, nummer, datum, faellig, brutto, status, zahlungsstatus, mahnstufe
+       FROM rechnung WHERE kunde_id = ${placeholders(db.dialect, 1)}
+       ORDER BY COALESCE(nummer, '') DESC, id DESC`,
+      [id],
+    );
+    const mahnungen = await db.all<Record<string, unknown>>(
+      `SELECT m.id, m.rechnung_id, r.nummer, m.stufe, m.status, m.frist_ab, m.datum
+       FROM mahnung m JOIN rechnung r ON r.id = m.rechnung_id
+       WHERE r.kunde_id = ${placeholders(db.dialect, 1)}
+       ORDER BY m.id DESC`,
+      [id],
+    );
+    return { rechnungen, mahnungen };
+  });
+
   // ---- Anlegen (ADMIN) ----
   app.post("/api/kunden", async (req, reply) => {
     const parsed = KundeSchema.safeParse(req.body);

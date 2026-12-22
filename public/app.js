@@ -1,4 +1,4 @@
-/* HandwerksPro PWA — Vanilla-JS-Frontend (Hash-Routing, keine Build-Pipeline). */
+﻿/* HandwerksPro PWA â€” Vanilla-JS-Frontend (Hash-Routing, keine Build-Pipeline). */
 const appRoot = document.getElementById("app");
 let benutzer = null;
 
@@ -9,7 +9,7 @@ const esc = (wert) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-const money = (wert) => `${Number(wert ?? 0).toFixed(2).replace(".", ",")} €`;
+const money = (wert) => `${Number(wert ?? 0).toFixed(2).replace(".", ",")} â‚¬`;
 const datum = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join(".") : "");
 
 async function api(pfad, methode = "GET", body) {
@@ -130,7 +130,7 @@ async function render() {
   const hash = location.hash || "#dashboard";
   document.querySelectorAll("nav.tabs a").forEach((a) => a.classList.toggle("aktiv", a.getAttribute("href") === hash));
   const inhalt = document.getElementById("inhalt");
-  inhalt.innerHTML = `<div class="leer">Lade …</div>`;
+  inhalt.innerHTML = `<div class="leer">Lade â€¦</div>`;
   try {
     if (hash === "#dashboard") await ansichtDashboard(inhalt);
     else if (hash === "#kunden") await ansichtKunden(inhalt);
@@ -159,36 +159,36 @@ async function ansichtDashboard(inhalt) {
     <div class="karten">
       <div class="karte"><div class="titel">Umsatz Monat</div><div class="wert">${esc(money(kpis.umsatzMonat))}</div></div>
       <div class="karte"><div class="titel">Umsatz Jahr</div><div class="wert">${esc(money(kpis.umsatzJahr))}</div></div>
-      <div class="karte"><div class="titel">Zahlungseingänge Monat</div><div class="wert">${esc(money(kpis.zahlungseingaengeMonat))}</div></div>
+      <div class="karte"><div class="titel">ZahlungseingÃ¤nge Monat</div><div class="wert">${esc(money(kpis.zahlungseingaengeMonat))}</div></div>
       <div class="karte"><div class="titel">Offene Rechnungen</div><div class="wert">${esc(kpis.offeneRechnungen?.anzahl ?? 0)}</div><div>${esc(money(kpis.offeneRechnungen?.summe))}</div></div>
-      <div class="karte"><div class="titel">Überfällig</div><div class="wert">${esc(kpis.ueberfaellig?.anzahl ?? 0)}</div><div>${esc(money(kpis.ueberfaellig?.summe))} — älteste ${esc(kpis.ueberfaellig?.aeltesteTage ?? 0)} Tage</div></div>
+      <div class="karte"><div class="titel">ÃœberfÃ¤llig</div><div class="wert">${esc(kpis.ueberfaellig?.anzahl ?? 0)}</div><div>${esc(money(kpis.ueberfaellig?.summe))} â€” Ã¤lteste ${esc(kpis.ueberfaellig?.aeltesteTage ?? 0)} Tage</div></div>
     </div>
-    <section class="block"><h2>Überfällige Rechnungen</h2>${tabelle(
+    <section class="block"><h2>ÃœberfÃ¤llige Rechnungen</h2>${tabelle(
       [
         { titel: "Nummer", feld: "nummer" },
         { titel: "Kunde", feld: "kunde" },
-        { titel: "Fällig", wert: (z) => esc(datum(z.faellig)) },
+        { titel: "FÃ¤llig", wert: (z) => esc(datum(z.faellig)) },
         { titel: "Tage", feld: "tageUeberfaellig", zahl: true },
         { titel: "Offen", wert: (z) => esc(money(z.offen)), zahl: true },
       ],
       dash.ueberfaellig,
-      "Nichts überfällig."
+      "Nichts Ã¼berfÃ¤llig."
     )}</section>
-    <section class="block"><h2>Bald fällig</h2>${tabelle(
+    <section class="block"><h2>Bald fÃ¤llig</h2>${tabelle(
       [
         { titel: "Nummer", feld: "nummer" },
         { titel: "Kunde", feld: "kunde" },
-        { titel: "Fällig", wert: (z) => esc(datum(z.faellig)) },
+        { titel: "FÃ¤llig", wert: (z) => esc(datum(z.faellig)) },
         { titel: "Tage", feld: "tageBisFaellig", zahl: true },
         { titel: "Offen", wert: (z) => esc(money(z.offen)), zahl: true },
       ],
       dash.faelligBald,
-      "Nichts fällig in 14 Tagen."
+      "Nichts fÃ¤llig in 14 Tagen."
     )}</section>
     <section class="block"><h2>Offene Buchungen (nicht zugeordnet)</h2>${tabelle(
       [
         { titel: "Datum", wert: (z) => esc(datum(z.buchungsdatum)) },
-        { titel: "Empfänger", feld: "empfaenger" },
+        { titel: "EmpfÃ¤nger", feld: "empfaenger" },
         { titel: "Zweck", feld: "zweck" },
         { titel: "Betrag", wert: (z) => esc(money(z.betrag)), zahl: true },
       ],
@@ -207,84 +207,147 @@ async function ansichtDashboard(inhalt) {
 }
 
 // ---------------------------------------------------------------- Kunden
-async function ansichtKunden(inhalt) {
-  const kunden = await api("/api/kunden");
+// Links: anlegen UND suchen (Livesuche auf der rechten Seite).
+// Rechts: Zeilen (Nachname/Vorname/StraÃŸe); Klick klappt die Vollansicht auf.
+let kundenAlle = [];
+let kundenOffen = 0;
+const kundenVorgaengeCache = {};
+
+function kundenSuchbegriffe() {
+  const form = document.getElementById("kunde-form");
+  if (!form) return [];
+  const daten = new FormData(form);
+  return ["nachname", "vorname", "ort", "strasse"]
+    .map((feld) => String(daten.get(feld) ?? "").trim().toLowerCase())
+    .filter((t) => t.length > 0);
+}
+
+function kundenGefiltert() {
+  const begriffe = kundenSuchbegriffe();
+  if (begriffe.length === 0) return kundenAlle;
+  return kundenAlle.filter((k) =>
+    begriffe.every((begriff) =>
+      [k.nachname, k.vorname, k.ort, k.strasse].some((feld) =>
+        String(feld ?? "").toLowerCase().includes(begriff),
+      ),
+    ),
+  );
+}
+
+function kundenVorgaengeHtml(id) {
+  const daten = kundenVorgaengeCache[id];
+  if (!daten) return `<div class="leer">Lade VorgÃ¤ngeâ€¦</div>`;
+  const rechnungen = daten.rechnungen
+    .map(
+      (r) => `
+    <div class="vorgang-zeile">
+      <span class="vorgang-titel">${esc(r.nummer ?? `Entwurf #${r.id}`)}</span>
+      <span class="vorgang-datum">${esc(datum(r.datum))}</span>
+      <span class="status ${esc(r.status)}">${esc(r.status)}</span>
+      <span class="status ${esc(r.zahlungsstatus)}">${esc(r.zahlungsstatus)}</span>
+      <span class="vorgang-betrag">${esc(money(r.brutto))}</span>
+    </div>`,
+    )
+    .join("");
+  const mahnungen = daten.mahnungen
+    .map(
+      (m) => `
+    <div class="vorgang-zeile mahnung">
+      <span class="vorgang-titel">Mahnung Stufe ${esc(m.stufe)} Â· ${esc(m.nummer ?? "")}</span>
+      <span class="vorgang-datum">Frist ${esc(datum(m.frist_ab))}</span>
+      <span class="status ${esc(m.status)}">${esc(m.status)}</span>
+    </div>`,
+    )
+    .join("");
+  return `
+    <div class="vorgang-block"><h4>Rechnungen (${daten.rechnungen.length})</h4>
+      ${rechnungen.length === 0 ? `<div class="leer">Keine Rechnungen.</div>` : rechnungen}
+    </div>
+    <div class="vorgang-block"><h4>Mahnungen (${daten.mahnungen.length})</h4>
+      ${mahnungen.length === 0 ? `<div class="leer">Keine Mahnungen.</div>` : mahnungen}
+    </div>`;
+}
+
+function renderKundenListe() {
+  const box = document.getElementById("kunden-ergebnis");
+  if (!box) return;
   const admin = istAdmin();
-  const karten = kunden
+  const gefiltert = kundenGefiltert();
+  const zeilen = gefiltert
     .map((k) => {
-      const name = `${k.vorname ?? ""} ${k.nachname ?? ""}`.trim();
-      const initialen = esc(`${(k.vorname ?? "").slice(0, 1)}${(k.nachname ?? "").slice(0, 1)}`.toUpperCase() || "?");
+      const offen = kundenOffen === k.id;
       return `
-      <article class="karte kunde-karte ${k.vip === 1 ? "vip" : ""}">
-        <div class="kunde-kopf">
-          <div class="avatar">${initialen}</div>
-          <div class="kunde-kopf-text">
-            <div class="kunde-name">${esc(name)}</div>
-            <div class="kunde-adresse">${esc([k.strasse, k.hsnummer, `${k.plz ?? ""} ${k.ort ?? ""}`].filter((t) => t.trim()).join(" · "))}</div>
-            <div class="kunde-kontakt">${esc(k.telefon || "")}${k.email ? ` · ${esc(k.email)}` : ""}</div>
+      <article class="kunden-zeile ${offen ? "offen" : ""} ${k.vip === 1 ? "vip" : ""}">
+        <button type="button" class="kunden-zeile-kopf" data-auf="${k.id}" aria-expanded="${offen}">
+          <span class="kunden-zeile-name">${esc(k.nachname ?? "")}</span>
+          <span class="kunden-zeile-vor">${esc(k.vorname ?? "")}</span>
+          <span class="kunden-zeile-str">${esc(`${k.strasse ?? ""} ${k.hsnummer ?? ""}`.trim())}</span>
+          ${k.vip === 1 ? `<span class="vip-mark" title="VIP-Kunde">&#10084;</span>` : ""}
+        </button>
+        <div class="kunden-detail" ${offen ? "" : "hidden"}>
+          <div class="kunden-detail-kopf">
+            <div class="kunden-detail-titel">${esc(`${k.vorname ?? ""} ${k.nachname ?? ""}`.trim())}</div>
+            ${admin
+              ? `<button class="vip-knopf ${k.vip === 1 ? "an" : ""}" data-vip="${k.id}" data-vip-neu="${k.vip === 1 ? 0 : 1}" title="VIP-Markierung">&#10084;</button>`
+              : ""}
           </div>
-          ${admin ? `<button class="vip-knopf ${k.vip === 1 ? "an" : ""}" data-vip="${k.id}" data-vip-neu="${k.vip === 1 ? 0 : 1}" title="VIP-Markierung">&#10084;</button>` : ""}
-        </div>
-        <div class="buch-info">
-          <div class="buch-info-wert"><div class="buch-info-zahl">${esc(money(k.gesamt_umsatz))}</div><div class="buch-info-label">Umsatz gesamt</div></div>
-          <div class="buch-info-wert"><div class="buch-info-zahl">${esc(money(k.gesamt_bezahlt))}</div><div class="buch-info-label">Bezahlt</div></div>
-          <div class="buch-info-wert"><div class="buch-info-zahl ${Number(k.offener_betrag) > 0 ? "offen" : ""}">${esc(money(k.offener_betrag))}</div><div class="buch-info-label">Offen</div></div>
-          <div class="buch-info-wert"><div class="buch-info-zahl">${esc(k.anzahl_rechnungen)}</div><div class="buch-info-label">Rechnungen</div></div>
-        </div>
-        <div class="bemerkungen">
-          ${[1, 2, 3]
-            .map(
-              (n) => `<label class="bemerkung">Bemerkung ${n}
-                <textarea rows="2" data-bemerkung="${k.id}" data-feld="bemerkung_${n}" ${admin ? "" : "readonly"}>${esc(k[`bemerkung_${n}`] ?? "")}</textarea>
-              </label>`,
-            )
-            .join("")}
-          ${admin ? `<button class="sekundaer" data-bemerk-speichern="${k.id}">Bemerkungen speichern</button>` : ""}
+          <div class="kunden-detail-felder">
+            <div><label>StraÃŸe</label>${esc(k.strasse ?? "")}</div>
+            <div><label>Hausnummer</label>${esc(k.hsnummer ?? "")}</div>
+            <div><label>PLZ</label>${esc(k.plz ?? "")}</div>
+            <div><label>Ort</label>${esc(k.ort ?? "")}</div>
+            <div><label>Telefon</label>${esc(k.telefon ?? "")}</div>
+            <div><label>E-Mail</label>${esc(k.email ?? "")}</div>
+            <div><label>Notiz</label>${esc(k.notizen ?? "")}</div>
+          </div>
+          <div class="buch-info">
+            <div class="buch-info-wert"><div class="buch-info-zahl">${esc(money(k.gesamt_umsatz))}</div><div class="buch-info-label">Umsatz gesamt</div></div>
+            <div class="buch-info-wert"><div class="buch-info-zahl">${esc(money(k.gesamt_bezahlt))}</div><div class="buch-info-label">Bezahlt</div></div>
+            <div class="buch-info-wert"><div class="buch-info-zahl ${Number(k.offener_betrag) > 0 ? "offen" : ""}">${esc(money(k.offener_betrag))}</div><div class="buch-info-label">Offen</div></div>
+            <div class="buch-info-wert"><div class="buch-info-zahl">${esc(k.anzahl_rechnungen)}</div><div class="buch-info-label">Rechnungen</div></div>
+          </div>
+          <div class="bemerkungen">
+            ${[1, 2, 3]
+              .map(
+                (n) => `<label class="bemerkung schmal">Bemerkung ${n}
+                  <input data-bemerkung="${k.id}" data-feld="bemerkung_${n}" ${admin ? "" : "readonly"} value="${esc(k[`bemerkung_${n}`] ?? "")}" />
+                </label>`,
+              )
+              .join("")}
+          </div>
+          <div class="kunden-detail-aktionen">
+            ${admin ? `<button class="sekundaer" data-bemerk-speichern="${k.id}">Bemerkungen speichern</button>` : ""}
+            <button class="orange" data-vorgaenge="${k.id}">Rechnungen angucken</button>
+          </div>
+          <div class="vorgange" data-vorgaenge-box="${k.id}">
+            ${offen && kundenVorgaengeCache[k.id] ? kundenVorgaengeHtml(k.id) : ""}
+          </div>
         </div>
       </article>`;
     })
     .join("");
+  box.innerHTML = `
+    <div class="kunden-ergebnis-kopf">Treffer: ${gefiltert.length} von ${kundenAlle.length}</div>
+    ${gefiltert.length === 0 ? `<div class="leer">Keine Kunden gefunden.</div>` : zeilen}`;
 
-  inhalt.innerHTML = `
-    <section class="block"><h2>Kunden anlegen</h2>
-      <form class="formular" id="kunde-form">
-        <label>Vorname <input name="vorname" /></label>
-        <label>Nachname <input name="nachname" required /></label>
-        <label>Straße <input name="strasse" /></label>
-        <label>PLZ <input name="plz" /></label>
-        <label>Ort <input name="ort" /></label>
-        <label>Telefon <input name="telefon" /></label>
-        <label>E-Mail <input name="email" type="email" /></label>
-        <button ${admin ? "" : "disabled"}>Anlegen</button>
-      </form>
-    </section>
-    <section class="block"><h2>Kunden (${kunden.length})</h2>
-      ${kunden.length === 0 ? `<div class="leer">Noch keine Kunden.</div>` : `<div class="karten-grid">${karten}</div>`}
-    </section>`;
-
-  document.getElementById("kunde-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.target);
-    const payload = Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v ?? "").trim()]));
-    try {
-      await api("/api/kunden", "POST", payload);
-      await render();
-    } catch (err) {
-      inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
-    }
-  });
-
+  document.querySelectorAll("[data-auf]").forEach((knopf) =>
+    knopf.addEventListener("click", () => {
+      const id = Number(knopf.dataset.auf);
+      kundenOffen = kundenOffen === id ? 0 : id;
+      renderKundenListe();
+    }),
+  );
   document.querySelectorAll("[data-vip]").forEach((knopf) =>
     knopf.addEventListener("click", async () => {
       try {
         await api(`/api/kunden/${knopf.dataset.vip}`, "PUT", { vip: Number(knopf.dataset.vipNeu) });
-        await render();
+        kundenAlle = await api("/api/kunden");
+        renderKundenListe();
       } catch (err) {
-        inhalt.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
+        box.insertAdjacentHTML("afterbegin", meldungBox(err.message, true));
       }
     }),
   );
-
   document.querySelectorAll("[data-bemerk-speichern]").forEach((knopf) =>
     knopf.addEventListener("click", async () => {
       const id = knopf.dataset.bemerkSpeichern;
@@ -300,6 +363,77 @@ async function ansichtKunden(inhalt) {
       }
     }),
   );
+  document.querySelectorAll("[data-vorgaenge]").forEach((knopf) =>
+    knopf.addEventListener("click", async () => {
+      const id = Number(knopf.dataset.vorgaenge);
+      try {
+        kundenVorgaengeCache[id] = await api(`/api/kunden/${id}/vorgaenge`);
+      } catch (err) {
+        const box3 = document.querySelector(`[data-vorgaenge-box="${id}"]`);
+        if (box3) box3.innerHTML = meldungBox(err.message, true);
+        return;
+      }
+      const box2 = document.querySelector(`[data-vorgaenge-box="${id}"]`);
+      if (box2) box2.innerHTML = kundenVorgaengeHtml(id);
+    }),
+  );
+}
+
+async function ansichtKunden(inhalt) {
+  kundenAlle = await api("/api/kunden");
+  kundenOffen = 0;
+  const admin = istAdmin();
+
+  inhalt.innerHTML = `
+    <section class="block kunden-bereich">
+      <div class="kunden-layout">
+        <form class="kunden-seite" id="kunde-form">
+          <h2>Kunde anlegen &amp; suchen</h2>
+          <p class="hinweis-text">Felder ausfÃ¼llen = anlegen. Nachname/Vorname/Ort/StraÃŸe tippt die Liste rechts live durch.</p>
+          <label>Vorname <input name="vorname" /></label>
+          <label>Nachname <input name="nachname" data-suche /></label>
+          <label>StraÃŸe <input name="strasse" data-suche /></label>
+          <label>Hausnummer <input name="hsnummer" /></label>
+          <label>PLZ <input name="plz" /></label>
+          <label>Ort <input name="ort" data-suche /></label>
+          <label>Telefon <input name="telefon" /></label>
+          <label>E-Mail <input name="email" type="email" /></label>
+          <label class="schmal">Bemerkung 1 <input name="bemerkung_1" /></label>
+          <label class="schmal">Bemerkung 2 <input name="bemerkung_2" /></label>
+          <label class="schmal">Bemerkung 3 <input name="bemerkung_3" /></label>
+          <div class="kunden-seite-aktionen">
+            <button ${admin ? "" : "disabled"}>Anlegen</button>
+            <button type="button" class="sekundaer" id="suche-leeren">Suche zurÃ¼cksetzen</button>
+          </div>
+          <div id="kunde-meldung"></div>
+        </form>
+        <div class="kunden-ergebnis" id="kunden-ergebnis"></div>
+      </div>
+    </section>`;
+
+  document.querySelectorAll("[data-suche]").forEach((feld) =>
+    feld.addEventListener("input", () => renderKundenListe()),
+  );
+  document.getElementById("suche-leeren").addEventListener("click", () => {
+    document.getElementById("kunde-form").reset();
+    renderKundenListe();
+  });
+  renderKundenListe();
+
+  document.getElementById("kunde-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    const payload = Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v ?? "").trim()]));
+    try {
+      await api("/api/kunden", "POST", payload);
+      event.target.reset();
+      kundenAlle = await api("/api/kunden");
+      renderKundenListe();
+      document.getElementById("kunde-meldung").innerHTML = meldungBox("Kunde angelegt.", false);
+    } catch (err) {
+      document.getElementById("kunde-meldung").innerHTML = meldungBox(err.message, true);
+    }
+  });
 }
 
 // ---------------------------------------------------------------- Termine (Kalender-App)
@@ -352,7 +486,7 @@ async function ansichtTermine(inhalt) {
         events
           .map(
             (t) =>
-              `<div class="chip ${String(t.farbe).toLowerCase()}" title="${esc(t.titel)} — ${esc(String(t.beginn).replace("T", " ").slice(0, 16))}">${esc(String(t.beginn).slice(11, 16))} ${esc(t.titel)}</div>`,
+              `<div class="chip ${String(t.farbe).toLowerCase()}" title="${esc(t.titel)} â€” ${esc(String(t.beginn).replace("T", " ").slice(0, 16))}">${esc(String(t.beginn).slice(11, 16))} ${esc(t.titel)}</div>`,
           )
           .join("") +
         `</div>`,
@@ -384,10 +518,10 @@ async function ansichtTermine(inhalt) {
               .map(
                 (t) => `
         <div class="termin-zeile">
-          <div class="termin-zeit">${esc(String(t.beginn).slice(11, 16))}–${esc(String(t.ende).slice(11, 16))}</div>
+          <div class="termin-zeit">${esc(String(t.beginn).slice(11, 16))}â€“${esc(String(t.ende).slice(11, 16))}</div>
           <div class="termin-info">
             <div class="termin-titel">${ampel(t.farbe)} ${esc(t.titel)}</div>
-            <div class="termin-kunde">${esc(`${t.kunde_vorname ?? ""} ${t.kunde_nachname ?? ""}`)}${t.ort_adresse ? ` · ${esc(t.ort_adresse)}` : ""} · ${esc(t.status)}</div>
+            <div class="termin-kunde">${esc(`${t.kunde_vorname ?? ""} ${t.kunde_nachname ?? ""}`)}${t.ort_adresse ? ` Â· ${esc(t.ort_adresse)}` : ""} Â· ${esc(t.status)}</div>
           </div>
           ${admin
             ? `<button class="sekundaer" data-erledigt="${t.id}">Erledigt</button>
@@ -506,7 +640,7 @@ async function ansichtRechnungen(inhalt) {
             <span></span>
           </div>
         </div>
-        <button type="button" id="position-hinzufuegen" class="sekundaer">Position hinzufügen</button>
+        <button type="button" id="position-hinzufuegen" class="sekundaer">Position hinzufÃ¼gen</button>
         <button ${istAdmin() ? "" : "disabled"}>Entwurf anlegen</button>
       </form>
     </section>
@@ -524,7 +658,7 @@ async function ansichtRechnungen(inhalt) {
       <input name="menge" type="number" step="0.01" min="0.01" value="1" required />
       <input name="einzelpreis" type="number" step="0.01" min="0.01" value="100" required />
       <input name="ustSatz" type="number" step="1" min="0" max="30" value="19" required />
-      <button type="button" class="sekundaer" data-entferne>×</button>`;
+      <button type="button" class="sekundaer" data-entferne>Ã—</button>`;
     document.getElementById("positionen").appendChild(zeile);
   });
   document.getElementById("positionen").addEventListener("click", (event) => {
@@ -569,7 +703,7 @@ function rechnungKarte(r) {
       <span class="status ${esc(r.zahlungsstatus)}">${esc(r.zahlungsstatus)}</span>
     </div>
     <div class="rechnung-betrag">${esc(money(r.brutto))}</div>
-    <div class="rechnung-meta">${esc(`${r.kunde_vorname ?? ""} ${r.kunde_nachname ?? ""}`)}${r.datum ? ` · ${esc(datum(r.datum))}` : ""}</div>
+    <div class="rechnung-meta">${esc(`${r.kunde_vorname ?? ""} ${r.kunde_nachname ?? ""}`)}${r.datum ? ` Â· ${esc(datum(r.datum))}` : ""}</div>
     <div class="rechnung-aktionen">${rechnungAktionen(r)}</div>
   </article>`;
 }
@@ -602,11 +736,11 @@ async function ansichtBuchhaltung(inhalt) {
         <article class="karte">
           <div class="rechnung-kopf">
             <div class="rechnung-nummer">${esc(z.rechnung_nummer ?? `#${z.id}`)}</div>
-            <span class="status ${z.bestaetigt === 1 ? "FINALISIERT" : "ENTWURF"}">${z.bestaetigt === 1 ? "Bestätigt" : "Offen"}</span>
+            <span class="status ${z.bestaetigt === 1 ? "FINALISIERT" : "ENTWURF"}">${z.bestaetigt === 1 ? "BestÃ¤tigt" : "Offen"}</span>
           </div>
           <div class="rechnung-betrag">${esc(money(z.betrag))}</div>
-          <div class="rechnung-meta">${esc(z.art ?? "")} · ${esc(`${datum(z.buchungsdatum)} ${z.empfaenger ?? ""} ${z.zweck ?? ""}`)}</div>
-          ${z.bestaetigt === 1 ? "" : `<div class="rechnung-aktionen"><button data-bestaetige="${z.id}">Bestätigen</button></div>`}
+          <div class="rechnung-meta">${esc(z.art ?? "")} Â· ${esc(`${datum(z.buchungsdatum)} ${z.empfaenger ?? ""} ${z.zweck ?? ""}`)}</div>
+          ${z.bestaetigt === 1 ? "" : `<div class="rechnung-aktionen"><button data-bestaetige="${z.id}">BestÃ¤tigen</button></div>`}
         </article>`,
             )
             .join("")}</div>`}
@@ -629,14 +763,14 @@ async function ansichtBuchhaltung(inhalt) {
   document.getElementById("csv-import").addEventListener("click", async () => {
     const datei = document.getElementById("csv-datei").files[0];
     if (!datei) {
-      document.getElementById("csv-ergebnis").innerHTML = meldungBox("Bitte CSV-Datei wählen.", true);
+      document.getElementById("csv-ergebnis").innerHTML = meldungBox("Bitte CSV-Datei wÃ¤hlen.", true);
       return;
     }
     const text = await datei.text();
     try {
       const ergebnis = await api("/api/buchhaltung/csv-import", "POST", { csvText: text });
       document.getElementById("csv-ergebnis").innerHTML = meldungBox(
-        `Import: ${ergebnis.importierte ?? 0} Zeilen, ${ergebnis.zuordnungen ?? 0} Zuordnungen/Vorschläge.`,
+        `Import: ${ergebnis.importierte ?? 0} Zeilen, ${ergebnis.zuordnungen ?? 0} Zuordnungen/VorschlÃ¤ge.`,
         false,
       );
       await render();
@@ -695,7 +829,7 @@ async function ansichtMahnwesen(inhalt) {
             <span class="status ${esc(m.status)}">${esc(m.status)}</span>
           </div>
           <div class="rechnung-betrag">Stufe ${esc(m.stufe)}</div>
-          <div class="rechnung-meta">${esc(m.kunde_name ?? "")} · Frist ${esc(datum(m.frist_ab))}</div>
+          <div class="rechnung-meta">${esc(m.kunde_name ?? "")} Â· Frist ${esc(datum(m.frist_ab))}</div>
           <div class="rechnung-aktionen">${mahnAktionen(m)}</div>
         </article>`,
             )
@@ -713,7 +847,7 @@ async function ansichtMahnwesen(inhalt) {
             <div class="rechnung-nummer">Auftrag #${esc(a.id)}</div>
             <span class="status ${esc(a.status)}">${esc(a.status)}</span>
           </div>
-          <div class="rechnung-meta">Mahnung ${esc(a.mahnung_id)} · Versuche ${esc(a.versuche)} · Gedruckt ${esc(a.gedruckt_am ? datum(a.gedruckt_am) : "—")}</div>
+          <div class="rechnung-meta">Mahnung ${esc(a.mahnung_id)} Â· Versuche ${esc(a.versuche)} Â· Gedruckt ${esc(a.gedruckt_am ? datum(a.gedruckt_am) : "â€”")}</div>
         </article>`,
             )
             .join("")}</div>`}
@@ -766,7 +900,7 @@ async function ansichtMahnwesen(inhalt) {
 function mahnAktionen(m) {
   const teile = [];
   if (m.status === "VORGESCHLAGEN" && istAdmin()) {
-    teile.push(`<button data-mahn-bestaetige="${m.id}">Bestätigen</button>`);
+    teile.push(`<button data-mahn-bestaetige="${m.id}">BestÃ¤tigen</button>`);
   }
   if (m.status === "BESTAETIGT" && istAdmin()) {
     teile.push(`<button data-druckauftrag="${m.id}">Druckauftrag</button>`);
@@ -780,7 +914,7 @@ async function ansichtKi(inhalt) {
   const info = await api("/api/ki/tools");
   inhalt.innerHTML = `
     <section class="block"><h2>KI-Assistent</h2>
-      <div class="leer">Aktiver Provider: ${esc(info.provider)} — Kernel-Tools: ${info.tools.map((t) => esc(t.name)).join(", ")}</div>
+      <div class="leer">Aktiver Provider: ${esc(info.provider)} â€” Kernel-Tools: ${info.tools.map((t) => esc(t.name)).join(", ")}</div>
       <form id="ki-form" class="formular">
         <label style="flex:1">Frage <textarea name="frage" rows="3" required></textarea></label>
         <button ${istAdmin() ? "" : "disabled"}>Fragen</button>
@@ -845,7 +979,7 @@ function mailKarte(m) {
   <article class="mail-karte ${mailAusgewaehlt === m.id ? "offen" : ""}" data-mail="${m.id}">
     <div class="mail-von">${esc(m.von)}</div>
     <div class="mail-betreff">${esc(m.betreff)}</div>
-    <div class="mail-meta">${esc(datum(m.empfangen_am))}${m.routung ? ` · ${esc(m.routung)}` : ""}</div>
+    <div class="mail-meta">${esc(datum(m.empfangen_am))}${m.routung ? ` Â· ${esc(m.routung)}` : ""}</div>
   </article>`;
 }
 
@@ -856,7 +990,7 @@ function sendungKarte(s) {
       <div class="rechnung-nummer">${esc(s.an)}</div>
       <span class="status ${esc(s.status)}">${esc(s.status)}</span>
     </div>
-    <div class="rechnung-meta">${esc(s.betreff)}${s.gesendet_am ? ` · gesendet ${esc(datum(s.gesendet_am))}` : ""}</div>
+    <div class="rechnung-meta">${esc(s.betreff)}${s.gesendet_am ? ` Â· gesendet ${esc(datum(s.gesendet_am))}` : ""}</div>
     ${s.status === "GESENDET" ? "" : `<div class="rechnung-aktionen"><button data-sende="${s.id}">Senden</button></div>`}
   </article>`;
 }
@@ -878,12 +1012,12 @@ async function aktualisiereMailBoard() {
       <div class="mail-detail">
         <div class="mail-detail-kopf">
           <strong>${esc(voll.betreff)}</strong>
-          <span>${esc(voll.von)} · ${esc(datum(voll.empfangen_am))} · ${esc(voll.klassifikation)}</span>
+          <span>${esc(voll.von)} Â· ${esc(datum(voll.empfangen_am))} Â· ${esc(voll.klassifikation)}</span>
         </div>
         <pre class="mail-body">${esc(voll.body_text ?? "")}</pre>
         <div class="mail-detail-aktionen">
           ${istAdmin() ? `<button id="mail-antwort">Antwort-Entwurf</button>` : ""}
-          <button class="sekundaer" id="mail-schliessen">Schließen</button>
+          <button class="sekundaer" id="mail-schliessen">SchlieÃŸen</button>
         </div>
       </div>`;
     }
@@ -955,7 +1089,7 @@ async function aktualisiereMailBoard() {
 
 // ---------------------------------------------------------------- Einstellungen (Konfigurationszentrale)
 function hinweiseHtml(hinweise) {
-  if (!hinweise || hinweise.length === 0) return `<div class="leer">Keine Hinweise — alles im grünen Bereich.</div>`;
+  if (!hinweise || hinweise.length === 0) return `<div class="leer">Keine Hinweise â€” alles im grÃ¼nen Bereich.</div>`;
   return `<div class="karten-grid">${hinweise
     .map(
       (h) => `
@@ -980,7 +1114,7 @@ async function ansichtEinstellungen(inhalt) {
     <section class="block"><h2>Firmendaten (Stammdaten)</h2>
       <form class="formular" id="firma-form">
         <label>Name <input name="name" value="${esc(firma.name)}" /></label>
-        <label>Straße <input name="strasse" value="${esc(firma.strasse)}" /></label>
+        <label>StraÃŸe <input name="strasse" value="${esc(firma.strasse)}" /></label>
         <label>PLZ <input name="plz" value="${esc(firma.plz)}" /></label>
         <label>Ort <input name="ort" value="${esc(firma.ort)}" /></label>
         <label>Telefon <input name="telefon" value="${esc(firma.telefon)}" /></label>
@@ -995,12 +1129,12 @@ async function ansichtEinstellungen(inhalt) {
     <section class="block"><h2>Drucker &amp; NAS</h2>
       <form class="formular" id="form-druck">
         <label>Ausgabeordner (PDF) <input name="druck_ordner" value="${wert("druck_ordner")}" placeholder="drucksachen" /></label>
-        <label>Druckziel-Name <input name="druck_ziel" value="${wert("druck_ziel")}" placeholder="z.B. Netzwerkdrucker-Büro" /></label>
+        <label>Druckziel-Name <input name="druck_ziel" value="${wert("druck_ziel")}" placeholder="z.B. Netzwerkdrucker-BÃ¼ro" /></label>
         <label>NAS-Host <input name="nas_host" value="${wert("nas_host")}" placeholder="z.B. synology.local" /></label>
         <label>Backup-Ordner <input name="backup_dir" value="${wert("backup_dir")}" placeholder="z.B. /volume1/backups" /></label>
         <button ${admin ? "" : "disabled"}>Speichern</button>
       </form>
-      <p class="hinweis-text">CalDAV (Kalender-NAS-Sync): URL/Benutzer/Passwort über CALDAV_* in .env — siehe README.</p>
+      <p class="hinweis-text">CalDAV (Kalender-NAS-Sync): URL/Benutzer/Passwort Ã¼ber CALDAV_* in .env â€” siehe README.</p>
     </section>
 
     <section class="block"><h2>E-Mail</h2>
@@ -1030,8 +1164,8 @@ async function ansichtEinstellungen(inhalt) {
 
     <section class="block"><h2>Erinnerungs-Loop (Hinweise &amp; Automation)</h2>
       <form class="formular" id="form-loop">
-        <label>Rechnungslücke-Warnung ab (Tagen) <input name="erinnerung_rechnung_luecke_tage" type="number" min="0" value="${wert("erinnerung_rechnung_luecke_tage")}" /></label>
-        <label>Auto-Mahnung bei Überfälligkeit
+        <label>RechnungslÃ¼cke-Warnung ab (Tagen) <input name="erinnerung_rechnung_luecke_tage" type="number" min="0" value="${wert("erinnerung_rechnung_luecke_tage")}" /></label>
+        <label>Auto-Mahnung bei ÃœberfÃ¤lligkeit
           <select name="erinnerung_mahn_auto">
             <option value="1" ${einstellungen.erinnerung_mahn_auto === "0" ? "" : "selected"}>An</option>
             <option value="0" ${einstellungen.erinnerung_mahn_auto === "0" ? "selected" : ""}>Aus</option>
@@ -1043,7 +1177,7 @@ async function ansichtEinstellungen(inhalt) {
       </form>
       <div class="hinweis-kopf">
         <h3>Aktuelle Hinweise</h3>
-        ${admin ? `<button id="hinweise-pruefen" class="sekundaer">Jetzt prüfen</button>` : ""}
+        ${admin ? `<button id="hinweise-pruefen" class="sekundaer">Jetzt prÃ¼fen</button>` : ""}
       </div>
       <div id="hinweise-liste">${hinweiseHtml(hinweise)}</div>
     </section>`;

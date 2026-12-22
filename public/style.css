@@ -371,3 +371,69 @@ form.formular input:focus, form.formular select:focus, form.formular textarea:fo
   .mail-board { grid-template-columns: 1fr; }
   .buch-info { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---- Kunden-Tab: links anlegen/suchen, rechts aufklappbare Zeilen ---- */
+.kunden-bereich { background: linear-gradient(160deg, #e8eef6, #f2f4f8 60%, #f5f5f7); padding: 16px; }
+.kunden-layout { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+.kunden-seite {
+  background: linear-gradient(180deg, #0a63c5, #0071e3 55%, #3d8ae8);
+  color: #fff; border-radius: var(--rundung); padding: 16px;
+  display: grid; gap: 10px; box-shadow: var(--schatten);
+  position: sticky; top: 12px;
+}
+.kunden-seite h2 { color: #fff; margin: 0; font-size: 16px; }
+.kunden-seite .hinweis-text { color: #dce9f8; font-size: 12px; margin: 0; }
+.kunden-seite label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #dce9f8; }
+.kunden-seite input { border: none; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; background: #fff; color: var(--text); }
+.kunden-seite label.schmal input { padding: 5px 10px; font-size: 12px; }
+.kunden-seite-aktionen { display: flex; gap: 8px; }
+.kunden-seite button { background: #fff; color: var(--blau); }
+.kunden-seite button:hover { background: #e8eef6; }
+.kunden-seite button.sekundaer { background: rgba(255,255,255,0.18); color: #fff; }
+.kunden-seite button.sekundaer:hover { background: rgba(255,255,255,0.3); }
+.kunden-seite .meldung { background: #fff; }
+.kunden-ergebnis { display: flex; flex-direction: column; gap: 10px; }
+.kunden-ergebnis-kopf { font-size: 12px; color: var(--text-leicht); }
+.kunden-zeile {
+  background: #fff; border-radius: 12px; box-shadow: var(--schatten);
+  overflow: hidden; border-left: 4px solid var(--blau);
+}
+.kunden-zeile.vip { border-left-color: var(--rot); }
+.kunden-zeile.offen { outline: 2px solid var(--orange); }
+.kunden-zeile-kopf {
+  display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 8px;
+  width: 100%; text-align: left; background: transparent; color: var(--text);
+  padding: 10px 14px; cursor: pointer; border-radius: 0;
+}
+.kunden-zeile-kopf:hover { background: #f0f5fb; }
+.kunden-zeile-name { font-weight: 600; }
+.kunden-zeile-vor, .kunden-zeile-str { color: var(--text-leicht); font-size: 13px; }
+.vip-mark { color: var(--rot); font-size: 15px; }
+.kunden-detail { padding: 12px 14px 14px; border-top: 1px solid #ececf1; background: #f8fafc; display: grid; gap: 12px; }
+.kunden-detail-kopf { display: flex; justify-content: space-between; align-items: center; }
+.kunden-detail-titel { font-weight: 700; font-size: 15px; }
+.kunden-detail-felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.kunden-detail-felder div { background: #fff; border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.kunden-detail-felder label { display: block; font-size: 10px; color: var(--text-leicht); margin-bottom: 2px; }
+.kunden-detail-aktionen { display: flex; gap: 8px; }
+.bemerkungen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bemerkung.schmal { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text-leicht); }
+.bemerkung.schmal input { border: 1px solid #e3e3e8; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px; background: #fff; }
+.vorgang-block { background: #fff; border-radius: 12px; padding: 10px; }
+.vorgang-block h4 { margin: 0 0 8px; font-size: 13px; }
+.vorgang-zeile {
+  display: grid; grid-template-columns: 1.4fr 0.8fr 0.9fr 0.9fr 0.8fr;
+  gap: 8px; align-items: center; padding: 7px 8px; border-radius: 8px; font-size: 12px;
+}
+.vorgang-zeile:nth-child(odd) { background: #f5f7fa; }
+.vorgang-zeile.mahnung { background: #fff6ec; }
+.vorgang-zeile.mahnung:nth-child(odd) { background: #ffefdd; }
+.vorgang-titel { font-weight: 600; }
+.vorgang-datum { color: var(--text-leicht); }
+.vorgang-betrag { font-weight: 700; text-align: right; }
+@media (max-width: 900px) {
+  .kunden-layout { grid-template-columns: 1fr; }
+  .kunden-seite { position: static; }
+  .bemerkungen { grid-template-columns: 1fr; }
+  .vorgang-zeile { grid-template-columns: 1fr 1fr; }
+}
