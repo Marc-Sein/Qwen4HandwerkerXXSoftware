@@ -1,4 +1,4 @@
-?/* HandwerksPro PWA — Vanilla-JS-Frontend (Hash-Routing, keine Build-Pipeline). */
+/* HandwerksPro PWA — Vanilla-JS-Frontend (Hash-Routing, keine Build-Pipeline). */
 const appRoot = document.getElementById("app");
 let benutzer = null;
 
