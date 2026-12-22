@@ -650,9 +650,9 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 ## 14. Checkliste / Nächste Schritte
 
 - [ ] NAS-Modell & Docker-Fähigkeit prüfen (DSM 7+, RAM, feste IP)
-- [ ] Docker-Compose-Gerüst aufsetzen (app + db + proxy)
-- [ ] Firmeneinstellungen & Briefkopf hinterlegen
-- [ ] Kundenanlage + Terminkalender (MVP)
+- [x] Docker-Compose-Gerüst aufsetzen (app + db + proxy) — steht; noch nicht auf dem NAS gebaut/getestet (kein Docker auf der Entwicklungsmaschine zum Commit-Zeitpunkt)
+- [x] Firmeneinstellungen & Briefkopf hinterlegen — CRUD fertig (`/api/einstellungen/firma`); echte Daten eintragen = Aufgabe des Nutzers
+- [ ] Kundenanlage + Terminkalender (MVP) — Kundenanlage fertig (`/api/kunden`), Terminkalender offen
 - [ ] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion
 - [ ] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung)
 - [ ] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich (CSV/CAMT.052)
@@ -675,6 +675,39 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [ ] Rechtliches Validierungsmodul (§ 14 UStG)
 - [ ] Verfahrensdokumentation + IKS (GoBD)
 - [ ] Kassenbuch als separates Buchungsmodul
+
+---
+
+## 15. Umsetzungsstand (automatisch mitgeführt)
+
+**Stand: 22.12.2026 — Software-Version 0.1.0 (Phase 1 implementiert).**
+Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
+`CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
+
+| Roadmap-Phase (Kap. 10) | Status |
+|---|---|
+| 1 — Grundsystem | **Implementiert** (Backend): Login/Rollen, DB + Migrationen, Kunden-Modul, Firmeneinstellungen/Einstellungen, Audit-Log, Event-Bus mit Transactional-Outbox, Nummern-Service — 26 Tests grün |
+| 2 — Kalender | Offen |
+| 3 — Rechnungssystem | Offen (Nummern-Service liegt fertig als Kernel-Dienst vor) |
+| 4 — Zahlungssystem | Offen |
+| 5 — Finanzübersicht | Offen |
+| 6 — Mahnwesen | Offen |
+| 7 — Steuer- & Export | Offen |
+| 8 — KI-Assistent | Offen |
+| 9 — E-Mail-Assistent | Offen |
+
+**Bauphasen (Kap. 12) — abgeschlossen:**
+- 12.1 Kernel: Schritte 1–6 umgesetzt (Gerüst+Compose, Benutzer/Login/Argon2id,
+  DB-Abstraktion+Migrationen, Event-Bus+Outbox, Audit-Log, Einstellungen/Firmendaten).
+- 12.2 Nummerierung: Schritte 1, 2, 4, 5 umgesetzt (Tabelle, transaktionssichere
+  Vergabe mit Zeilen-Sperre, Jahreswechsel-Test, Audit-Anbindung); Schritt 3
+  (UNIQUE auf `rechnung.nummer`) kommt mit Phase 3, Schritt 6 (Lückenlos-Testsuite)
+  teilweise durch den Atomicity-Test abgedeckt.
+
+**Bekannte Limits:** Kein Docker-Daemon auf der Entwicklungsmaschine zum
+Commit-Zeitpunkt → `Dockerfile`/`docker-compose.yml` wurden nicht gebaut/getestet
+(Compose zielt auf das NAS). Keine Frontend-Oberfläche (nur REST-API), kein
+2FA, kein Rate-Limiting (Prototype-Niveau, s. Doku Kap. 9).
 
 ---
 

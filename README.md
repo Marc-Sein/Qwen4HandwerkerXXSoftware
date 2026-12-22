@@ -1,31 +1,58 @@
 # Qwen4HandwerkerXXSoftware
 
-Theoretisches Design, Wartungs- & Erweiterungsplan für eine selbstgebaute Handwerker-Software (Arbeitsname „HandwerksPro").
+Selbstgebaute Handwerker-Software („HandwerksPro") — theoretisches Design,
+Wartungs- & Erweiterungsplan **und** die Umsetzung als modularer Monolith.
 
 ## Kernidee
 
-**Terminkalender als Startbildschirm** → vom Termin aus in den **Rechnungsmodus** wechseln (Kundenname/Adresse werden automatisch in den Firmenbriefkopf übernommen) → der Handwerker schreibt die Rechnung und druckt sie → die **Buchhaltung arbeitet automatisch** (Kontoauszug-Abgleich, Mahnung nach 1 Monat direkt aus dem Drucker, Dashboard).
+**Terminkalender als Startbildschirm** → vom Termin aus in den
+**Rechnungsmodus** wechseln (Kundenname/Adresse werden automatisch in den
+Firmenbriefkopf übernommen) → der Handwerker schreibt die Rechnung und druckt
+sie → die **Buchhaltung arbeitet automatisch** (Kontoauszug-Abgleich, Mahnung
+nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Inhalt
 
-`HandwerkerSoftware_Plan.md` — der vollständige Plan:
+- `HandwerkerSoftware_Plan.md` — der vollständige Plan (Version 2.0):
+  Vision & Arbeitsfluss, Modulararchitektur (Kernel + austauschbare Module),
+  Kernmodule (Kalender mit Ampelsystem, Rechnungsmodus, GoBD-feste
+  Nummerierung, Buchhaltung „Wer hat bezahlt?", Dashboard, Mahnwesen),
+  KI-Assistent & E-Mail-Assistent, Schwierigkeits-Ranking, Bauphasen,
+  Wartungsplan, Roadmap, Risiken, Checkliste, Umsetzungsstand (Kap. 15).
+- `docs/ENTWICKLUNG.md` — Entwicklungsdoku: Setup, Architektur, Modul-Vertrag,
+  API-Überblick, NAS-Deployment, Wartung.
+- `CHANGELOG.md` — VersionsHistorie (semantische Versionierung).
 
-- Vision & Arbeitsfluss (`Terminkalender → Rechnung → Buchhaltungsautomatik`)
-- Modulararchitektur: kleiner Kernel + austauschbare Module
-- Kernmodule: Terminkalender mit Ampelsystem (rot/gelb/grün), Rechnungsmodus, fortlaufende Nummerierung (GoBD/Finanzamt 2026), Buchhaltung („Wer hat bezahlt?"), Dashboard, Mahnwesen, Backup
-- KI-Assistent (LLM plant Termine & übernimmt Buchhaltung; Mensch gibt Termine ein und schreibt Rechnungen)
-- E-Mail-Assistent (LLM liest & klassifiziert Mails; Steuerberater-Modus mit autonomem Unterlagenversand)
-- Schwierigkeits-Ranking aller Module (offene Skala, Anker: Kalender 30, Buchhaltung 70, KI 85)
-- Bauphasen: schwere Module in gleich komplexe kleine Schritte zerlegt (jeweils Faktor ~10–15)
-- Technik: Docker auf Synology NAS, PWA für Windows & Android, Zugriff über LAN + Internet
-- Wartungsplan, Erweiterungs-Roadmap, Risiken, Checkliste
+## Umsetzungsstand
 
-## Betrieb
+**Phase 1 „Grundsystem" ist implementiert** (Stand 22.12.2026, Version 0.1.0):
+Kernel mit DB-Abstraktion (SQLite für Entwicklung/Tests, PostgreSQL für das
+NAS), versionierten Migrationen, Argon2id-Auth mit server-seitigen Sitzungen
+und Rollen (ADMIN/NUR_LESEN), Audit-Log (append-only), Event-Bus mit
+Transactional-Outbox, Nummern-Service und Firmendaten/Einstellungen — plus das
+Modul „Kunden" (CRUD + Suche) als erstes Modul nach dem Modul-Vertrag.
+26 Tests laufen ohne externe Dienste.
 
-Zielplattform: **Synology NAS** (Docker/Container Manager), Zugriff von **Windows & Android** über LAN und Internet (PWA). Eine einzige Quelle der Wahrheit auf dem NAS.
+Noch offen: Terminkalender (Phase 2), Rechnungssystem (Phase 3),
+Zahlungssystem (Phase 4), … sowie das PWA-Frontend. Details und ehrliche
+Limits: `CHANGELOG.md` und `docs/ENTWICKLUNG.md` (Kap. 7 & 9).
 
-## Status
+## Schnellstart (Entwicklung)
 
-Theoretisches Konzept / Planungsdokument — noch keine Implementierung.
+```bash
+npm install
+Copy-Item .env.example .env       # optional anpassen
+npm run migrate
+npm run seed -- --name admin --pass DEINPASSWORT
+npm run dev                       # http://localhost:3000
+npm test                          # Testsuite (ohne Docker/Postgres)
+```
 
-Erstellt: 22.12.2026
+## Betrieb (Zielplattform)
+
+**Synology NAS** (Docker/Container Manager): `docker-compose.yml` (app + db +
+proxy) liegt bereit; Zugriff von Windows & Android über LAN und Internet
+(PWA folgt). Eine einzige Quelle der Wahrheit auf dem NAS. Secrets in `.env`
+bzw. NAS-Secrets — nie im Repo.
+
+Erstellt: 22.12.2026 — laufend aktualisiert.
