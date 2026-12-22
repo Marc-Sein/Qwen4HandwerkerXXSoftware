@@ -1,0 +1,10 @@
+{
+  "name": "kunden",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Stammdaten/Kunden: CRUD + Suche (Plan Kap. 4.8). Ohne Löschfunktion — Kunden werden aus Terminen/Rechnungen referenziert.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": ["KundeAngelegt"],
+  "berechtigungen": ["ADMIN: schreiben", "NUR_LESEN: lesen"],
+  "tabellen": ["kunde"]
+}

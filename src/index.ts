@@ -1,0 +1,67 @@
+/**
+ * HandwerksPro — Einstiegspunkt (Produktion & Entwicklung).
+ * Reihenfolge: DB öffnen → Migrationen → Admin-Seed (falls leer) →
+ * Server bauen → Event-Loop starten → lauschen.
+ */
+import { createDb } from "./kernel/db/index.js";
+import { runMigrations } from "./kernel/db/migrate.js";
+import * as kernel0001 from "./kernel/migrations/0001_kernel.js";
+import { kundenModul } from "./modules/kunden/index.js";
+import { buildServer } from "./kernel/server.js";
+import { startEventLoop } from "./kernel/events/bus.js";
+import { legeBenutzerAn } from "./kernel/auth/service.js";
+import { logAudit } from "./kernel/audit/audit.js";
+import type { HandwerkerModul } from "./kernel/modules/modul.js";
+
+const moduleListe: readonly HandwerkerModul[] = [kundenModul];
+
+export async function main(): Promise<void> {
+  const db = await createDb({
+    databaseUrl: process.env.DATABASE_URL,
+    sqlitePath: process.env.SQLITE_PATH,
+  });
+
+  const migrationen = [
+    { name: kernel0001.name, sql: kernel0001.sql },
+    ...moduleListe.flatMap((m) => m.migrationen.map((mig) => ({ ...mig }))),
+  ];
+  const angewendet = await runMigrations(db, migrationen);
+  if (angewendet.length > 0) {
+    console.log(`Migrationen angewendet: ${angewendet.join(", ")}`);
+  }
+
+  // Admin-Seed: nur wenn noch keine Benutzer existieren und ADMIN_PASS gesetzt ist.
+  const count = await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM benutzer");
+  const adminPass = process.env.ADMIN_PASS?.trim() ?? "";
+  if ((count?.n ?? 0) === 0 && adminPass.length > 0) {
+    const user = await legeBenutzerAn(db, {
+      name: process.env.ADMIN_NAME?.trim() || "admin",
+      passwort: adminPass,
+    });
+    await logAudit(db, {
+      benutzer: "SYSTEM",
+      aktion: "ADMIN_ANGELEGT",
+      objekt: `benutzer:${user.id}`,
+    });
+    console.log(`Admin "${user.name}" wurde angelegt.`);
+  }
+
+  const { app, events } = await buildServer({ db, module: moduleListe });
+  startEventLoop(db, events, 5000);
+
+  const port = Number(process.env.PORT ?? "3000");
+  const host = process.env.HOST ?? "0.0.0.0";
+  await app.listen({ port, host });
+  console.log(`HandwerksPro läuft auf http://${host}:${port} (DB: ${db.dialect})`);
+}
+
+// Nur direkt gestartet (nicht importiert, z. B. von Tests) ausführen.
+const direktGestartet =
+  process.argv[1] !== undefined &&
+  /index\.(ts|js)$/.test(process.argv[1]);
+if (direktGestartet) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

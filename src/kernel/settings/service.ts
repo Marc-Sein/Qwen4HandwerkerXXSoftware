@@ -1,0 +1,113 @@
+/**
+ * Kernel — Einstellungen & Firmendaten (Plan Kap. 3.1 & 4.8, Schritt 12.1.6).
+ * Firmendaten: genau eine Zeile (Briefkopf-Grundlagen).
+ * Einstellungen: Key/Value mit Defaults (Rechnungspräfix, Fälligkeit, Modul-Flags).
+ */
+import type { Db } from "../db/driver.js";
+import { placeholders, nowIso } from "../db/driver.js";
+
+export interface Firmendaten {
+  name: string;
+  strasse: string;
+  plz: string;
+  ort: string;
+  telefon: string;
+  email: string;
+  steuer_nr: string;
+  ust_id: string;
+  bank: string;
+  briefkopf_text: string;
+  logo_ref: string;
+}
+
+export const FIRMENDATEN_LEER: Firmendaten = {
+  name: "",
+  strasse: "",
+  plz: "",
+  ort: "",
+  telefon: "",
+  email: "",
+  steuer_nr: "",
+  ust_id: "",
+  bank: "",
+  briefkopf_text: "",
+  logo_ref: "",
+};
+
+export async function holeFirmendaten(db: Db): Promise<Firmendaten> {
+  const zeile = await db.one<Firmendaten>(
+    "SELECT name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref FROM firmendaten WHERE id = 1",
+  );
+  if (zeile) return zeile;
+  // Erste Anlage: Zeile mit Defaults anlegen
+  await db.run(
+    `INSERT INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref)
+     VALUES (${placeholders(db.dialect, 12)})`,
+    [1, "", "", "", "", "", "", "", "", "", "", ""],
+  );
+  return { ...FIRMENDATEN_LEER };
+}
+
+export async function speichereFirmendaten(db: Db, daten: Firmendaten): Promise<Firmendaten> {
+  await db.run(
+    `INSERT INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref)
+     VALUES (${placeholders(db.dialect, 12)})
+     ON CONFLICT (id) DO UPDATE SET
+       name = excluded.name, strasse = excluded.strasse, plz = excluded.plz, ort = excluded.ort,
+       telefon = excluded.telefon, email = excluded.email, steuer_nr = excluded.steuer_nr,
+       ust_id = excluded.ust_id, bank = excluded.bank, briefkopf_text = excluded.briefkopf_text,
+       logo_ref = excluded.logo_ref`,
+    [
+      1,
+      daten.name,
+      daten.strasse,
+      daten.plz,
+      daten.ort,
+      daten.telefon,
+      daten.email,
+      daten.steuer_nr,
+      daten.ust_id,
+      daten.bank,
+      daten.briefkopf_text,
+      daten.logo_ref,
+    ],
+  );
+  return holeFirmendaten(db);
+}
+
+/** Defaults laut Plan (Kap. 4.2/4.3/4.6). */
+export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.freeze({
+  praefix_rechnung: "HN",
+  faelligkeit_tage: "14",
+  mahnfrist_tage: "30",
+  "modul.kunden.aktiv": "1",
+  "modul.einstellungen.aktiv": "1",
+});
+
+export async function holeEinstellung(db: Db, schluessel: string): Promise<string> {
+  const zeile = await db.one<{ wert: string }>(
+    `SELECT wert FROM einstellung WHERE schluessel = ${placeholders(db.dialect, 1)}`,
+    [schluessel],
+  );
+  if (zeile) return zeile.wert;
+  return STANDARD_EINSTELLUNGEN[schluessel] ?? "";
+}
+
+export async function alleEinstellungen(db: Db): Promise<Record<string, string>> {
+  const zeilen = await db.all<{ schluessel: string; wert: string }>(
+    "SELECT schluessel, wert FROM einstellung",
+  );
+  const ergebnis: Record<string, string> = { ...STANDARD_EINSTELLUNGEN };
+  for (const zeile of zeilen) {
+    ergebnis[zeile.schluessel] = zeile.wert;
+  }
+  return ergebnis;
+}
+
+export async function speichereEinstellung(db: Db, schluessel: string, wert: string): Promise<void> {
+  await db.run(
+    `INSERT INTO einstellung (schluessel, wert, geaendert_am) VALUES (${placeholders(db.dialect, 3)})
+     ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert_am = excluded.geaendert_am`,
+    [schluessel, wert, nowIso()],
+  );
+}

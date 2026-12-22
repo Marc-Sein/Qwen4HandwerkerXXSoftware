@@ -1,0 +1,216 @@
+/**
+ * Kernel — HTTP-Server (Fastify). Enthält: Health, Auth-Routen,
+ * Einstellungs-Routen (Kernel-Dienst, Plan Kap. 3.1), Audit-Lesen,
+ * sowie die Autoload-Registrierung der Module (Plan Kap. 3.3).
+ */
+import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import { z } from "zod";
+import type { Db } from "./db/driver.js";
+import { logAudit, leseAuditLog } from "./audit/audit.js";
+import { EventBus, startEventLoop } from "./events/bus.js";
+import {
+  login,
+  logout,
+  benutzerVonToken,
+  SITZUNGS_COOKIE,
+  type Benutzer,
+} from "./auth/service.js";
+import {
+  holeFirmendaten,
+  speichereFirmendaten,
+  holeEinstellung,
+  alleEinstellungen,
+  speichereEinstellung,
+  type Firmendaten,
+} from "./settings/service.js";
+import type { HandwerkerModul, ModulKontext } from "./modules/modul.js";
+
+const SIEBEN_TAGE_SEK = 7 * 24 * 60 * 60;
+
+export interface BuildServerOptions {
+  db: Db;
+  module: readonly HandwerkerModul[];
+}
+
+export interface ServerErgebnis {
+  app: FastifyInstance;
+  events: EventBus;
+}
+
+export async function buildServer(opts: BuildServerOptions): Promise<ServerErgebnis> {
+  const { db } = opts;
+  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
+  await app.register(cookie);
+
+  app.decorateRequest<Benutzer | null>("benutzer", null);
+
+  const events = new EventBus();
+
+  // ---- Auth-Hook für alle /api-Routen (außer Health + Login) ----
+  app.addHook("preHandler", async (req, reply) => {
+    if (!req.url.startsWith("/api/")) return;
+    if (req.url === "/api/health" || req.url === "/api/auth/login") return;
+
+    const token = req.cookies[SITZUNGS_COOKIE] ?? "";
+    const benutzer = token.length > 0 ? await benutzerVonToken(db, token) : null;
+    if (!benutzer) {
+      await reply.code(401).send({ fehler: "Nicht angemeldet" });
+      return;
+    }
+    req.benutzer = benutzer;
+
+    // Rollen-Gate (Plan Kap. 4.8): NUR_LESEN => nur lesende Operationen
+    if (benutzer.rolle === "NUR_LESEN") {
+      const schreibend = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+      if (schreibend && req.url !== "/api/auth/logout") {
+        await reply.code(403).send({ fehler: "Rolle NUR_LESEN: Schreiboperation nicht erlaubt" });
+      }
+    }
+  });
+
+  // ---- Health (ohne Auth) ----
+  app.get("/api/health", async () => ({ ok: true, dialect: db.dialect, zeit: new Date().toISOString() }));
+
+  // ---- Auth-Routen ----
+  const LoginSchema = z.object({
+    name: z.string().min(1).max(80),
+    passwort: z.string().min(1).max(200),
+  });
+
+  app.post("/api/auth/login", async (req, reply) => {
+    const parsed = LoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "Name und Passwort erforderlich" });
+    }
+    const ergebnis = await login(db, parsed.data.name, parsed.data.passwort);
+    if (!ergebnis) {
+      return reply.code(401).send({ fehler: "Name oder Passwort falsch" });
+    }
+    await logAudit(db, {
+      benutzer: ergebnis.benutzer.name,
+      aktion: "LOGIN",
+      objekt: `benutzer:${ergebnis.benutzer.id}`,
+    });
+    reply.setCookie(SITZUNGS_COOKIE, ergebnis.token, {
+      httpOnly: true,
+      path: "/",
+      sameSite: "lax",
+      maxAge: SIEBEN_TAGE_SEK,
+    });
+    return { benutzer: ergebnis.benutzer };
+  });
+
+  app.post("/api/auth/logout", async (req, reply) => {
+    const token = req.cookies[SITZUNGS_COOKIE] ?? "";
+    if (token.length > 0) {
+      await logout(db, token);
+      await logAudit(db, {
+        benutzer: req.benutzer?.name ?? "unbekannt",
+        aktion: "LOGOUT",
+        objekt: req.benutzer ? `benutzer:${req.benutzer.id}` : "sitzung",
+      });
+    }
+    reply.clearCookie(SITZUNGS_COOKIE, { path: "/" });
+    return { ok: true };
+  });
+
+  app.get("/api/auth/me", async (req) => req.benutzer);
+
+  // ---- Einstellungen & Firmendaten (Kernel-Dienst) ----
+  app.get("/api/einstellungen/firma", async () => holeFirmendaten(db));
+
+  app.put("/api/einstellungen/firma", async (req, reply) => {
+    const parsed = z
+      .object({
+        name: z.string().max(120).optional(),
+        strasse: z.string().max(120).optional(),
+        plz: z.string().max(10).optional(),
+        ort: z.string().max(80).optional(),
+        telefon: z.string().max(40).optional(),
+        email: z.string().max(120).optional(),
+        steuer_nr: z.string().max(40).optional(),
+        ust_id: z.string().max(40).optional(),
+        bank: z.string().max(200).optional(),
+        briefkopf_text: z.string().max(2000).optional(),
+        logo_ref: z.string().max(200).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "Ungültige Felder" });
+    }
+    const aktuell = await holeFirmendaten(db);
+    const gemischt: Firmendaten = { ...aktuell, ...entferneUndefinierten(parsed.data) };
+    const gespeichert = await speichereFirmendaten(db, gemischt);
+    await logAudit(db, {
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "FIRMENDATEN_AENDERN",
+      objekt: "firmendaten:1",
+      detail: parsed.data,
+    });
+    return gespeichert;
+  });
+
+  app.get("/api/einstellungen", async () => alleEinstellungen(db));
+
+  app.put("/api/einstellungen", async (req, reply) => {
+    const parsed = z
+      .object({ schluessel: z.string().min(1).max(80), wert: z.string().max(2000) })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "schluessel und wert erforderlich" });
+    }
+    await speichereEinstellung(db, parsed.data.schluessel, parsed.data.wert);
+    await logAudit(db, {
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "EINSTELLUNG_AENDERN",
+      objekt: `einstellung:${parsed.data.schluessel}`,
+      detail: { wert: parsed.data.wert },
+    });
+    return { ok: true };
+  });
+
+  // ---- Audit-Log lesen (nur ADMIN) ----
+  app.get("/api/audit", async (req, reply) => {
+    if (req.benutzer?.rolle !== "ADMIN") {
+      return reply.code(403).send({ fehler: "Nur für Administratoren" });
+    }
+    return leseAuditLog(db, 200);
+  });
+
+  // ---- Module autoloaden (Plan Kap. 3.3; Feature-Flag pro Modul) ----
+  const ctx: ModulKontext = {
+    db,
+    logAudit: (eintrag) => logAudit(db, eintrag),
+    events,
+    einstellung: (schluessel) => holeEinstellung(db, schluessel),
+  };
+  for (const modul of opts.module) {
+    const flag = await holeEinstellung(db, `modul.${modul.manifest.name}.aktiv`);
+    if (flag === "0") {
+      app.log.info({ modul: modul.manifest.name }, "Modul deaktiviert (Feature-Flag)");
+      continue;
+    }
+    await modul.register(app, ctx);
+    app.log.info({ modul: modul.manifest.name, version: modul.manifest.version }, "Modul geladen");
+  }
+
+  app.setErrorHandler((err, req, reply) => {
+    req.log.error(err);
+    if (!reply.sent) {
+      void reply.code(500).send({ fehler: "Interner Serverfehler" });
+    }
+  });
+
+  return { app, events };
+}
+
+function entferneUndefinierten<T extends object>(obj: T): Partial<T> {
+  const ergebnis: Record<string, unknown> = {};
+  for (const [key, wert] of Object.entries(obj)) {
+    if (wert !== undefined) ergebnis[key] = wert;
+  }
+  return ergebnis as Partial<T>;
+}
+
+export { startEventLoop };

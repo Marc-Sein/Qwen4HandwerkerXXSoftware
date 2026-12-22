@@ -1,0 +1,53 @@
+/**
+ * CLI: ersten Benutzer (Admin) anlegen — idempotent-namebasiert.
+ *   npm run seed -- --name admin --pass GEHEIMNIS [--rolle ADMIN|NUR_LESEN]
+ * Oder über Umgebungsvariablen ADMIN_NAME / ADMIN_PASS.
+ */
+import { createDb } from "../db/index.js";
+import { runMigrations } from "../db/migrate.js";
+import * as kernel0001 from "../migrations/0001_kernel.js";
+import { kundenModul } from "../../modules/kunden/index.js";
+import { legeBenutzerAn, type Rolle } from "../auth/service.js";
+import { logAudit } from "../audit/audit.js";
+
+function arg(name: string): string | undefined {
+  const prefix = `--${name}=`;
+  for (const a of process.argv.slice(2)) {
+    if (a.startsWith(prefix)) return a.slice(prefix.length);
+    if (a === `--${name}`) {
+      const idx = process.argv.indexOf(a);
+      return process.argv[idx + 1];
+    }
+  }
+  return undefined;
+}
+
+const name = arg("name") ?? process.env.ADMIN_NAME ?? "admin";
+const passwort = arg("pass") ?? process.env.ADMIN_PASS ?? "";
+const rolle = (arg("rolle") ?? "ADMIN") as Rolle;
+
+if (passwort.length === 0) {
+  console.error("Passwort fehlt: --pass=GEHEIMNIS oder ADMIN_PASS setzen.");
+  process.exit(1);
+}
+
+const db = await createDb({
+  databaseUrl: process.env.DATABASE_URL,
+  sqlitePath: process.env.SQLITE_PATH,
+});
+
+await runMigrations(db, [
+  { name: kernel0001.name, sql: kernel0001.sql },
+  ...kundenModul.migrationen,
+]);
+
+const user = await legeBenutzerAn(db, { name, passwort, rolle });
+await logAudit(db, {
+  benutzer: "SYSTEM",
+  aktion: "BENUTZER_ANGELEGT",
+  objekt: `benutzer:${user.id}`,
+  detail: { rolle },
+});
+console.log(`Benutzer "${user.name}" (Rolle ${user.rolle}) ist bereit.`);
+
+await db.close();

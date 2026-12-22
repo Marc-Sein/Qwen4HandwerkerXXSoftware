@@ -1,0 +1,51 @@
+/**
+ * Test-Helfer: SQLite-In-Memory-DB + migriertes Schema + Test-App.
+ * Tests laufen ohne Docker/Postgres (Treiber-Abstraktion, siehe docs/ENTWICKLUNG.md).
+ */
+import { createSqliteDb } from "../src/kernel/db/sqlite";
+import { runMigrations } from "../src/kernel/db/migrate";
+import * as kernel0001 from "../src/kernel/migrations/0001_kernel";
+import { kundenModul } from "../src/modules/kunden/index";
+import { buildServer } from "../src/kernel/server";
+import { legeBenutzerAn } from "../src/kernel/auth/service";
+import type { FastifyInstance } from "fastify";
+import type { Db } from "../src/kernel/db/driver";
+
+export const TEST_PASSWORT = "TestGeheimnis123!";
+
+export async function createTestDb(): Promise<Db> {
+  const db = createSqliteDb(":memory:");
+  await runMigrations(db, [
+    { name: kernel0001.name, sql: kernel0001.sql },
+    ...kundenModul.migrationen,
+  ]);
+  return db;
+}
+
+export async function seedAdmin(db: Db): Promise<void> {
+  await legeBenutzerAn(db, { name: "admin", passwort: TEST_PASSWORT });
+}
+
+export async function createTestApp(db: Db): Promise<FastifyInstance> {
+  const { app } = await buildServer({ db, module: [kundenModul] });
+  return app;
+}
+
+export function cookieAusAntwort(res: { headers: Record<string, unknown> }): string {
+  const raw = res.headers["set-cookie"];
+  const erste = Array.isArray(raw) ? String(raw[0] ?? "") : String(raw ?? "");
+  if (!erste) throw new Error("Kein Cookie in der Antwort erhalten");
+  return erste.split(";")[0] as string;
+}
+
+export async function loginAdmin(app: FastifyInstance): Promise<string> {
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/auth/login",
+    payload: { name: "admin", passwort: TEST_PASSWORT },
+  });
+  if (res.statusCode !== 200) {
+    throw new Error(`Login fehlgeschlagen (${res.statusCode}): ${res.body}`);
+  }
+  return cookieAusAntwort(res);
+}
