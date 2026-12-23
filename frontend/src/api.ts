@@ -41,3 +41,19 @@ export async function api<T>(pfad: string, methode = "GET", body?: unknown): Pro
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+/**
+ * Lädt ein Roht-Dokument (z. B. eine PDF) und liefert es als Base64 —
+ * fuer E-Mail-Anhaenge (der Versand-Endpoint nimmt `anhaenge:[{dateiname,base64}]`).
+ */
+export async function ladeBase64(pfad: string): Promise<string> {
+  const res = await fetch(pfad, { credentials: "same-origin" });
+  if (!res.ok) throw new ApiError(`Dokument nicht ladbar (HTTP ${res.status}).`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < buf.length; i += chunk) {
+    bin += String.fromCharCode(...buf.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}

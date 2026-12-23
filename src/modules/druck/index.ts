@@ -16,12 +16,9 @@ import type { Db } from "../../kernel/db/driver.js";
 import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
 
 /** Ein zu druckendes Dokument (Roh-PDF-Lieferung durch das Aufruf-Modul). */
-export interface DruckDokument {
-  art: "MAHNUNG";
-  mahnungId: number;
-  dateiname: string;
-  pdf: () => Promise<Buffer>;
-}
+export type DruckDokument =
+  | { art: "MAHNUNG"; mahnungId: number; dateiname: string; pdf: () => Promise<Buffer> }
+  | { art: "RECHNUNG"; rechnungId: number; dateiname: string; pdf: () => Promise<Buffer> };
 
 export interface DruckErgebnis {
   ok: boolean;
@@ -357,6 +354,30 @@ export async function verarbeiteWarteschlange(
   return { verarbeitet, fehler };
 }
 
+/** Dateiname fuer eine Rechnungs-PDF: "Name_des_Kunden_Rechnungsnummer.pdf". */
+async function rechnungPdfDateiname(db: Db, id: number): Promise<string | null> {
+  const info = await db.one<{ kunde_snapshot: string | null; nummer: string | null }>(
+    `SELECT kunde_snapshot, nummer FROM rechnung WHERE id = ${placeholderAt(db.dialect, 1)}`,
+    [id],
+  );
+  if (!info) return null;
+  let name = "";
+  if (info.kunde_snapshot) {
+    try {
+      const k = JSON.parse(info.kunde_snapshot) as { vorname?: string; nachname?: string };
+      name = [k.vorname, k.nachname].filter(Boolean).join(" ");
+    } catch {
+      name = "";
+    }
+  }
+  name = name
+    .replace(/[^\p{L}\p{N}äöüÄÖÜß\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "_");
+  const nummer = String(info.nummer ?? `Entwurf-${id}`);
+  return `${name || "Kunde"}_${nummer}.pdf`;
+}
+
 export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit, einstellung } = ctx;
 
@@ -374,34 +395,38 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
     if (!Number.isInteger(id) || id <= 0) {
       return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
     }
-    const info = await db.one<{ kunde_snapshot: string | null; nummer: string | null }>(
-      `SELECT kunde_snapshot, nummer FROM rechnung WHERE id = ${placeholderAt(db.dialect, 1)}`,
-      [id],
-    );
-    if (!info) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
-
-    let name = "";
-    if (info.kunde_snapshot) {
-      try {
-        const k = JSON.parse(info.kunde_snapshot) as { vorname?: string; nachname?: string };
-        name = [k.vorname, k.nachname].filter(Boolean).join(" ");
-      } catch {
-        name = "";
-      }
-    }
-    name = name
-      .replace(/[^\p{L}\p{N}äöüÄÖÜß\s-]/gu, "")
-      .trim()
-      .replace(/\s+/g, "_");
-    const nummer = String(info.nummer ?? `Entwurf-${id}`);
-    const dateiname = `${name || "Kunde"}_${nummer}.pdf`;
-
+    const dateiname = await rechnungPdfDateiname(db, id);
+    if (!dateiname) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
     const pdf = await baueRechnungPdf(db, id);
     if (!pdf) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
     return reply
       .header("content-type", "application/pdf")
       .header("content-disposition", `attachment; filename="${dateiname}"`)
       .send(pdf);
+  });
+
+  // ---- Rechnung direkt an den Drucker uebergeben (Papier) ----
+  app.post("/api/druck/rechnung/:id/drucken", async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const dateiname = await rechnungPdfDateiname(db, id);
+    if (!dateiname) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
+    const ziel = await zielAusgebung();
+    const dokument: DruckDokument = {
+      art: "RECHNUNG",
+      rechnungId: id,
+      dateiname,
+      pdf: () => baueRechnungPdf(db, id) as Promise<Buffer>,
+    };
+    const ergebnis = await ziel.drucke(dokument);
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "RECHNUNG_GEDRUCKT",
+      objekt: `rechnung:${id} ziel:${ziel.name} ok:${ergebnis.ok}`,
+    });
+    return ergebnis;
   });
 
   // ---- Mahnung als PDF ----
@@ -416,6 +441,28 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
       .header("content-type", "application/pdf")
       .header("content-disposition", `attachment; filename="mahnung-${id}.pdf"`)
       .send(pdf);
+  });
+
+  // ---- Mahnung direkt an den Drucker uebergeben (Papier) ----
+  app.post("/api/druck/mahnung/:id/drucken", async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const ziel = await zielAusgebung();
+    const dokument: DruckDokument = {
+      art: "MAHNUNG",
+      mahnungId: id,
+      dateiname: `mahnung-${id}.pdf`,
+      pdf: () => baueMahnungPdf(db, id) as Promise<Buffer>,
+    };
+    const ergebnis = await ziel.drucke(dokument);
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "MAHNUNG_GEDRUCKT",
+      objekt: `mahnung:${id} ziel:${ziel.name} ok:${ergebnis.ok}`,
+    });
+    return ergebnis;
   });
 
   // ---- Warteschlange abarbeiten (ADMIN) ----

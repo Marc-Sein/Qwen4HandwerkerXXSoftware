@@ -21,9 +21,15 @@ export interface MailQuelle {
   holeUngelesene(): Promise<eingehendeMail[]>;
 }
 
+/** Ein Anhang einer ausgehenden Mail (z. B. Rechnungs- oder Mahnungs-PDF). */
+export interface MailAnhang {
+  dateiname: string;
+  inhalt: Buffer;
+}
+
 export interface MailAbsender {
   name: string;
-  sende(an: string, betreff: string, text: string): Promise<void>;
+  sende(an: string, betreff: string, text: string, anhaenge?: MailAnhang[]): Promise<void>;
 }
 
 /** Deterministische Quelle fuer Tests und ohne IMAP-Konfiguration. */
@@ -87,20 +93,26 @@ export function smtpAbsender(cfg: { host: string; user: string; pass: string }):
   });
   return {
     name: `smtp (${cfg.host})`,
-    async sende(an, betreff, text) {
-      await transporter.sendMail({ from: cfg.user, to: an, subject: betreff, text });
+    async sende(an, betreff, text, anhaenge) {
+      await transporter.sendMail({
+        from: cfg.user,
+        to: an,
+        subject: betreff,
+        text,
+        attachments: anhaenge?.map((a) => ({ filename: a.dateiname, content: a.inhalt })),
+      });
     },
   };
 }
 
 /** Staebiger Absender: merkt alles fuer Tests. */
-export function stubAbsender(): MailAbsender & { gesendet: Array<{ an: string; betreff: string; text: string }> } {
-  const gesendet: Array<{ an: string; betreff: string; text: string }> = [];
+export function stubAbsender(): MailAbsender & { gesendet: Array<{ an: string; betreff: string; text: string; anhaenge: MailAnhang[] }> } {
+  const gesendet: Array<{ an: string; betreff: string; text: string; anhaenge: MailAnhang[] }> = [];
   return {
     name: "stub-smtp",
     gesendet,
-    async sende(an, betreff, text) {
-      gesendet.push({ an, betreff, text });
+    async sende(an, betreff, text, anhaenge) {
+      gesendet.push({ an, betreff, text, anhaenge: anhaenge ?? [] });
     },
   };
 }

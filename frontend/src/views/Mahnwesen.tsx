@@ -9,11 +9,12 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { BellRing, Check, Gavel, Printer } from "lucide-react";
-import { api } from "../api";
+import { api, ladeBase64 } from "../api";
 import { datum, money } from "../format";
 import {
   BestaetigungsDialog,
   Button,
+  DruckauswahlDialog,
   Skeleton,
   StatusPill,
   cx,
@@ -64,6 +65,8 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
   const [lade, setLade] = useState(false);
   const [mahnungAktion, setMahnungAktion] = useState<{ rechnungId: number; label: string } | null>(null);
   const [anwaltAktion, setAnwaltAktion] = useState<{ rechnungId: number; mahnungId: number; label: string } | null>(null);
+  const [druckAktion, setDruckAktion] = useState<{ mahnungId: number; rechnungId: number; label: string } | null>(null);
+  const [druckLade, setDruckLade] = useState(false);
 
   const neuLaden = () => {
     setLaden(true);
@@ -250,9 +253,77 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
       historieText,
     ].join("\n");
 
+    // Anhänge: die Rechnung + alle Mahnungen des Falls als PDFs — der Anwalt braucht die Belege.
+    const anhaenge: Array<{ dateiname: string; base64: string }> = [];
+    try {
+      anhaenge.push({
+        dateiname: `Rechnung-${m.nummer ?? rechnungId}.pdf`,
+        base64: await ladeBase64(`/api/druck/rechnung/${rechnungId}/pdf`),
+      });
+      for (const x of historie) {
+        anhaenge.push({
+          dateiname: `Mahnung-Stufe-${x.stufe}-${x.datum}.pdf`,
+          base64: await ladeBase64(`/api/druck/mahnung/${x.id}/pdf`),
+        });
+      }
+    } catch {
+      // PDFs sind optional — die Akte geht auch ohne Anhaenge raus.
+    }
+
     const s = await api<{ id: number }>("/api/email/sendungen", "POST", { an: mahnanwaltEmail, betreff, body });
-    await api(`/api/email/sendungen/${s.id}/senden`, "POST");
-    toast(`Akte an ${mahnanwaltEmail} geschickt.`);
+    await api(`/api/email/sendungen/${s.id}/senden`, "POST", { anhaenge });
+    toast(
+      `Akte an ${mahnanwaltEmail} geschickt${anhaenge.length > 0 ? ` — ${anhaenge.length} PDFs` : ""}.`,
+    );
+  };
+
+  /** Mahnung als PDF per E-Mail an den Kunden (mit Anhang). */
+  const mahnungPdfPerEmail = async () => {
+    if (!druckAktion) return;
+    setDruckLade(true);
+    try {
+      const detail = await api<Record<string, Record<string, unknown>>>(`/api/rechnungen/${druckAktion.rechnungId}`);
+      const email = String((detail.kunde as Record<string, unknown> | undefined)?.email ?? "").trim();
+      if (!email) throw new Error("Kunde hat keine E-Mail-Adresse.");
+      const m = mahnungen.find((x) => x.id === druckAktion.mahnungId);
+      const base64 = await ladeBase64(`/api/druck/mahnung/${druckAktion.mahnungId}/pdf`);
+      const betreff = `Mahnung Stufe ${m?.stufe ?? ""}${m?.nummer ? ` — Rechnung ${m.nummer}` : ""}`.trim();
+      const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
+        an: email,
+        betreff: betreff || "Mahnung",
+        body: "Mahnung im Anhang.",
+      });
+      await api(`/api/email/sendungen/${s.id}/senden`, "POST", {
+        anhaenge: [{ dateiname: `Mahnung-Stufe-${m?.stufe ?? druckAktion.mahnungId}.pdf`, base64 }],
+      });
+      toast(`Mahnung per E-Mail an ${email} gesendet.`);
+      setDruckAktion(null);
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
+    } finally {
+      setDruckLade(false);
+    }
+  };
+
+  /** Mahnung als Papier an den Drucker uebergeben. */
+  const mahnungPapier = async () => {
+    if (!druckAktion) return;
+    setDruckLade(true);
+    try {
+      const r = await api<{ ok: boolean; meldung: string }>(
+        `/api/druck/mahnung/${druckAktion.mahnungId}/drucken`,
+        "POST",
+        {},
+      );
+      toast(r.ok ? `An Drucker übergeben: ${r.meldung}` : `Drucken fehlgeschlagen: ${r.meldung}`, !r.ok);
+      setDruckAktion(null);
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Drucken fehlgeschlagen.", true);
+    } finally {
+      setDruckLade(false);
+    }
   };
 
   return (
@@ -434,18 +505,15 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                         klein
                         variante="sekundaer"
                         icon={Printer}
-                        onClick={async () => {
-                          try {
-                            await api(`/api/mahnwesen/${m.id}/druckauftrag`, "POST");
-                            const r = await api<{ verarbeitet: number; fehler: number }>("/api/druck/arbeiten", "POST");
-                            toast(r.fehler > 0 ? `Druckauftrag angelegt — ${r.fehler} Fehler beim Drucken.` : "Mahnung gedruckt.");
-                            neuLaden();
-                          } catch (e) {
-                            toast(e instanceof Error ? e.message : "Fehler", true);
-                          }
-                        }}
+                        onClick={() =>
+                          setDruckAktion({
+                            mahnungId: m.id,
+                            rechnungId: m.rechnung_id,
+                            label: `${m.kunde_name} — ${m.nummer ?? `Rechnung #${m.rechnung_id}`}`,
+                          })
+                        }
                       >
-                        Druckauftrag
+                        Drucken
                       </Button>
                     )}
                   </div>
@@ -535,6 +603,21 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
             setLade(false);
           }
         }}
+      />
+
+      {/* Auswahl beim Drucken einer Mahnung: PDF per E-Mail oder Papier. */}
+      <DruckauswahlDialog
+        offen={druckAktion !== null}
+        onSchliessen={() => setDruckAktion(null)}
+        titel="Mahnung drucken"
+        text={
+          druckAktion
+            ? `Mahnung für ${druckAktion.label} — als PDF per E-Mail senden oder als Papier an den Drucker übergeben.`
+            : ""
+        }
+        lade={druckLade}
+        onPdfEmail={mahnungPdfPerEmail}
+        onPapier={mahnungPapier}
       />
     </div>
   );

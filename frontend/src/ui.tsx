@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { X, type LucideIcon } from "lucide-react";
+import { Mail, Printer, X, type LucideIcon } from "lucide-react";
 import { statusLabel, statusTon, type Ton } from "./labels";
 
 export const cx = (...teile: Array<string | false | null | undefined>) =>
@@ -324,6 +324,42 @@ export function BestaetigungsDialog({
         </Button>
         <Button variante={gefahr ? "gefahr" : "primaer"} lade={lade} onClick={onBestaetige}>
           {bestaetigenLabel}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * Auswahl beim Drucken einer Rechnung oder Mahnung: als PDF per E-Mail senden
+ * oder als Papier an den Drucker uebergeben.
+ */
+export function DruckauswahlDialog({
+  offen,
+  onSchliessen,
+  titel,
+  text,
+  lade,
+  onPdfEmail,
+  onPapier,
+}: {
+  offen: boolean;
+  onSchliessen: () => void;
+  titel: string;
+  text: ReactNode;
+  lade?: boolean;
+  onPdfEmail: () => void;
+  onPapier: () => void;
+}) {
+  return (
+    <Dialog offen={offen} onSchliessen={onSchliessen} titel={titel} breite="sm:max-w-md">
+      <p className="text-sm text-ink-soft">{text}</p>
+      <div className="mt-5 flex flex-col gap-2">
+        <Button icon={Mail} lade={lade} onClick={onPdfEmail}>
+          Als PDF per E-Mail senden
+        </Button>
+        <Button variante="sekundaer" icon={Printer} lade={lade} onClick={onPapier}>
+          Als Papier an den Drucker
         </Button>
       </div>
     </Dialog>

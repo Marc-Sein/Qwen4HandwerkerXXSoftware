@@ -2,7 +2,7 @@
  *  verborgen), umgeschaltet per Multi-Button; mit Detail-Drawer (lebt im Mahnwesen). */
 import { useEffect, useState } from "react";
 import { FileText, Printer } from "lucide-react";
-import { api } from "../api";
+import { api, ladeBase64 } from "../api";
 import { navigate } from "../router";
 import { datum, money } from "../format";
 import { statusLabel } from "../labels";
@@ -10,6 +10,7 @@ import {
   BestaetigungsDialog,
   Button,
   Dialog,
+  DruckauswahlDialog,
   Segmented,
   Skeleton,
   StatusPill,
@@ -181,6 +182,8 @@ function RechnungDrawer({
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
   const [finalisieren, setFinalisieren] = useState(false);
   const [lade, setLade] = useState(false);
+  const [druckAuswahl, setDruckAuswahl] = useState(false);
+  const [druckLade, setDruckLade] = useState(false);
 
   useEffect(() => {
     api<Record<string, unknown>>(`/api/rechnungen/${id}`)
@@ -196,23 +199,69 @@ function RechnungDrawer({
     );
   }
 
+  const rechnungDaten = ((detail.rechnung as Record<string, unknown> | undefined) ?? detail) as Record<string, unknown>;
+  const kundeDaten = (detail.kunde as Record<string, unknown> | undefined) ?? {};
   const positionen = (detail.positionen as Array<Record<string, unknown>>) ?? [];
-  const istEntwurf = detail.status === "ENTWURF";
+  const istEntwurf = rechnungDaten.status === "ENTWURF";
+  const nummer = typeof rechnungDaten.nummer === "string" ? rechnungDaten.nummer : "";
+
+  /** Rechnung als PDF per E-Mail an den Kunden (mit Anhang). */
+  const druckPdfPerEmail = async () => {
+    setDruckLade(true);
+    try {
+      const email = String(kundeDaten.email ?? "").trim();
+      if (!email) throw new Error("Kunde hat keine E-Mail-Adresse.");
+      const base64 = await ladeBase64(`/api/druck/rechnung/${id}/pdf`);
+      const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
+        an: email,
+        betreff: nummer ? `Rechnung ${nummer}` : `Rechnung #${id}`,
+        body: `Rechnung ${nummer || `#${id}`} im Anhang.`,
+      });
+      await api(`/api/email/sendungen/${s.id}/senden`, "POST", {
+        anhaenge: [{ dateiname: `${nummer || `Rechnung-${id}`}.pdf`, base64 }],
+      });
+      toast(`Rechnung per E-Mail an ${email} gesendet.`);
+      setDruckAuswahl(false);
+      onGeaendert();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
+    } finally {
+      setDruckLade(false);
+    }
+  };
+
+  /** Rechnung als Papier an den Drucker uebergeben. */
+  const druckPapier = async () => {
+    setDruckLade(true);
+    try {
+      const r = await api<{ ok: boolean; meldung: string }>(`/api/druck/rechnung/${id}/drucken`, "POST", {});
+      toast(r.ok ? `An Drucker übergeben: ${r.meldung}` : `Drucken fehlgeschlagen: ${r.meldung}`, !r.ok);
+      setDruckAuswahl(false);
+      onGeaendert();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Drucken fehlgeschlagen.", true);
+    } finally {
+      setDruckLade(false);
+    }
+  };
 
   return (
     <>
-      <Dialog offen onSchliessen={onSchliessen} titel={String(detail.nummer ?? `Entwurf #${id}`)} breite="sm:max-w-2xl">
+      <Dialog offen onSchliessen={onSchliessen} titel={String(nummer || `Entwurf #${id}`)} breite="sm:max-w-2xl">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <StatusPill status={String(detail.status)} />
-          <StatusPill status={String(detail.zahlungsstatus)} />
+          <StatusPill status={String(rechnungDaten.status ?? "")} />
+          <StatusPill status={String(rechnungDaten.zahlungsstatus ?? "")} />
           <span className="flex-1" />
+          <Button klein variante="sekundaer" icon={Printer} onClick={() => setDruckAuswahl(true)}>
+            Drucken
+          </Button>
           <a
             href={`/api/druck/rechnung/${id}/pdf`}
             className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
           >
             PDF
           </a>
-          {String(detail.nummer ?? "") && (
+          {nummer && (
             <a
               href={`/api/export/zugferd/${id}`}
               className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
@@ -234,17 +283,17 @@ function RechnungDrawer({
 
         <div className="grid grid-cols-2 gap-3 text-[13px]">
           <p>
-            <span className="text-muted">Rechnungsdatum:</span> {datum(String(detail.datum))}
+            <span className="text-muted">Rechnungsdatum:</span> {datum(String(rechnungDaten.datum ?? ""))}
           </p>
           <p>
-            <span className="text-muted">Fällig:</span> {datum(String(detail.faellig))}
+            <span className="text-muted">Fällig:</span> {datum(String(rechnungDaten.faellig ?? ""))}
           </p>
           <p>
             <span className="text-muted">Kunde:</span>{" "}
-            {String((detail.kunde_snapshot as Record<string, string> | undefined)?.nachname ?? "")}
+            {String((rechnungDaten.kunde_snapshot as Record<string, string> | undefined)?.nachname ?? "")}
           </p>
           <p>
-            <span className="text-muted">Druck:</span> {statusLabel(String(detail.druck_status ?? "")) || "—"}
+            <span className="text-muted">Druck:</span> {statusLabel(String(rechnungDaten.druck_status ?? "")) || "—"}
           </p>
         </div>
 
@@ -273,19 +322,19 @@ function RechnungDrawer({
 
         <div className="mt-3 flex justify-end gap-6 text-[13.5px]">
           <p>
-            <span className="text-muted">Netto:</span> <span className="font-semibold">{money(Number(detail.netto))}</span>
+            <span className="text-muted">Netto:</span> <span className="font-semibold">{money(Number(rechnungDaten.netto))}</span>
           </p>
           <p>
-            <span className="text-muted">USt:</span> {money(Number(detail.ust))}
+            <span className="text-muted">USt:</span> {money(Number(rechnungDaten.ust))}
           </p>
           <p>
             <span className="text-muted">Brutto:</span>{" "}
-            <span className="font-semibold">{money(Number(detail.brutto))}</span>
+            <span className="font-semibold">{money(Number(rechnungDaten.brutto))}</span>
           </p>
         </div>
 
-        {detail.notiz ? (
-          <p className="mt-3 rounded-xl bg-surface-soft p-3 text-[13px] whitespace-pre-line">{String(detail.notiz)}</p>
+        {rechnungDaten.notiz ? (
+          <p className="mt-3 rounded-xl bg-surface-soft p-3 text-[13px] whitespace-pre-line">{String(rechnungDaten.notiz)}</p>
         ) : null}
       </Dialog>
 
@@ -310,6 +359,16 @@ function RechnungDrawer({
             setLade(false);
           }
         }}
+      />
+
+      <DruckauswahlDialog
+        offen={druckAuswahl}
+        onSchliessen={() => setDruckAuswahl(false)}
+        titel="Rechnung drucken"
+        text={`Rechnung ${nummer || `#${id}`} — als PDF per E-Mail senden oder als Papier an den Drucker übergeben.`}
+        lade={druckLade}
+        onPdfEmail={druckPdfPerEmail}
+        onPapier={druckPapier}
       />
     </>
   );

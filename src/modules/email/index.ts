@@ -17,7 +17,7 @@ import manifest from "./module.json" with { type: "json" };
 import * as email0001 from "./migrations/0001_email.js";
 import * as email0002 from "./migrations/0002_email_kategorien.js";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
-import type { MailQuelle, MailAbsender } from "../../kernel/mail/service.js";
+import type { MailQuelle, MailAbsender, MailAnhang } from "../../kernel/mail/service.js";
 import { imapMailQuelle, smtpAbsender, stubMailQuelle, stubAbsender } from "../../kernel/mail/service.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 
@@ -339,8 +339,15 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
 
     const ers = ersatz();
     const absender = ers.absender ?? (await ausgebungAusKonfiguration(einstellung)).absender;
+    // Optionale Anhaenge (Base64) werden beim Versand angehaengt — z. B. Rechnungs-/Mahnungs-PDFs.
+    const rohAnhaenge = (req.body as { anhaenge?: Array<{ dateiname?: string; base64?: string }> } | undefined)?.anhaenge;
+    const anhaenge: MailAnhang[] = Array.isArray(rohAnhaenge)
+      ? rohAnhaenge
+          .filter((a) => a && typeof a.base64 === "string" && a.base64.length > 0)
+          .map((a) => ({ dateiname: String(a.dateiname ?? "anhang.bin"), inhalt: Buffer.from(String(a.base64), "base64") }))
+      : [];
     try {
-      await absender.sende(sendung.an, sendung.betreff, sendung.body);
+      await absender.sende(sendung.an, sendung.betreff, sendung.body, anhaenge);
     } catch (err) {
       await db.run(
         `UPDATE email_sendung SET versuche = ${placeholderAt(db.dialect, 1)}, status = 'FEHLER' WHERE id = ${placeholderAt(db.dialect, 2)}`,
