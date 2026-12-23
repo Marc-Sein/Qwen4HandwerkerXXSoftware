@@ -1,0 +1,12 @@
+import { DatabaseSync } from 'node:sqlite';
+const db = new DatabaseSync('C:/Users/mArcsein/Documents/Strata/Workspace/Qwen4HandwerkerXXSoftware/data/handwerkspro.sqlite', { readOnly: true });
+const r = db.prepare('SELECT DISTINCT kunde_id FROM rechnung ORDER BY kunde_id').all();
+console.log('kunde_id in LIVE-rechnung:', JSON.stringify(r.map((x) => x.kunde_id)));
+const minImport = db.prepare("SELECT MIN(id) n FROM kunde WHERE erstellt_von='IMPORT'").get().n;
+const maxOrig = db.prepare("SELECT MAX(id) n FROM kunde WHERE erstellt_von<>'IMPORT'").get().n;
+console.log('Original-Kunden id-Bereich bis:', maxOrig, '| Import-Kunden ab:', minImport);
+const liveZuImport = db.prepare('SELECT COUNT(*) n FROM rechnung WHERE kunde_id >= ?').get(minImport).n;
+console.log('Live-Rechnungen zu Import-Kunden:', liveZuImport, '(muss 0 sein -> Dashboard-Saldo leer)');
+const offeneLive = db.prepare("SELECT COUNT(*) n FROM rechnung WHERE status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT') AND zahlungsstatus <> 'BEZAHLT' AND nummer IS NOT NULL").get().n;
+console.log('Offene Live-Rechnungen (Dashboard zaehlt diese):', offeneLive);
+db.close();
