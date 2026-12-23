@@ -164,6 +164,8 @@ export function FeldSheet({
   const rechnungAusNotizen = async () => {
     setBusy(true);
     try {
+      // zeitUEbernahme: gebuchte Arbeitszeiten des Termins wandern serverseitig
+      // als Positionen mit (Stundensatz aus den Einstellungen) — KALENDER-PLAN P2.2.
       await api("/api/rechnungen", "POST", {
         kundeId: termin.kunde_id,
         terminIds: [termin.id],
@@ -174,6 +176,7 @@ export function FeldSheet({
           einzelpreis: n.preis ?? 0,
           ustSatz: 19,
         })),
+        zeitUEbernahme: true,
       });
       toast("Rechnungsentwurf angelegt — im Büro fertiggestellt.");
       onSchliessen();
@@ -334,11 +337,11 @@ export function FeldSheet({
             variante="bernstein"
             icon={Receipt}
             lade={busy}
-            disabled={notizen.length === 0}
+            disabled={notizen.length === 0 && zeiten.filter((z) => z.beendet !== null).length === 0}
             onClick={() => void rechnungAusNotizen()}
             className="flex-1"
           >
-            Rechnung aus Notizen
+            Rechnung aus Notizen & Zeiten
           </Button>
           <Button variante="sekundaer" lade={busy} onClick={() => void abschliessen()} className="flex-1">
             Termin abschließen

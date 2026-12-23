@@ -1,13 +1,17 @@
-/** Rechnungen — das Schreibprogramm: das Blatt in Vollansicht, wie in einem Textverarbeitungsprogramm. */
+/** Rechnungen — das Schreibprogramm: das Blatt in Vollansicht, wie in einem Textverarbeitungsprogramm.
+ *  Seit 23.12.2026 dasselbe Blatt fuer Angebote (umschaltbar) — "fast identisch,
+ *  arbeitstechnisch zusammen gehoert" (Entscheidung des Nutzers). */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bold, Italic, List, Trash2, Underline } from "lucide-react";
+import { Bold, Check, Italic, List, Trash2, Underline, X } from "lucide-react";
 import { api } from "../api";
-import { money } from "../format";
+import { datum, money } from "../format";
+import { navigate } from "../router";
 import {
   BestaetigungsDialog,
   Button,
   Feld,
   IconButton,
+  Segmented,
   Skeleton,
   StatusPill,
   eingabeKlasse,
@@ -15,9 +19,12 @@ import {
 } from "../ui";
 import type { AnsichtProps, Kunde } from "./types";
 
+export type BlattArt = "RECHNUNG" | "ANGEBOT";
+
 export default function Rechnungen({ query }: AnsichtProps) {
   const [kunden, setKunden] = useState<Kunde[]>([]);
   const [laden, setLaden] = useState(true);
+  const [art, setArt] = useState<BlattArt>(query.get("art") === "ANGEBOT" ? "ANGEBOT" : "RECHNUNG");
   const [editId, setEditId] = useState<number | null>(query.get("edit") ? Number(query.get("edit")) : null);
 
   useEffect(() => {
@@ -27,16 +34,58 @@ export default function Rechnungen({ query }: AnsichtProps) {
       .finally(() => setLaden(false));
   }, []);
 
+  const istAngebot = art === "ANGEBOT";
+  const titel =
+    editId === null
+      ? istAngebot
+        ? "Angebot schreiben"
+        : "Rechnung schreiben"
+      : istAngebot
+        ? "Angebot überarbeiten"
+        : "Rechnung überarbeiten";
+
+  const waehleArt = (wahl: string) => {
+    const artNeu: BlattArt = wahl === "ANGEBOT" ? "ANGEBOT" : "RECHNUNG";
+    setArt(artNeu);
+    setEditId(null);
+    navigate("rechnungen", artNeu === "ANGEBOT" ? { art: "ANGEBOT" } : undefined);
+  };
+
+  const oeffneAngebot = (id: number) => {
+    setArt("ANGEBOT");
+    setEditId(id);
+    navigate("rechnungen", { art: "ANGEBOT", edit: String(id) });
+  };
+
+  const oeffneRechnung = (id: number) => {
+    setArt("RECHNUNG");
+    setEditId(id);
+    navigate("rechnungen", { edit: String(id) });
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[15px] font-semibold tracking-tight">
-          {editId === null ? "Rechnung schreiben" : "Rechnung überarbeiten"}
-        </p>
+        <p className="text-[15px] font-semibold tracking-tight">{titel}</p>
+        <Segmented
+          wert={art}
+          ariaLabel="Rechnung oder Angebot"
+          optionen={[
+            { wert: "RECHNUNG", titel: "Rechnung" },
+            { wert: "ANGEBOT", titel: "Angebot" },
+          ]}
+          onWaehle={(w) => waehleArt(w)}
+        />
         <span className="flex-1" />
         {editId !== null && (
-          <Button variante="sekundaer" onClick={() => setEditId(null)}>
-            Neue Rechnung
+          <Button
+            variante="sekundaer"
+            onClick={() => {
+              setEditId(null);
+              navigate("rechnungen", istAngebot ? { art: "ANGEBOT" } : undefined);
+            }}
+          >
+            {istAngebot ? "Neues Angebot" : "Neue Rechnung"}
           </Button>
         )}
       </div>
@@ -44,12 +93,17 @@ export default function Rechnungen({ query }: AnsichtProps) {
       {laden ? (
         <Skeleton anzahl={2} hoehe="h-24" />
       ) : (
-        <RechnungsEditor
-          kunden={kunden}
-          query={query}
-          bearbeitungId={editId}
-          onGespeichert={setEditId}
-        />
+        <>
+          <RechnungsEditor
+            kunden={kunden}
+            query={query}
+            bearbeitungId={editId}
+            art={art}
+            onGespeichert={setEditId}
+            onOeffneRechnung={oeffneRechnung}
+          />
+          {istAngebot && editId === null && <AngebotListe onOeffnen={oeffneAngebot} />}
+        </>
       )}
     </div>
   );
@@ -120,14 +174,20 @@ function RechnungsEditor({
   kunden,
   query,
   bearbeitungId,
+  art,
   onGespeichert,
+  onOeffneRechnung,
 }: {
   kunden: Kunde[];
   query: URLSearchParams;
   bearbeitungId: number | null;
+  art: BlattArt;
   onGespeichert: (id: number | null) => void;
+  onOeffneRechnung: (id: number) => void;
 }) {
   const toast = useToast();
+  const apiBase = art === "ANGEBOT" ? "/api/angebote" : "/api/rechnungen";
+  const dokWort = art === "ANGEBOT" ? "Angebot" : "Rechnung";
   const [kundeId, setKundeId] = useState("");
   const [datum, setDatum] = useState("");
   const [faellig, setFaellig] = useState("");
@@ -141,6 +201,8 @@ function RechnungsEditor({
   const [gate, setGate] = useState(false);
   const [nummer, setNummer] = useState<string | null>(null);
   const [schreibbar, setSchreibbar] = useState(true);
+  const [dokumentStatus, setDokumentStatus] = useState("ENTWURF");
+  const [umgewandeltIn, setUmgewandeltIn] = useState<number | null>(null);
   const [empfaangerText, setEmpfaangerText] = useState("");
   const [sucheOffen, setSucheOffen] = useState(false);
   const briefRef = useRef<HTMLDivElement>(null);
@@ -149,16 +211,20 @@ function RechnungsEditor({
     setFehler(null);
     api<Firmenkopf>("/api/einstellungen/firma").then(setFirma).catch(() => {});
     if (bearbeitungId !== null) {
-      api<Record<string, unknown>>(`/api/rechnungen/${bearbeitungId}`)
+      api<Record<string, unknown>>(`${apiBase}/${bearbeitungId}`)
         .then((d) => {
-          const r = (d.rechnung ?? {}) as Record<string, unknown>;
-          setSchreibbar(String(r.status ?? "ENTWURF") === "ENTWURF");
+          const r = (d.rechnung ?? d.angebot ?? {}) as Record<string, unknown>;
+          const status = String(r.status ?? "ENTWURF");
+          setDokumentStatus(status);
+          setSchreibbar(status === "ENTWURF");
           setKundeId(String(r.kunde_id ?? ""));
           setDatum(String(r.datum ?? "").slice(0, 10));
-          setFaellig(String(r.faellig ?? "").slice(0, 10));
+          setFaellig(String(r.faellig ?? r.gueltig_bis ?? "").slice(0, 10));
           setLeistung(String(r.leistung_datum ?? "").slice(0, 10));
           setBriefHtml(String(r.brief ?? ""));
           setNummer(String(r.nummer ?? "") || null);
+          const umgewandelt = d.umgewandelt_in_rechnung as { id?: number } | null | undefined;
+          setUmgewandeltIn(umgewandelt?.id ?? null);
           setPositionen(
             ((d.positionen as Array<Record<string, unknown>>) ?? []).map((p) => ({
               beschreibung: String(p.beschreibung ?? ""),
@@ -169,9 +235,11 @@ function RechnungsEditor({
           );
           setGeladen(true);
         })
-        .catch((e) => toast(e instanceof Error ? e.message : "Rechnung konnte nicht geladen werden.", true));
+        .catch((e) => toast(e instanceof Error ? e.message : `${dokWort} konnte nicht geladen werden.`, true));
     } else {
       setSchreibbar(true);
+      setDokumentStatus("ENTWURF");
+      setUmgewandeltIn(null);
       const heute = new Date().toISOString().slice(0, 10);
       const spaeter = new Date(`${heute}T00:00:00Z`);
       spaeter.setUTCDate(spaeter.getUTCDate() + 14);
@@ -185,7 +253,7 @@ function RechnungsEditor({
       setPositionen([{ beschreibung: titel, menge: "1", einzelpreis: "", ustSatz: "19" }]);
       setGeladen(true);
     }
-  }, [bearbeitungId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bearbeitungId, art]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Brief-Fläche befüllen, sobald der Inhalt geladen ist — uncontrolled, damit der
   // Cursor beim Tippen springt-frei bleibt.
@@ -258,32 +326,101 @@ function RechnungsEditor({
         }));
       if (!kundeId) throw new Error("Bitte einen Empfänger wählen.");
       if (pos.length === 0) throw new Error("Mindestens eine Position mit Text nötig.");
-      const body = {
+      const body: Record<string, unknown> = {
         kundeId: Number(kundeId),
         datum: datum || undefined,
-        faellig: faellig || undefined,
-        leistungDatums: leistung || undefined,
         brief: briefRef.current?.innerHTML ?? briefHtml,
         positionen: pos,
       };
+      if (art === "ANGEBOT") {
+        body.gueltigBis = faellig || undefined;
+      } else {
+        body.faellig = faellig || undefined;
+        body.leistungDatums = leistung || undefined;
+      }
       let id = bearbeitungId;
       if (id === null) {
         const terminIds = query.get("termin") ? [Number(query.get("termin"))] : undefined;
-        const r = await api<{ id: number }>("/api/rechnungen", "POST", { ...body, terminIds });
+        const r = await api<{ id: number }>(apiBase, "POST", { ...body, terminIds });
         id = r.id;
         onGespeichert(id);
       } else {
-        await api<unknown>(`/api/rechnungen/${id}`, "PUT", body);
+        await api<unknown>(`${apiBase}/${id}`, "PUT", body);
       }
       if (finalisieren) {
-        await api<{ nummer: string }>(`/api/rechnungen/${id}/finalisieren`, "POST", {});
-        toast("Rechnung finalisiert.");
+        await api<{ nummer: string }>(`${apiBase}/${id}/finalisieren`, "POST", {});
+        toast(`${dokWort} finalisiert.`);
         setSchreibbar(false);
+        setDokumentStatus("FINALISIERT");
       } else {
         toast("Entwurf gespeichert.");
       }
     } catch (e) {
       setFehler(e instanceof Error ? e.message : "Speichern fehlgeschlagen.");
+    } finally {
+      setLade(false);
+    }
+  };
+
+  /** Gebuchte Arbeitszeiten des Termins als Positionen ins Blatt holen. */
+  const zeitUebernehmen = async () => {
+    const terminId = query.get("termin");
+    if (!terminId) return;
+    setLade(true);
+    try {
+      const r = await api<{ positionen: Array<{ beschreibung: string; menge: number; einzelpreis: number; ustSatz: number }>; dauer_minuten: number }>(
+        `/api/termine/${terminId}/zeit-positionen`,
+      );
+      if (r.positionen.length === 0) {
+        toast("Für diesen Termin sind keine gebuchten Zeiten vorhanden.", true);
+        return;
+      }
+      setPositionen((ps) => [
+        ...ps,
+        ...r.positionen.map((p) => ({
+          beschreibung: p.beschreibung,
+          menge: String(p.menge),
+          einzelpreis: String(p.einzelpreis),
+          ustSatz: String(p.ustSatz),
+        })),
+      ]);
+      toast(`${r.positionen.length} Zeitposition${r.positionen.length === 1 ? "" : "en"} übernommen.`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Zeiten konnten nicht übernommen werden.", true);
+    } finally {
+      setLade(false);
+    }
+  };
+
+  /** Angebot: Entschluss festhalten (nur nach dem Finalisieren). */
+  const entscheide = async (entscheid: "ANGENOMMEN" | "ABGELEHNT") => {
+    if (bearbeitungId === null) return;
+    setLade(true);
+    try {
+      await api(`/api/angebote/${bearbeitungId}/entscheid`, "POST", { entscheid });
+      setDokumentStatus(entscheid);
+      toast(entscheid === "ANGENOMMEN" ? "Angebot angenommen." : "Angebot abgelehnt.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Entschluss konnte nicht gespeichert werden.", true);
+    } finally {
+      setLade(false);
+    }
+  };
+
+  /** Angebot: in einen neuen Rechnungsentwurf umwandeln und dort öffnen. */
+  const umwandeln = async () => {
+    if (bearbeitungId === null) return;
+    setLade(true);
+    try {
+      const r = await api<{ rechnungId: number; nummer: string }>(
+        `/api/angebote/${bearbeitungId}/umwandeln`,
+        "POST",
+        {},
+      );
+      toast(`Rechnungsentwurf ${r.nummer} angelegt.`);
+      onOeffneRechnung(r.rechnungId);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Umwandlung fehlgeschlagen.", true);
     } finally {
       setLade(false);
     }
@@ -417,14 +554,21 @@ function RechnungsEditor({
           </div>
           <div className="flex-1 space-y-0.5 text-[12px] text-muted">
             <p>
-              Rechnungsnr.: <span className="text-ink">{nummer ?? "…"}</span>
+              {art === "ANGEBOT" ? "Angebotsnr." : "Rechnungsnr."}: <span className="text-ink">{nummer ?? "…"}</span>
             </p>
             <p>
-              Rechnungsdatum: <span className="text-ink">{datum ? datum.split("-").reverse().join(".") : ""}</span>
+              {art === "ANGEBOT" ? "Angebotsdatum" : "Rechnungsdatum"}:{" "}
+              <span className="text-ink">{datum ? datum.split("-").reverse().join(".") : ""}</span>
             </p>
-            <p>
-              Leistungsdatum: <span className="text-ink">{leistung ? leistung.split("-").reverse().join(".") : ""}</span>
-            </p>
+            {art === "ANGEBOT" ? (
+              <p>
+                Gültig bis: <span className="text-ink">{faellig ? faellig.split("-").reverse().join(".") : "…"}</span>
+              </p>
+            ) : (
+              <p>
+                Leistungsdatum: <span className="text-ink">{leistung ? leistung.split("-").reverse().join(".") : ""}</span>
+              </p>
+            )}
             <p>
               Kundennummer: <span className="text-ink">{kunde?.nummer ?? ""}</span>
             </p>
@@ -432,7 +576,7 @@ function RechnungsEditor({
         </div>
 
         <p className="mt-5 text-[14px] font-semibold tracking-tight">
-          Rechnung{nummer ? ` Nr. ${nummer}` : ""} — {erstePos?.beschreibung ?? ""}
+          {dokWort}{nummer ? ` Nr. ${nummer}` : ""} — {erstePos?.beschreibung ?? ""}
         </p>
 
         <table className="mt-3 w-full border-collapse text-[12.5px]">
@@ -548,16 +692,48 @@ function RechnungsEditor({
       <div className="flex flex-wrap items-center gap-2">
         {schreibbar ? (
           <>
-            <Button variante="sekundaer" lade={lade} onClick={() => speichern(false)}>
+            {art === "ANGEBOT" && query.get("termin") && (
+              <Button variante="sekundaer" lade={lade} onClick={() => void zeitUebernehmen()}>
+                Zeiten übernehmen
+              </Button>
+            )}
+            <Button variante="sekundaer" lade={lade} onClick={() => void speichern(false)}>
               Entwurf speichern
             </Button>
             <Button lade={lade} onClick={finalisierenKlick}>
               Finalisieren
             </Button>
           </>
+        ) : art === "ANGEBOT" ? (
+          <>
+            <StatusPill status={dokumentStatus} />
+            {dokumentStatus === "FINALISIERT" && (
+              <>
+                <Button variante="sekundaer" icon={Check} lade={lade} onClick={() => void entscheide("ANGENOMMEN")}>
+                  Angenommen
+                </Button>
+                <Button variante="sekundaer" icon={X} lade={lade} onClick={() => void entscheide("ABGELEHNT")}>
+                  Abgelehnt
+                </Button>
+                <Button lade={lade} onClick={() => void umwandeln()}>
+                  In Rechnung umwandeln
+                </Button>
+              </>
+            )}
+            {dokumentStatus === "ANGENOMMEN" && (
+              <Button lade={lade} onClick={() => void umwandeln()}>
+                In Rechnung umwandeln
+              </Button>
+            )}
+            {dokumentStatus === "UMGEWANDELT" && umgewandeltIn !== null && (
+              <Button variante="sekundaer" onClick={() => onOeffneRechnung(umgewandeltIn)}>
+                Rechnung öffnen
+              </Button>
+            )}
+          </>
         ) : (
           <>
-            <StatusPill status="FINALISIERED" />
+            <StatusPill status={dokumentStatus} />
             <a
               href={`/api/druck/rechnung/${bearbeitungId ?? ""}/pdf`}
               className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
@@ -579,7 +755,7 @@ function RechnungsEditor({
       <BestaetigungsDialog
         offen={gate}
         titel="Pflichtangaben fehlen noch"
-        text={`Für eine ordnungsgemäße Rechnung fehlen: ${fehlend.map((f) => f.text).join(", ")}.`}
+        text={`Für ${art === "ANGEBOT" ? "ein ordnungsgemäßes Angebot" : "eine ordnungsgemäße Rechnung"} fehlen: ${fehlend.map((f) => f.text).join(", ")}.`}
         bestaetigenLabel="Trotzdem finalisieren"
         lade={lade}
         onAbbrechen={() => setGate(false)}
@@ -589,5 +765,68 @@ function RechnungsEditor({
         }}
       />
     </>
+  );
+}
+
+/* ---------------------------------------------------------------- Angebotsliste */
+
+interface AngebotZeileFront {
+  id: number;
+  nummer: string | null;
+  kunde_vorname?: string;
+  kunde_nachname?: string;
+  datum: string;
+  gueltig_bis: string | null;
+  status: string;
+  brutto: number;
+  umgewandelt_in_rechnung: number | null;
+}
+
+/** Kompakte Liste vorhandener Angebote (nur im Angebots-Modus, ohne Blatt). */
+function AngebotListe({ onOeffnen }: { onOeffnen: (id: number) => void }) {
+  const [eintraege, setEintraege] = useState<AngebotZeileFront[] | null>(null);
+  const [fehler, setFehler] = useState(false);
+
+  useEffect(() => {
+    api<AngebotZeileFront[]>("/api/angebote")
+      .then(setEintraege)
+      .catch(() => setFehler(true));
+  }, []);
+
+  if (fehler) return null;
+  if (eintraege === null) return <Skeleton anzahl={2} hoehe="h-16" />;
+  if (eintraege.length === 0) {
+    return (
+      <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-muted">
+        Noch keine Angebote — oben links auf „Angebot" umschalten und schreiben.
+      </p>
+    );
+  }
+
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-3 shadow-card">
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Vorhandene Angebote</p>
+      <ul className="divide-y divide-line/60">
+        {eintraege.map((a) => (
+          <li key={a.id} className="flex items-center gap-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-medium text-ink">
+                {a.nummer ?? "Entwurf"} — {a.kunde_vorname} {a.kunde_nachname}
+              </p>
+              <p className="text-[11.5px] text-muted">
+                {datum(String(a.datum))}
+                {a.gueltig_bis ? ` · gültig bis ${datum(String(a.gueltig_bis))}` : ""}
+                {a.umgewandelt_in_rechnung ? " · in Rechnung gewandelt" : ""}
+              </p>
+            </div>
+            <span className="text-[12.5px] font-semibold text-ink">{money(a.brutto)}</span>
+            <StatusPill status={a.status} />
+            <Button klein variante="sekundaer" onClick={() => onOeffnen(a.id)}>
+              Öffnen
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -43,8 +43,10 @@ Aufwand, damit jeder Schritt fuer sich allein Wert liefert.
 
 1. **Ressourcen-Planung**: mehrere Handwerker, Farbspalten pro Person,
    Kapazitaetsbalken pro Tag; Ueberbuchung sichtbar machen.
-2. **Zeiterfassung aus Terminen**: Ist-Zeit am Termin nachtragen und als
-   Positionsvorlage in die Rechnung uebernehmen.
+2. **Zeiterfassung aus Terminen**: ERLEDIGT (0.16.0) — Ist-Zeit am Termin
+   nachtragen (Start/Stop oder manuell) und als Positionsvorlage in Rechnung
+   oder Angebot uebernehmen (`zeitUEbernahme`; Stundensatz aus den
+   Einstellungen). Button im Außendienst-Blatt: „Rechnung aus Notizen & Zeiten".
 3. **Kunden-Selbstbuchung**: oeffentliche Buchungsseite mit Token-Link;
    schreibt Termin und erscheint im CalDAV-Export.
 4. **Offline-first**: Termine im Cache der PWA-Shell, Schreib-Queue bei
@@ -57,7 +59,10 @@ Aufwand, damit jeder Schritt fuer sich allein Wert liefert.
 ## P3 — Ausbau
 
 1. **Auslastungs-Analyse**: Buchungsgrad pro Woche/Monat als Chart im Dashboard.
-2. **Angebote**: eigenes Modul; Termin -> Angebot -> Rechnung als Kette.
+2. **Angebote**: ERLEDIGT (0.16.0) — bewusst nicht als eigenes Modul, sondern
+   im Rechnungs-Modul (Entscheidung: „arbeitstechnisch zusammen, fast
+   identisch"): Termin -> Angebot -> Rechnung als Kette; eigenes Praefix,
+   Entschluss Angenommen/Abgelehnt, Umwandlung in einen Rechnungsentwurf.
 3. **Wartungsvertraege**: automatische Folge-Termine nach Erledigung.
 4. **Fotos/Anhaenge am Termin** (Baufortschritt) — angehangt an das
    Dokumenten-Modul.

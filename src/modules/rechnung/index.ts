@@ -1,5 +1,8 @@
 /**
- * Modul "Rechnung" (Phase 3, Plan Kap. 4.2/4.3): Rechnungsmodus.
+ * Modul "Rechnung" (Phase 3, Plan Kap. 4.2/4.3): Rechnungsmodus — und seit
+ * 23.12.2026 auch das Angebots-Blatt (Entscheidung: Angebote und Rechnungen
+ * sind dasselbe Blatt, das man schreibt — "fast identisch", Deshalb lebt
+ * das Angebot im selben Modul mit eigenen Tabellen).
  *
  * - POST /api/rechnungen               — Entwurf anlegen (Kunde aus Termin oder direkt)
  * - GET  /api/rechnungen[?status=…&ueberfaellig=1]
@@ -9,6 +12,24 @@
  *        => Nummer aus dem Kernel-Nummern-Service (Transaktion + Zeilen-Sperre),
  *           Snapshots (Kunde/Firma) eingefroren, Event RechnungFinalisiert ans
  *           Ampelsystem (Termin rot => gelb), Audit je Nummernvergabe.
+ * - POST /api/rechnungen (und /api/angebote) mit zeitUEbernahme: true
+ *        => gebuchte Arbeitszeiten der Termine (zeit_eintrag, KALENDER-PLAN
+ *           P2.2) werden als Positionen übernommen (Stundensatz/USt aus
+ *           Einstellungen).
+ * - GET  /api/termine/:id/zeit-positionen — Vorschau: gebuchte Zeiten als
+ *        fertige positions-Zeilen ( fuer den "Zeit uebernehmen"-Knopf ).
+ *
+ * Angebote (gleicher Blatt-Workflow, eigene Nummerierung mit Praefix aus
+ * Einstellungen, Standard "AN"):
+ * - POST /api/angebote                 — Entwurf (kundeId/terminIds, Positionen)
+ * - GET  /api/angebote[?status=…]      — Liste
+ * - GET  /api/angebote/:id             — Details
+ * - PUT  /api/angebote/:id             — Entwurf aendern (finalisiert: 409)
+ * - POST /api/angebote/:id/finalisieren — Snapshots einfrieren (kein Ampel-Event)
+ * - POST /api/angebote/:id/entscheid   — { entscheid: ANGENOMMEN|ABGELEHNT }
+ * - POST /api/angebote/:id/umwandeln   — => Rechnungsentwurf mit denselben
+ *        Daten (Kunde, Termine, Positionen, Brief); Angebot => UMGEWANDELT,
+ *        Rechnung traegt angebot_id.
  *
  * GoBD-Regeln: Entwurf hat keine echte Nummer ("ENTWURF"); finalisiert wird nie
  * editiert/gelöscht — Korrekturen laufen später über Gutschriften.
@@ -17,17 +38,23 @@ import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import type { Db } from "../../kernel/db/driver.js";
 import { naechsteNummer } from "../../kernel/numbering/service.js";
 import { holeFirmendaten, type Firmendaten } from "../../kernel/settings/service.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_rechnung.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_rechnung_brief.js";
+import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_rechnung_angebot.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
 const STATUS_WERTE = ["ENTWURF", "FINALISIERT", "VERSENDET", "TEILBEZAHLT", "BEZAHLT", "STORNIERT", "KORRIGIERT"] as const;
+
+const ANGEBOT_STATUS_WERTE = [
+  "ENTWURF", "FINALISIERT", "ANGENOMMEN", "ABGELEHNT", "UMGEWANDELT", "STORNIERT",
+] as const;
 
 const PositionSchema = z.object({
   beschreibung: z.string().min(1).max(500),
@@ -44,7 +71,9 @@ const EntwurfAnlegenSchema = z.object({
   faellig: z.string().regex(NUR_DATUM).optional(),
   notiz: z.string().max(2000).optional(),
   brief: z.string().max(20000).optional(),
-  positionen: z.array(PositionSchema).min(1).max(100),
+  positionen: z.array(PositionSchema).max(100).optional(),
+  /** Gebuchte Arbeitszeiten der Termine als Positionen uebernehmen. */
+  zeitUEbernahme: z.boolean().optional(),
 });
 
 const EntwurfAendernSchema = z.object({
@@ -56,6 +85,31 @@ const EntwurfAendernSchema = z.object({
   notiz: z.string().max(2000).optional(),
   brief: z.string().max(20000).optional(),
   positionen: z.array(PositionSchema).min(1).max(100).optional(),
+});
+
+const AngebotAnlegenSchema = z.object({
+  kundeId: z.coerce.number().int().positive().optional(),
+  terminIds: z.array(z.coerce.number().int().positive()).optional(),
+  datum: z.string().regex(NUR_DATUM).optional(),
+  gueltigBis: z.string().regex(NUR_DATUM).optional(),
+  notiz: z.string().max(2000).optional(),
+  brief: z.string().max(20000).optional(),
+  positionen: z.array(PositionSchema).max(100).optional(),
+  zeitUEbernahme: z.boolean().optional(),
+});
+
+const AngebotAendernSchema = z.object({
+  kundeId: z.coerce.number().int().positive().optional(),
+  terminIds: z.array(z.coerce.number().int().positive()).optional(),
+  datum: z.string().regex(NUR_DATUM).optional(),
+  gueltigBis: z.string().regex(NUR_DATUM).optional(),
+  notiz: z.string().max(2000).optional(),
+  brief: z.string().max(20000).optional(),
+  positionen: z.array(PositionSchema).min(1).max(100).optional(),
+});
+
+const AngebotEntscheidSchema = z.object({
+  entscheid: z.enum(["ANGENOMMEN", "ABGELEHNT"]),
 });
 
 interface Summen {
@@ -91,6 +145,104 @@ function plusTage(iso: string, tage: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * Kunde fuer Entwurf/Angebot ermitteln: direkt oder aus den Terminen
+ * (Rechnungs-/Angebotsmodus ab Termin). Gemeinsame Logik fuer beide Doctype.
+ */
+async function ermittleKundeId(
+  db: Db,
+  kundeId: number | undefined,
+  terminIds: readonly number[],
+): Promise<{ ok: true; kundeId: number } | { ok: false; fehler: string }> {
+  if (terminIds.length > 0) {
+    const termine = await db.all<{ id: number; kunde_id: number }>(
+      `SELECT id, kunde_id FROM termin WHERE id IN (${Array.from({ length: terminIds.length }, (_, i) => placeholderAt(db.dialect, i + 1)).join(", ")})`,
+      terminIds,
+    );
+    if (termine.length !== terminIds.length) {
+      const gefundene = new Set(termine.map((t) => t.id));
+      const fehlend = terminIds.filter((id) => !gefundene.has(id));
+      return { ok: false, fehler: `Termune existieren nicht: ${fehlend.join(", ")}` };
+    }
+    const kundeIds = new Set(termine.map((t) => t.kunde_id));
+    if (kundeIds.size > 1) {
+      return { ok: false, fehler: "Alle Termine müssen zum selben Kunden gehören" };
+    }
+    const terminKunde = termine[0]?.kunde_id;
+    if (terminKunde === undefined) {
+      return { ok: false, fehler: "Kein Kunde ermittelbar" };
+    }
+    if (kundeId !== undefined && kundeId !== terminKunde) {
+      return { ok: false, fehler: "kundeId passt nicht zu den Terminen" };
+    }
+    return { ok: true, kundeId: terminKunde };
+  }
+  if (kundeId === undefined) {
+    return { ok: false, fehler: "kundeId oder terminIds erforderlich" };
+  }
+  return { ok: true, kundeId };
+}
+
+interface ZeitPosition {
+  beschreibung: string;
+  menge: number;
+  einzelpreis: number;
+  ustSatz: number;
+}
+
+/**
+ * Gebuchte Arbeitszeiten (zeit_eintrag aus dem Kalender-Modul) als
+ * Positionsvorlage: eine Position je Termin mit der Zeit in Stunden mal
+ * Stundensatz (Einstellungen: stundensatz / ust_satz). Nur beendete Zeiten
+ * — laufende Zeiten werden nicht fakturiert.
+ */
+async function holeZeitPositionen(
+  db: Db,
+  einstellung: (schluessel: string) => Promise<string>,
+  terminIds: readonly number[],
+): Promise<{ positionen: ZeitPosition[]; dauer_minuten: number }> {
+  if (terminIds.length === 0) return { positionen: [], dauer_minuten: 0 };
+
+  const stundensatzRaw = Number(await einstellung("stundensatz"));
+  const ustSatzRaw = Number(await einstellung("ust_satz"));
+  const stundensatz = Number.isFinite(stundensatzRaw) && stundensatzRaw > 0 ? stundensatzRaw : 0;
+  const ustSatz = Number.isFinite(ustSatzRaw) ? ustSatzRaw : 19;
+
+  const terminZeilen = await db.all<{ id: number; titel: string; beginn: string }>(
+    `SELECT id, titel, beginn FROM termin WHERE id IN (${Array.from({ length: terminIds.length }, (_, i) => placeholderAt(db.dialect, i + 1)).join(", ")})`,
+    terminIds,
+  );
+  const zeitZeilen = await db.all<{ termin_id: number; begunn: string; beendet: string }>(
+    `SELECT termin_id, begunn, beendet FROM zeit_eintrag
+     WHERE termin_id IN (${Array.from({ length: terminIds.length }, (_, i) => placeholderAt(db.dialect, i + 1)).join(", ")})
+       AND beendet IS NOT NULL`,
+    terminIds,
+  );
+
+  const minutenProTermin = new Map<number, number>();
+  for (const z of zeitZeilen) {
+    const minuten = Math.round((new Date(z.beendet).getTime() - new Date(z.begunn).getTime()) / 60000);
+    minutenProTermin.set(z.termin_id, (minutenProTermin.get(z.termin_id) ?? 0) + minuten);
+  }
+
+  const positionen: ZeitPosition[] = [];
+  let gesamtMinuten = 0;
+  for (const t of terminZeilen) {
+    const minuten = minutenProTermin.get(t.id) ?? 0;
+    if (minuten <= 0) continue;
+    gesamtMinuten += minuten;
+    const stunden = Math.round((minuten / 60) * 100) / 100;
+    const datumDeutsch = `${t.beginn.slice(8, 10)}.${t.beginn.slice(5, 7)}.${t.beginn.slice(0, 4)}`;
+    positionen.push({
+      beschreibung: `Arbeitszeit ${t.titel} (${datumDeutsch})`,
+      menge: stunden,
+      einzelpreis: stundensatz,
+      ustSatz,
+    });
+  }
+  return { positionen, dauer_minuten: gesamtMinuten };
+}
+
 interface RechnungZeile {
   id: number;
   brief: string;
@@ -104,6 +256,27 @@ interface RechnungZeile {
   druck_status: string;
   zahlungsstatus: string;
   mahnstufe: number;
+  kunde_snapshot: string | null;
+  firma_snapshot: string | null;
+  netto: number;
+  ust: number;
+  brutto: number;
+  waehrung: string;
+  notiz: string;
+  erstellt_von: string;
+  erstellt_am: string;
+  finalisiert_am: string | null;
+}
+
+interface AngebotZeile {
+  id: number;
+  brief: string;
+  nummer: string | null;
+  jahr: number | null;
+  kunde_id: number;
+  datum: string;
+  gueltig_bis: string | null;
+  status: string;
   kunde_snapshot: string | null;
   firma_snapshot: string | null;
   netto: number;
@@ -131,35 +304,11 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     const e = parsed.data;
     const wer = req.benutzer?.name ?? "unbekannt";
 
-    // Kunde ermitteln: direkt oder aus dem ersten Termin (Rechnungsmodus ab Termin)
-    let kundeId = e.kundeId;
+    // Kunde ermitteln: direkt oder aus den Terminen (Rechnungsmodus ab Termin)
     const terminIds = e.terminIds ?? [];
-    if (terminIds.length > 0) {
-      const termine = await db.all<{ id: number; kunde_id: number }>(
-        `SELECT id, kunde_id FROM termin WHERE id IN (${Array.from({ length: terminIds.length }, (_, i) => placeholderAt(db.dialect, i + 1)).join(", ")})`,
-        terminIds,
-      );
-      if (termine.length !== terminIds.length) {
-        const gefundene = new Set(termine.map((t) => t.id));
-        const fehlend = terminIds.filter((id) => !gefundene.has(id));
-        return reply.code(400).send({ fehler: `Termune existieren nicht: ${fehlend.join(", ")}` });
-      }
-      const kundeIds = new Set(termine.map((t) => t.kunde_id));
-      if (kundeIds.size > 1) {
-        return reply.code(400).send({ fehler: "Alle Termine müssen zum selben Kunden gehören" });
-      }
-      const terminKunde = termine[0]?.kunde_id;
-      if (terminKunde === undefined) {
-        return reply.code(400).send({ fehler: "Kein Kunde ermittelbar" });
-      }
-      if (kundeId !== undefined && kundeId !== terminKunde) {
-        return reply.code(400).send({ fehler: "kundeId passt nicht zu den Terminen" });
-      }
-      kundeId = terminKunde;
-    }
-    if (kundeId === undefined) {
-      return reply.code(400).send({ fehler: "kundeId oder terminIds erforderlich" });
-    }
+    const ermittlung = await ermittleKundeId(db, e.kundeId, terminIds);
+    if (!ermittlung.ok) return reply.code(400).send({ fehler: ermittlung.fehler });
+    const kundeId = ermittlung.kundeId;
 
     const kunde = await db.one<{ id: number }>(
       `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
@@ -167,11 +316,32 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     );
     if (!kunde) return reply.code(400).send({ fehler: `Kunde ${kundeId} existiert nicht` });
 
+    // Positionen: eigene — und optional die gebuchten Arbeitszeiten der
+    // Termine (zeitUEbernahme; KALENDER-PLAN P2.2: Ist-Zeit als Positionsvorlage).
+    const positionen = [...(e.positionen ?? [])];
+    if (positionen.length === 0 && !e.zeitUEbernahme) {
+      return reply.code(400).send({
+        fehler:
+          "Ungültige Angaben (positionen mit beschreibung/menge/einzelpreis/ustSatz erforderlich — oder zeitUEbernahme: true)",
+      });
+    }
+    let zeitMinuten = 0;
+    if (e.zeitUEbernahme && terminIds.length > 0) {
+      const zeit = await holeZeitPositionen(db, einstellung, terminIds);
+      positionen.push(...zeit.positionen);
+      zeitMinuten = zeit.dauer_minuten;
+    }
+    if (positionen.length === 0) {
+      return reply
+        .code(400)
+        .send({ fehler: "Keine Positionen — fuer die Termine sind keine gebuchten Zeiten vorhanden" });
+    }
+
     const datum = e.datum ?? heuteIso();
     const faelligkeitTage = Number(await einstellung("faelligkeit_tage"));
     const faellig = e.faellig ?? plusTage(datum, Number.isFinite(faelligkeitTage) && faelligkeitTage > 0 ? faelligkeitTage : 14);
     const jahr = Number(datum.slice(0, 4));
-    const summen = berechneSummen(e.positionen);
+    const summen = berechneSummen(positionen);
     const praefix = (await einstellung("praefix_rechnung")).trim() || "HN";
 
     const angelegt = await db.transaction(async (tx) => {
@@ -190,7 +360,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       );
       const neueId = inserted?.id ?? 0;
       let posNr = 1;
-      for (const p of e.positionen) {
+      for (const p of positionen) {
         await tx.run(
           `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
            VALUES (${placeholders(db.dialect, 6)})`,
@@ -213,7 +383,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       benutzer: wer,
       aktion: "RECHNUNG_ANLEGEN",
       objekt: `rechnung:${id}`,
-      detail: { kundeId, summen },
+      detail: { kundeId, summen, zeitMinuten },
     });
     return reply.code(201).send({ id, nummer: angelegt.nummer, status: "ENTWURF", ...summen });
   });
@@ -479,6 +649,459 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
 
     return { id, nummer: vergabe.nummer, status: "FINALISIERT", finalisiert_am: nowIso() };
   });
+
+  // ---- Gebuchte Zeiten als Positionsvorlage (Vorschau fuer den Editor) ----
+  app.get<{ Params: { id: string } }>("/api/termine/:id/zeit-positionen", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige Termin-ID" });
+    }
+    const termin = await db.one<{ id: number }>(
+      `SELECT id FROM termin WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!termin) return reply.code(404).send({ fehler: "Termin nicht gefunden" });
+    const ergebnis = await holeZeitPositionen(db, einstellung, [id]);
+    return { termin_id: id, ...ergebnis };
+  });
+
+  // ==================== Angebote ====================
+  // Gleiches Blatt wie die Rechnung (Entscheidung 23.12.2026), eigene
+  // Tabellen + eigene Nummerierung (Praefix aus Einstellungen, Standard "AN").
+
+  // ---- Angebot: Entwurf anlegen ----
+  app.post("/api/angebote", async (req, reply) => {
+    const parsed = AngebotAnlegenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        fehler:
+          "Ungültige Angaben (positionen mit beschreibung/menge/einzelpreis/ustSatz erforderlich — oder zeitUEbernahme: true)",
+        details: parsed.error.issues.map((i) => ({ feld: i.path.join("."), fehler: i.message })),
+      });
+    }
+    const e = parsed.data;
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    const terminIds = e.terminIds ?? [];
+    const ermittlung = await ermittleKundeId(db, e.kundeId, terminIds);
+    if (!ermittlung.ok) return reply.code(400).send({ fehler: ermittlung.fehler });
+    const kundeId = ermittlung.kundeId;
+
+    const kunde = await db.one<{ id: number }>(
+      `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+      [kundeId],
+    );
+    if (!kunde) return reply.code(400).send({ fehler: `Kunde ${kundeId} existiert nicht` });
+
+    const positionen = [...(e.positionen ?? [])];
+    if (positionen.length === 0 && !e.zeitUEbernahme) {
+      return reply.code(400).send({
+        fehler:
+          "Ungültige Angaben (positionen mit beschreibung/menge/einzelpreis/ustSatz erforderlich — oder zeitUEbernahme: true)",
+      });
+    }
+    let zeitMinuten = 0;
+    if (e.zeitUEbernahme && terminIds.length > 0) {
+      const zeit = await holeZeitPositionen(db, einstellung, terminIds);
+      positionen.push(...zeit.positionen);
+      zeitMinuten = zeit.dauer_minuten;
+    }
+    if (positionen.length === 0) {
+      return reply
+        .code(400)
+        .send({ fehler: "Keine Positionen — fuer die Termine sind keine gebuchten Zeiten vorhanden" });
+    }
+
+    const datum = e.datum ?? heuteIso();
+    const jahr = Number(datum.slice(0, 4));
+    const summen = berechneSummen(positionen);
+    const praefix = (await einstellung("praefix_angebot")).trim() || "AN";
+
+    const angelegt = await db.transaction(async (tx) => {
+      const vergabe = await naechsteNummer(tx, jahr, praefix);
+      const inserted = await tx.one<{ id: number }>(
+        `INSERT INTO angebot (kunde_id, datum, gueltig_bis, jahr, netto, ust, brutto,
+                               waehrung, notiz, brief, nummer, erstellt_von, erstellt_am, status)
+         VALUES (${placeholders(db.dialect, 13)}, 'ENTWURF')
+         RETURNING id`,
+        [
+          kundeId, datum, e.gueltigBis ?? null, jahr,
+          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "", e.brief ?? "",
+          vergabe.nummer, wer, nowIso(),
+        ],
+      );
+      const neueId = inserted?.id ?? 0;
+      let posNr = 1;
+      for (const p of positionen) {
+        await tx.run(
+          `INSERT INTO angebotspost (angebot_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
+           VALUES (${placeholders(db.dialect, 6)})`,
+          [neueId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz],
+        );
+        posNr += 1;
+      }
+      for (const terminId of terminIds) {
+        await tx.run(
+          `INSERT INTO angebot_termin (angebot_id, termin_id) VALUES (${placeholders(db.dialect, 2)})
+           ON CONFLICT DO NOTHING`,
+          [neueId, terminId],
+        );
+      }
+      return { id: neueId, nummer: vergabe.nummer };
+    });
+    const id = angelegt.id;
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "ANGEBOT_ANLEGEN",
+      objekt: `angebot:${id}`,
+      detail: { kundeId, summen, zeitMinuten },
+    });
+    return reply.code(201).send({ id, nummer: angelegt.nummer, status: "ENTWURF", ...summen });
+  });
+
+  // ---- Angebot: Liste ----
+  app.get("/api/angebote", async (req, reply) => {
+    const query = req.query as { status?: string };
+    const status = typeof query.status === "string" ? query.status.trim().toUpperCase() : "";
+    if (status.length > 0 && !(ANGEBOT_STATUS_WERTE as readonly string[]).includes(status)) {
+      return reply.code(400).send({ fehler: `Unbekannter Status: ${status}` });
+    }
+    const params: unknown[] = [];
+    if (status.length > 0) params.push(status);
+    const where = status.length > 0 ? `WHERE a.status = ${placeholderAt(db.dialect, 1)}` : "";
+    return db.all(
+      `SELECT a.id, a.nummer, a.jahr, a.kunde_id, a.datum, a.gueltig_bis, a.status,
+              a.netto, a.ust, a.brutto, a.waehrung, a.notiz,
+              a.erstellt_von, a.erstellt_am, a.finalisiert_am,
+              k.vorname AS kunde_vorname, k.nachname AS kunde_nachname,
+              r.id AS umgewandelt_in_rechnung
+       FROM angebot a JOIN kunde k ON k.id = a.kunde_id
+       LEFT JOIN rechnung r ON r.angebot_id = a.id
+       ${where}
+       ORDER BY a.datum DESC, a.id DESC
+       LIMIT 200`,
+      params,
+    );
+  });
+
+  // ---- Angebot: Details ----
+  app.get<{ Params: { id: string } }>("/api/angebote/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const angebot = await db.one<AngebotZeile>(
+      `SELECT id, nummer, jahr, kunde_id, datum, gueltig_bis, status,
+              kunde_snapshot, firma_snapshot, netto, ust, brutto, waehrung, notiz, brief,
+              erstellt_von, erstellt_am, finalisiert_am
+       FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!angebot) return reply.code(404).send({ fehler: "Angebot nicht gefunden" });
+
+    const kunde = await db.one<Record<string, unknown>>(
+      "SELECT id, anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email FROM kunde WHERE id = " +
+        placeholders(db.dialect, 1),
+      [angebot.kunde_id],
+    );
+    const positionen = await db.all(
+      `SELECT pos_nr, beschreibung, menge, einzelpreis, ust_satz FROM angebotspost
+       WHERE angebot_id = ${placeholders(db.dialect, 1)} ORDER BY pos_nr`,
+      [id],
+    );
+    const terminVerbindungen = await db.all<{ termin_id: number; titel: string; beginn: string }>(
+      `SELECT at.termin_id, t.titel, t.beginn FROM angebot_termin at JOIN termin t ON t.id = at.termin_id
+       WHERE at.angebot_id = ${placeholders(db.dialect, 1)} ORDER BY t.beginn`,
+      [id],
+    );
+    const umgewandelt = await db.one<{ id: number; nummer: string }>(
+      `SELECT id, nummer FROM rechnung WHERE angebot_id = ${placeholders(db.dialect, 1)} LIMIT 1`,
+      [id],
+    );
+
+    // Finalisiert: Snapshots authoritative; Entwurf: live Daten.
+    let firma: Firmendaten | null = null;
+    if (angebot.firma_snapshot) {
+      firma = JSON.parse(angebot.firma_snapshot) as Firmendaten;
+    } else {
+      firma = await holeFirmendaten(db);
+    }
+
+    return {
+      angebot,
+      kunde,
+      firma,
+      positionen,
+      termine: terminVerbindungen.map((t) => ({ id: t.termin_id, titel: t.titel, beginn: t.beginn })),
+      umgewandelt_in_rechnung: umgewandelt,
+    };
+  });
+
+  // ---- Angebot: Entwurf ändern (nur ENTWURF) ----
+  app.put<{ Params: { id: string } }>("/api/angebote/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const vorhanden = await db.one<{ id: number; status: string }>(
+      `SELECT id, status FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!vorhanden) return reply.code(404).send({ fehler: "Angebot nicht gefunden" });
+    if (vorhanden.status !== "ENTWURF") {
+      return reply.code(409).send({
+        fehler: "Finalisiertes Angebot wird nicht editiert — Stattdessen entscheid oder umwandeln",
+      });
+    }
+
+    const parsed = AngebotAendernSchema.safeParse(req.body);
+    if (!parsed.success || Object.keys(parsed.data).length === 0) {
+      return reply.code(400).send({ fehler: "Mindestens ein zu änderndes Feld erforderlich" });
+    }
+    const a = parsed.data;
+
+    let summenNeu: Summen | null = null;
+    if (a.positionen) summenNeu = berechneSummen(a.positionen);
+
+    const felder: Array<[string, unknown]> = [];
+    if (a.datum !== undefined) felder.push(["datum", a.datum]);
+    if (a.gueltigBis !== undefined) felder.push(["gueltig_bis", a.gueltigBis]);
+    if (a.notiz !== undefined) felder.push(["notiz", a.notiz]);
+    if (a.brief !== undefined) felder.push(["brief", a.brief]);
+    if (a.kundeId !== undefined) felder.push(["kunde_id", a.kundeId]);
+    if (summenNeu) {
+      felder.push(["netto", summenNeu.netto]);
+      felder.push(["ust", summenNeu.ust]);
+      felder.push(["brutto", summenNeu.brutto]);
+    }
+
+    await db.transaction(async (tx) => {
+      for (const [spalte, wert] of felder) {
+        await tx.run(
+          `UPDATE angebot SET ${spalte} = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+          [wert, id],
+        );
+      }
+      if (a.positionen) {
+        await tx.run(
+          `DELETE FROM angebotspost WHERE angebot_id = ${placeholders(db.dialect, 1)}`,
+          [id],
+        );
+        let posNr = 1;
+        for (const p of a.positionen) {
+          await tx.run(
+            `INSERT INTO angebotspost (angebot_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
+             VALUES (${placeholders(db.dialect, 6)})`,
+            [id, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz],
+          );
+          posNr += 1;
+        }
+      }
+      if (a.terminIds) {
+        await tx.run(
+          `DELETE FROM angebot_termin WHERE angebot_id = ${placeholders(db.dialect, 1)}`,
+          [id],
+        );
+        for (const terminId of a.terminIds) {
+          await tx.run(
+            `INSERT INTO angebot_termin (angebot_id, termin_id) VALUES (${placeholders(db.dialect, 2)})
+             ON CONFLICT DO NOTHING`,
+            [id, terminId],
+          );
+        }
+      }
+    });
+
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "ANGEBOT_AENDERN",
+      objekt: `angebot:${id}`,
+      detail: { felder: felder.map(([spalte]) => spalte) },
+    });
+    return { id, ...(summenNeu ?? {}) };
+  });
+
+  // ---- Angebot: Finalisieren (Snapshots einfrieren; kein Ampel-Event) ----
+  app.post<{ Params: { id: string } }>("/api/angebote/:id/finalisieren", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const vorhanden = await db.one<{ id: number; status: string; kunde_id: number; nummer: string | null }>(
+      `SELECT id, status, kunde_id, nummer FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!vorhanden) return reply.code(404).send({ fehler: "Angebot nicht gefunden" });
+    if (vorhanden.status !== "ENTWURF") {
+      return reply.code(409).send({ fehler: `Angebot ist bereits ${vorhanden.status}` });
+    }
+
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    const nummer = await db.transaction(async (tx) => {
+      // Snapshots einfrieren (wie bei der Rechnung: spätere Stammänderung wirkt nicht)
+      const kundeZeile = await tx.one<Record<string, unknown>>(
+        `SELECT id, nummer, anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email
+         FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+        [vorhanden.kunde_id],
+      );
+      const firma = await holeFirmendaten(tx);
+      await tx.run(
+        `UPDATE angebot
+         SET finalisiert_am = ${placeholderAt(db.dialect, 1)},
+             kunde_snapshot = ${placeholderAt(db.dialect, 2)},
+             firma_snapshot = ${placeholderAt(db.dialect, 3)},
+             status = 'FINALISIERT'
+         WHERE id = ${placeholderAt(db.dialect, 4)}`,
+        [nowIso(), JSON.stringify(kundeZeile ?? null), JSON.stringify(firma), id],
+      );
+      return vorhanden.nummer;
+    });
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "ANGEBOT_FINALISIEREN",
+      objekt: `angebot:${id}`,
+      detail: { nummer },
+    });
+    return { id, nummer, status: "FINALISIERT", finalisiert_am: nowIso() };
+  });
+
+  // ---- Angebot: Entschluss (Angenommen / Abgelehnt) ----
+  app.post<{ Params: { id: string } }>("/api/angebote/:id/entscheid", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const parsed = AngebotEntscheidSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "entscheid muss ANGENOMMEN oder ABGELEHNT sein" });
+    }
+    const vorhanden = await db.one<{ id: number; status: string }>(
+      `SELECT id, status FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!vorhanden) return reply.code(404).send({ fehler: "Angebot nicht gefunden" });
+    if (vorhanden.status !== "FINALISIERT") {
+      return reply
+        .code(409)
+        .send({ fehler: `Entscheid nur für finalisierte Angebote (ist: ${vorhanden.status})` });
+    }
+
+    await db.run(
+      `UPDATE angebot SET status = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+      [parsed.data.entscheid, id],
+    );
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "ANGEBOT_ENTSCHEID",
+      objekt: `angebot:${id}`,
+      detail: { entscheid: parsed.data.entscheid },
+    });
+    return { id, status: parsed.data.entscheid };
+  });
+
+  // ---- Angebot: In Rechnung umwandeln ----
+  // Kopiert Kunde, Termine, Positionen und Brief in einen NEUEN Rechnungsentwurf
+  // (eigene Rechnungsnummer); das Angebot wird als UMGEWANDELT gekennzeichnet.
+  app.post<{ Params: { id: string } }>("/api/angebote/:id/umwandeln", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    const angebot = await db.one<{
+      id: number;
+      status: string;
+      kunde_id: number;
+      brief: string;
+      notiz: string;
+    }>(
+      `SELECT id, status, kunde_id, brief, notiz FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!angebot) return reply.code(404).send({ fehler: "Angebot nicht gefunden" });
+    if (!["ENTWURF", "FINALISIERT", "ANGENOMMEN"].includes(angebot.status)) {
+      return reply
+        .code(409)
+        .send({ fehler: `Angebot kann nicht umgewandelt werden (Status: ${angebot.status})` });
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const positionen = await tx.all<{ beschreibung: string; menge: number; einzelpreis: number; ust_satz: number }>(
+        `SELECT beschreibung, menge, einzelpreis, ust_satz FROM angebotspost
+         WHERE angebot_id = ${placeholders(db.dialect, 1)} ORDER BY pos_nr`,
+        [id],
+      );
+      const termine = await tx.all<{ termin_id: number }>(
+        `SELECT termin_id FROM angebot_termin WHERE angebot_id = ${placeholders(db.dialect, 1)}`,
+        [id],
+      );
+      const summen = berechneSummen(
+        positionen.map((p) => ({
+          beschreibung: p.beschreibung,
+          menge: p.menge,
+          einzelpreis: p.einzelpreis,
+          ustSatz: p.ust_satz,
+        })),
+      );
+
+      const datum = heuteIso();
+      const jahr = Number(datum.slice(0, 4));
+      const faelligkeitTage = Number(await einstellung("faelligkeit_tage"));
+      const faellig = plusTage(
+        datum,
+        Number.isFinite(faelligkeitTage) && faelligkeitTage > 0 ? faelligkeitTage : 14,
+      );
+      const praefix = (await einstellung("praefix_rechnung")).trim() || "HN";
+
+      const vergabe = await naechsteNummer(tx, jahr, praefix);
+      const inserted = await tx.one<{ id: number }>(
+        `INSERT INTO rechnung (kunde_id, datum, leistung_datum, faellig, jahr, netto, ust, brutto,
+                               waehrung, notiz, brief, nummer, erstellt_von, erstellt_am, angebot_id,
+                               status, druck_status, zahlungsstatus, mahnstufe)
+         VALUES (${placeholders(db.dialect, 15)}, 'ENTWURF', 'OFFEN', 'OFFEN', 0)
+         RETURNING id`,
+        [
+          angebot.kunde_id, datum, null, faellig, jahr,
+          summen.netto, summen.ust, summen.brutto, "EUR", angebot.notiz, angebot.brief,
+          vergabe.nummer, wer, nowIso(), id,
+        ],
+      );
+      const rechnungId = inserted?.id ?? 0;
+      let posNr = 1;
+      for (const p of positionen) {
+        await tx.run(
+          `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
+           VALUES (${placeholders(db.dialect, 6)})`,
+          [rechnungId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ust_satz],
+        );
+        posNr += 1;
+      }
+      for (const t of termine) {
+        await tx.run(
+          `INSERT INTO rechnung_termin (rechnung_id, termin_id) VALUES (${placeholders(db.dialect, 2)})
+           ON CONFLICT DO NOTHING`,
+          [rechnungId, t.termin_id],
+        );
+      }
+      await tx.run(
+        `UPDATE angebot SET status = 'UMGEWANDELT' WHERE id = ${placeholders(db.dialect, 1)}`,
+        [id],
+      );
+      return { rechnungId, nummer: vergabe.nummer, status: "ENTWURF" };
+    });
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "ANGEBOT_UMGEWANDELT",
+      objekt: `angebot:${id}`,
+      detail: { rechnungId: result.rechnungId, nummer: result.nummer },
+    });
+    return reply.code(201).send(result);
+  });
 }
 
 export const rechnungModul: HandwerkerModul = {
@@ -486,6 +1109,7 @@ export const rechnungModul: HandwerkerModul = {
   migrationen: [
     { name: migrationName, sql: migrationSql },
     { name: migration0002Name, sql: migration0002Sql },
+    { name: migration0003Name, sql: migration0003Sql },
   ],
   register: registerRechnungModul,
 };

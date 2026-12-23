@@ -1,10 +1,10 @@
 {
   "name": "rechnung",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "kernelVersion": "0.1.0",
-  "beschreibung": "Rechnungssystem (Plan Kap. 4.2/4.3): Entwürfe, Positionen mit Live-Summen, Finalisierung mit eindeutiger Nummer (Kernel-Nummern-Service), unveränderliche Snapshots, n:m-Verknüpfung zu Terminen, Event RechnungFinalisiert ans Ampelsystem.",
+  "beschreibung": "Rechnungssystem (Plan Kap. 4.2/4.3): Entwürfe, Positionen mit Live-Summen, Finalisierung mit eindeutiger Nummer (Kernel-Nummern-Service), unveränderliche Snapshots, n:m-Verknüpfung zu Terminen, Event RechnungFinalisiert ans Ampelsystem. Seit 0.2.0: Angebote im selben Modul (eigene Tabellen/Nummern, Entschluss Angenommen/Abgelehnt, Umwandlung in einen Rechnungsentwurf) und Übernahme gebuchter Arbeitszeiten als Positionen (zeitUEbernahme).",
   "eventsVerbraucht": [],
   "eventsGesendet": ["RechnungFinalisiert"],
   "berechtigungen": ["ADMIN: schreiben", "NUR_LESEN: lesen"],
-  "tabellen": ["rechnung", "rechnungspost", "rechnung_termin"]
+  "tabellen": ["rechnung", "rechnungspost", "rechnung_termin", "angebot", "angebotspost", "angebot_termin"]
 }

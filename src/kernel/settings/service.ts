@@ -80,7 +80,12 @@ export async function speichereFirmendaten(db: Db, daten: Firmendaten): Promise<
 /** Defaults laut Plan (Kap. 4.2/4.3/4.6). */
 export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.freeze({
   praefix_rechnung: "HN",
+  praefix_angebot: "AN",
   faelligkeit_tage: "14",
+  /** Standard-Stundensatz für die Übernahme gebuchter Arbeitszeiten. */
+  stundensatz: "60",
+  /** Standard-USt-Satz für übernommenes Arbeitszeit (Prozent). */
+  ust_satz: "19",
   mahnfrist_tage: "30",
   // Mahn-Textvorlagen (Plan Kap. 4.6): Platzhalter {firma}, {kunde},
   // {nummer}, {betrag}, {tage}, {frist_ab} — werden bei der Erzeugung
@@ -101,6 +106,11 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   // --- E-Mail (Passwoerter bleiben in .env) ---
   email_imap_host: "",
   email_smtp_host: "",
+  // --- Bank-Direktanbindung (FinTS/HBCI); PIN auch als BANK_PIN in .env ---
+  bank_url: "",
+  bank_blz: "",
+  bank_user: "",
+  bank_pin: "",
   // --- KI (API-Key bleibt in .env) ---
   ki_provider: "",
   ki_base_url: "",

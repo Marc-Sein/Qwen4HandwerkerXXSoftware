@@ -342,4 +342,50 @@ describe("Modul Rechnung", () => {
     });
     expect(kaputt.statusCode).toBe(400);
   });
+
+  it("zeitUEbernahme: gebuchte Zeiten werden als Positionen übernommen", async () => {
+    await app.inject({
+      method: "POST",
+      url: `/api/termine/${terminId}/zeiten`,
+      headers: { cookie },
+      payload: { begunn: "2026-12-23T14:00", beend: "2026-12-23T15:30" },
+    });
+
+    const entwurf = await legeEntwurfAn({ terminIds: [terminId], zeitUEbernahme: true });
+    // 1.5 h * 60 €/h = 90 netto; 19% USt = 17.10; brutto 107.10
+    expect(entwurf.netto).toBe(90);
+    expect(entwurf.ust).toBe(17.1);
+    expect(entwurf.brutto).toBe(107.1);
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${entwurf.id}`,
+      headers: { cookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    const positionen = detail.json().positionen as Array<Record<string, unknown>>;
+    expect(positionen.length).toBe(1);
+    expect(String(positionen[0].beschreibung)).toContain("Arbeitszeit Heizungswartung");
+    expect(positionen[0].menge).toBe(1.5);
+    expect(positionen[0].einzelpreis).toBe(60);
+  });
+
+  it("zeitUEbernahme ohne gebuchte Zeiten => 400; ohne alles => 400", async () => {
+    const ohneZeit = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: { terminIds: [terminId], zeitUEbernahme: true },
+    });
+    expect(ohneZeit.statusCode).toBe(400);
+    expect(String(ohneZeit.json().fehler ?? "")).toContain("Keine Positionen");
+
+    const leer = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: { kundeId },
+    });
+    expect(leer.statusCode).toBe(400);
+  });
 });

@@ -136,6 +136,41 @@ export default function Einstellungen({ admin }: AnsichtProps) {
         />
       </Abschnitt>
 
+      {/* Bank (Direktanbindung) */}
+      <Abschnitt titel="Bank (Direktanbindung)">
+        <BulkForm
+          admin={admin}
+          laeuft={speichernLaeuft}
+          werte={{
+            bank_url: "FinTS-URL",
+            bank_blz: "Bankleitzahl",
+            bank_user: "Bank-Benutzer",
+            bank_pin: "Bank-PIN",
+          }}
+          current={einstellungen}
+          onSpeichern={bulkSpeichern}
+          hinweis="PinTan-Verfahren. Die FinTS-URL findet man bei der Bank (z. B. Sparkasse/Volksbank); die PIN kann auch als BANK_PIN in .env stehen — wie bei Mail und KI."
+        />
+      </Abschnitt>
+
+      {/* Rechnung & Angebote */}
+      <Abschnitt titel="Rechnung & Angebote">
+        <BulkForm
+          admin={admin}
+          laeuft={speichernLaeuft}
+          werte={{
+            praefix_rechnung: "Rechnungs-Präfix",
+            praefix_angebot: "Angebots-Präfix",
+            stundensatz: "Stundensatz (€)",
+            ust_satz: "USt-Satz (%)",
+            faelligkeit_tage: "Zahlungsziel (Tagen)",
+          }}
+          current={einstellungen}
+          onSpeichern={bulkSpeichern}
+          hinweis="Der Stundensatz wird gebraucht, wenn gebuchte Zeiten aus der Zeiterfassung in Rechnung bzw. Angebot übernommen werden."
+        />
+      </Abschnitt>
+
       {/* KI */}
       <Abschnitt titel="KI-Assistent">
         <KiForm

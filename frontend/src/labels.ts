@@ -21,6 +21,10 @@ const STATUS_LABEL: Record<string, string> = {
   KORRIGIERT: "Korrigiert",
   OFFEN: "Offen",
   UEBERFAELLIG: "Überfällig",
+  // Angebote
+  ANGENOMMEN: "Angenommen",
+  ABGELEHNT: "Abgelehnt",
+  UMGEWANDELT: "In Rechnung gewandelt",
   // Mahnwesen
   VORGESCHLAGEN: "Wartet auf Bestätigung",
   BESTAETIGT: "Bestätigt",
@@ -48,10 +52,10 @@ export function statusLabel(status: string): string {
 /** Farbton einer Status-Pille (semantisch, konsistent über alle Module). */
 export function statusTon(status: string): Ton {
   const s = String(status ?? "").toUpperCase();
-  if (["BEZAHLT", "ERLEDIGT", "BESTAETIGT", "ABGESCHLOSSEN", "GEDRUCKT", "GESENDET"].includes(s)) return "success";
-  if (["UEBERFAELLIG", "FEHLER", "STORNIERT"].includes(s)) return "danger";
+  if (["BEZAHLT", "ERLEDIGT", "BESTAETIGT", "ABGESCHLOSSEN", "GEDRUCKT", "GESENDET", "ANGENOMMEN"].includes(s)) return "success";
+  if (["UEBERFAELLIG", "FEHLER", "STORNIERT", "ABGELEHNT"].includes(s)) return "danger";
   if (["TEILBEZAHLT", "VORGESCHLAGEN", "IN_WARTESCHLANGE", "OFFEN"].includes(s)) return "warn";
-  if (["FINALISIERT", "VERSENDET", "GEPLACED"].includes(s)) return "info";
+  if (["FINALISIERT", "VERSENDET", "GEPLACED", "UMGEWANDELT"].includes(s)) return "info";
   return "neutral";
 }
 
