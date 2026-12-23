@@ -60,6 +60,11 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Mahnwesen-Rechnungsliste: nur noch **Überfällig** und **Offen**, umgeschaltet
   per Multi-Button — Entwürfe und bezahlte Rechnungen sind ausgeblendet, und
   der „Rechnung schreiben"-Button oben ist weg (Schreiben lebt im Rechnungs-Modul).
+- Mahnwesen umgebaut: „Mahnkandidaten" heißt jetzt **„Mahnung erhalten"** und
+  listet die Rechnungen/Kunden, die bereits eine Mahnung bekommen haben (pro
+  Rechnung die neueste Mahnung samt Anzahl bisheriger Mahnungen). Die
+  Druckerwarteschlange-Sektion entfällt — der „Druckauftrag"-Knopf in den
+  Mahnungen legt den Auftrag an und arbeitet die Warteschlange sofort ab.
 
 ## [0.15.0] - 2026-12-22
 

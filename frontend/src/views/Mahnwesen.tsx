@@ -1,8 +1,8 @@
-/** Mahnwesen — Kandidaten mit Brief-Vorschau, Bestätigung, Stufen-Zeitleiste, Warteschlange. */
-import { useEffect, useState } from "react";
-import { BellRing, Check, FileText, Printer } from "lucide-react";
+/** Mahnwesen — Rechnungsliste mit Mahn-Knopf, "Mahnung erhalten"-Übersicht, Mahnungen-Register. */
+import { useEffect, useMemo, useState } from "react";
+import { BellRing, Check, Printer } from "lucide-react";
 import { api } from "../api";
-import { datum, money, ueberfaelligText } from "../format";
+import { datum, money } from "../format";
 import {
   BestaetigungsDialog,
   Button,
@@ -15,17 +15,6 @@ import {
 import { Rechnungsliste } from "./Rechnungsliste";
 import type { AnsichtProps } from "./types";
 
-interface Kandidat {
-  rechnungId: number;
-  nummer: string | null;
-  kunde: string;
-  brutto: number;
-  faellig: string;
-  tageUeberfaellig: number;
-  stufe: number;
-  textVorschlag: string;
-}
-
 interface Mahnung {
   id: number;
   rechnung_id: number;
@@ -35,47 +24,46 @@ interface Mahnung {
   status: string;
   frist_ab: string;
   datum: string;
-  gedruckt_am?: string | null;
-  versuche?: number;
-}
-
-interface Auftrag {
-  id: number;
-  mahnung_id: number;
-  ziel: string;
-  status: string;
-  versuche: number;
-  gedruckt_am: string | null;
-  stufe: number;
-  nummer: string | null;
+  brutto?: number;
 }
 
 export default function Mahnwesen({ query, admin }: AnsichtProps) {
   const toast = useToast();
-  const [kandidaten, setKandidaten] = useState<Kandidat[]>([]);
   const [mahnungen, setMahnungen] = useState<Mahnung[]>([]);
-  const [auftraege, setAuftraege] = useState<Auftrag[]>([]);
   const [laden, setLaden] = useState(true);
-  const [bestaetigung, setBestaetigung] = useState<{ kind: "vorschlag" | "mahnung"; id: number; label: string } | null>(null);
+  const [bestaetigung, setBestaetigung] = useState<{ id: number; label: string } | null>(null);
   const [lade, setLade] = useState(false);
   const [mahnungAktion, setMahnungAktion] = useState<{ rechnungId: number; label: string } | null>(null);
 
   const neuLaden = () => {
     setLaden(true);
-    Promise.all([
-      api<{ kandidaten: Kandidat[] }>("/api/mahnwesen/vorschlaege"),
-      api<{ mahnungen: Mahnung[] }>("/api/mahnwesen"),
-      api<{ auftraege: Auftrag[] }>("/api/mahnwesen/druckauftraege"),
-    ])
-      .then(([k, m, a]) => {
-        setKandidaten(k.kandidaten ?? []);
-        setMahnungen(m.mahnungen ?? []);
-        setAuftraege(a.auftraege ?? []);
-      })
+    api<{ mahnungen: Mahnung[] }>("/api/mahnwesen")
+      .then((m) => setMahnungen(m.mahnungen ?? []))
       .catch((e) => toast(e instanceof Error ? e.message : "Mahnwesen konnte nicht geladen werden.", true))
       .finally(() => setLaden(false));
   };
   useEffect(neuLaden, []);
+
+  /**
+   * "Mahnung erhalten": die Liste der Rechnungen/Kunden, die bereits eine
+   * Mahnung bekommen haben (bestätigt oder erledigt) — pro Rechnung die
+   * neueste Mahnung plus Anzahl bisheriger Mahnungen.
+   */
+  const mahnungErhalten = useMemo(() => {
+    const verschickt = mahnungen.filter((m) => m.status === "BESTAETIGT" || m.status === "ERLEDIGT");
+    const zaehlt = new Map<number, number>();
+    const neueste = new Map<number, Mahnung>();
+    for (const m of verschickt) {
+      zaehlt.set(m.rechnung_id, (zaehlt.get(m.rechnung_id) ?? 0) + 1);
+      const alt = neueste.get(m.rechnung_id);
+      if (!alt || m.datum > alt.datum || (m.datum === alt.datum && m.id > alt.id)) {
+        neueste.set(m.rechnung_id, m);
+      }
+    }
+    return [...neueste.values()]
+      .sort((a, b) => b.datum.localeCompare(a.datum) || b.id - a.id)
+      .map((m) => ({ mahnung: m, anzahl: zaehlt.get(m.rechnung_id) ?? 1 }));
+  }, [mahnungen]);
 
   /**
    * Die Knopf-Kette hinter jeder überfälligen Rechnung:
@@ -159,48 +147,38 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
         }
       />
 
-      {/* Kandidaten */}
+      {/* "Mahnung erhalten" — welche Rechnungen/Kunden haben schon eine Mahnung bekommen */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
         <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">
-          Mahnkandidaten ({kandidaten.length})
+          Mahnung erhalten ({mahnungErhalten.length})
         </h2>
         <div className="p-4 pt-3">
           {laden ? (
             <Skeleton anzahl={1} hoehe="h-16" />
-          ) : kandidaten.length === 0 ? (
-            <Leerzustand icon={BellRing} titel="Keine Mahnkandidaten" text="Die 1-Monats-Regel läuft im Hintergrund — Kandidaten erscheinen hier automatisch." />
+          ) : mahnungErhalten.length === 0 ? (
+            <Leerzustand
+              icon={BellRing}
+              titel="Noch keine Mahnung erhalten"
+              text="Sobald eine Mahnung bestätigt und gedruckt oder per E-Mail verschickt wurde, erscheint hier, welche Rechnung bzw. welcher Kunde sie bekommen hat."
+            />
           ) : (
-            <ul className="flex flex-col gap-3">
-              {kandidaten.map((k) => (
-                <li key={k.rechnungId} className="rounded-xl border border-line bg-surface-soft p-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-[13.5px]">{k.nummer ?? "—"}</span>
-                    <span className="text-[12.5px] text-muted">{k.kunde}</span>
-                    <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[11.5px] font-medium text-danger">
-                      {ueberfaelligText(k.tageUeberfaellig)} · fällig {datum(k.faellig)}
+            <ul className="flex flex-col gap-1.5">
+              {mahnungErhalten.map(({ mahnung: m, anzahl }) => (
+                <li key={m.rechnung_id} className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-soft px-3 py-2">
+                  <span className="text-[13.5px] font-semibold">{m.kunde_name}</span>
+                  <span className="text-[12.5px] text-muted">{m.nummer ?? `Rechnung #${m.rechnung_id}`}</span>
+                  <StatusPill status={m.status} />
+                  <StufenZeile stufe={m.stufe} />
+                  <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted">
+                    Mahnung am {datum(m.datum)}
+                  </span>
+                  {anzahl > 1 && (
+                    <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted">
+                      {anzahl} Mahnungen bisher
                     </span>
-                    <span className="flex-1" />
-                    <span className="font-semibold tabular-nums">{money(k.brutto)}</span>
-                  </div>
-                  <details className="mt-2">
-                    <summary className="cursor-pointer text-[12.5px] font-medium text-accent">
-                      Mahnschreiben (Stufe {k.stufe}) ansehen
-                    </summary>
-                    <pre className="mt-2 whitespace-pre-wrap rounded-xl border border-line bg-surface p-3 text-[12.5px] text-ink-soft">
-                      {k.textVorschlag}
-                    </pre>
-                  </details>
-                  {admin && (
-                    <div className="mt-2 flex justify-end">
-                      <Button
-                        klein
-                        icon={FileText}
-                        onClick={() => setBestaetigung({ kind: "vorschlag", id: k.rechnungId, label: `Mahnstufe ${k.stufe} für ${k.nummer ?? "Rechnung"} (${k.kunde})` })}
-                      >
-                        Mahnung vorschlagen
-                      </Button>
-                    </div>
                   )}
+                  <span className="flex-1" />
+                  <span className="text-[13px] font-semibold tabular-nums">{money(m.brutto ?? 0)}</span>
                 </li>
               ))}
             </ul>
@@ -233,7 +211,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                       <Button
                         klein
                         icon={Check}
-                        onClick={() => setBestaetigung({ kind: "mahnung", id: m.id, label: `Mahnung ${m.nummer ?? ""} Stufe ${m.stufe} (${m.kunde_name})` })}
+                        onClick={() => setBestaetigung({ id: m.id, label: `Mahnung ${m.nummer ?? ""} Stufe ${m.stufe} (${m.kunde_name})` })}
                       >
                         Bestätigen
                       </Button>
@@ -246,7 +224,8 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                         onClick={async () => {
                           try {
                             await api(`/api/mahnwesen/${m.id}/druckauftrag`, "POST");
-                            toast("In Druckwarteschlange gelegt.");
+                            const r = await api<{ verarbeitet: number; fehler: number }>("/api/druck/arbeiten", "POST");
+                            toast(r.fehler > 0 ? `Druckauftrag angelegt — ${r.fehler} Fehler beim Drucken.` : "Mahnung gedruckt.");
                             neuLaden();
                           } catch (e) {
                             toast(e instanceof Error ? e.message : "Fehler", true);
@@ -264,73 +243,23 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
         </div>
       </section>
 
-      {/* Warteschlange */}
-      <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="flex items-center justify-between px-4 pt-4 text-[15px] font-semibold tracking-tight">
-          Druckwarteschlange
-          {admin && auftraege.length > 0 && (
-            <Button
-              klein
-              variante="sekundaer"
-              icon={Printer}
-              onClick={async () => {
-                try {
-                  const r = await api<{ verarbeitet: number; fehler: number }>("/api/druck/arbeiten", "POST");
-                  toast(`Warteschlange: ${r.verarbeitet} gedruckt, ${r.fehler} Fehler.`);
-                  neuLaden();
-                } catch (e) {
-                  toast(e instanceof Error ? e.message : "Fehler", true);
-                }
-              }}
-            >
-              Abarbeiten
-            </Button>
-          )}
-        </h2>
-        <div className="p-4 pt-3">
-          {auftraege.length === 0 ? (
-            <p className="text-[13px] text-muted">Warteschlange leer.</p>
-          ) : (
-            <ul className="divide-y divide-line">
-              {auftraege.map((a) => (
-                <li key={a.id} className="flex items-center gap-3 py-2.5 text-[13px]">
-                  <Printer size={14} className="text-muted" />
-                  <span className="flex-1">
-                    {a.nummer ?? "—"} · Ziel: {a.ziel} · Mahnung {a.mahnung_id} (Stufe {a.stufe})
-                  </span>
-                  <StatusPill status={a.status} />
-                  <span className="text-[12px] text-muted">
-                    {a.gedruckt_am ? `gedruckt ${datum(a.gedruckt_am)}` : `Versuche ${a.versuche}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
       <BestaetigungsDialog
         offen={bestaetigung !== null}
-        titel={bestaetigung?.kind === "mahnung" ? "Mahnung bestätigen?" : "Mahnvorschlag anlegen?"}
+        titel="Mahnung bestätigen?"
         text={
           bestaetigung
-            ? `Wirklich ausführen für: ${bestaetigung.label}? Die Mahnung wird${bestaetigung.kind === "mahnung" ? " bestätigt und kann gedruckt werden." : " als Vorschlag angelegt."}`
+            ? `Wirklich bestätigen: ${bestaetigung.label}? Die Mahnung wird bestätigt und kann danach gedruckt werden.`
             : ""
         }
-        bestaetigenLabel={bestaetigung?.kind === "mahnung" ? "Bestätigen" : "Anlegen"}
+        bestaetigenLabel="Bestätigen"
         lade={lade}
         onAbbrechen={() => setBestaetigung(null)}
         onBestaetige={async () => {
           if (!bestaetigung) return;
           setLade(true);
           try {
-            if (bestaetigung.kind === "vorschlag") {
-              await api(`/api/mahnwesen/vorschlaege/${bestaetigung.id}`, "POST", {});
-              toast("Mahnvorschlag angelegt.");
-            } else {
-              await api(`/api/mahnwesen/${bestaetigung.id}/bestaetigen`, "POST");
-              toast("Mahnung bestätigt.");
-            }
+            await api(`/api/mahnwesen/${bestaetigung.id}/bestaetigen`, "POST");
+            toast("Mahnung bestätigt.");
             setBestaetigung(null);
             neuLaden();
           } catch (e) {
