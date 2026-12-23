@@ -160,8 +160,11 @@ export default function App() {
 /* ---------------------------------------------------------------- Login */
 
 function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
-  const [name, setName] = useState("");
-  const [passwort, setPasswort] = useState("");
+  // Anmeldung per URL-Parameter vorbelegen (?name=…&passwort=…) — praktisch zum
+  // Direkteinloggen (Lesezeichen/Tests); ohne Parameter bleibt beides leer.
+  const urlParams = new URLSearchParams(window.location.search);
+  const [name, setName] = useState(urlParams.get("name") ?? "");
+  const [passwort, setPasswort] = useState(urlParams.get("passwort") ?? "");
   const [fehler, setFehler] = useState<string | null>(null);
   const [lade, setLade] = useState(false);
 

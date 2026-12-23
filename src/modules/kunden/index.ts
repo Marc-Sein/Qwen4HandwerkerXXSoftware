@@ -104,21 +104,62 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
   const { db, logAudit } = ctx;
 
   // ---- Liste / Suche ----
+  // Mehrfeld-Suche: einzelne Filter-Parameter (nummer, name, vorname, strasse,
+  // plz, ort, email, telefon). Jeder ausgefüllte Parameter filtert per LIKE;
+  // mehrere werden per UND verknüpft. Das Backend durchsucht dabei die GESAMTE
+  // Datenbank — die Auswahl passiert vor dem LIMIT. Leere Anfrage => komplette
+  // Liste (bis LIMIT).
+  // Abwärtskompatibel: ?q= wie bisher (kombinierte Suche Name/Vorname/Ort).
+  const KUNDEN_SUCHFELDER: Array<[string, string]> = [
+    ["nummer", "k.nummer"],
+    ["name", "k.nachname"],
+    ["vorname", "k.vorname"],
+    ["strasse", "k.strasse"],
+    ["plz", "k.plz"],
+    ["ort", "k.ort"],
+    ["email", "k.email"],
+    ["telefon", "k.telefon"],
+  ];
+  const SORTIERFELDER = ["nachname", "vorname", "strasse", "ort"];
+
   app.get("/api/kunden", async (req, reply) => {
-    const q = typeof (req.query as { q?: string }).q === "string" ? (req.query as { q: string }).q.trim() : "";
-    if (q.length > 0) {
+    const query = req.query as Record<string, string | undefined>;
+    const cond: string[] = [];
+    const params: unknown[] = [];
+    let pi = 0;
+    for (const [param, feld] of KUNDEN_SUCHFELDER) {
+      const roh = typeof query[param] === "string" ? (query[param] as string).trim() : "";
+      if (roh.length > 0) {
+        pi += 1;
+        cond.push(`${feld} LIKE ${placeholderAt(db.dialect, pi)} ESCAPE '\\'`);
+        params.push(`%${roh.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`);
+      }
+    }
+    // Abwärtskompatibilität: ?q= kombiniert wie bisher (Nachname/Vorname/Ort).
+    const q = typeof query.q === "string" ? query.q.trim() : "";
+    if (q.length > 0 && cond.length === 0) {
       const like = `%${q.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
-      return db.all<KundeZeile>(
-        `SELECT ${AUSWAHL} ${VON}
-         WHERE k.nachname LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
-            OR k.vorname LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
-            OR k.ort LIKE ${placeholders(db.dialect, 1)} ESCAPE '\\'
-         ORDER BY k.vip DESC, k.nachname, k.vorname
-         LIMIT 200`,
-        [like, like, like],
+      params.push(like, like, like);
+      cond.push(
+        `(k.nachname LIKE ${placeholderAt(db.dialect, 1)} ESCAPE '\\'
+          OR k.vorname LIKE ${placeholderAt(db.dialect, 2)} ESCAPE '\\'
+          OR k.ort LIKE ${placeholderAt(db.dialect, 3)} ESCAPE '\\')`,
       );
     }
-    return db.all<KundeZeile>(`SELECT ${AUSWAHL} ${VON} ORDER BY k.vip DESC, k.nachname, k.vorname LIMIT 200`);
+    const where = cond.length > 0 ? ` WHERE ${cond.join(" AND ")}` : "";
+
+    // Sortierung (per Klick im frontend): ?sort=nachname|vorname|strasse|ort
+    // und ?dir=asc|desc. Ohne Sortier-Parameter gilt die Default-Reihenfolge.
+    const sort = typeof query.sort === "string" ? query.sort : "";
+    const dir = (typeof query.dir === "string" ? query.dir : "").toLowerCase();
+    const order = SORTIERFELDER.includes(sort)
+      ? `k.${sort} ${dir === "desc" ? "DESC" : "ASC"}, k.id ASC`
+      : "k.vip DESC, k.nachname, k.vorname";
+
+    return db.all<KundeZeile>(
+      `SELECT ${AUSWAHL} ${VON}${where} ORDER BY ${order} LIMIT 200`,
+      params,
+    );
   });
 
   // ---- Einzel-Eintrag ----

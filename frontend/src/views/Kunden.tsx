@@ -1,17 +1,22 @@
-/** Kunden — Such-first-Liste mit Salden-Badges, Detail-Drawer, Quick-Actions. */
+/**
+ * Kunden — Such-first-Modul: eine dominierende Mehrfeld-Suchmaske (ca. 2/3 der
+ * Fläche) mit getrennten Eingabefeldern, darüber die Funktionsköpfe, unten eine
+ * sortierbare Ergebnisliste (ca. unteres Drittel, maximal). Die Suche läuft
+ * serverseitig über die GESAMTE Datenbank (nicht nur eine vorfilterte Teilmenge)
+ * und verknüpft mehrere ausgefüllte Felder per UND.
+ */
 import { useEffect, useState } from "react";
-import { Heart, Mail, Phone, Plus, Search, UserPlus } from "lucide-react";
+import { Heart, Mail, Phone, Plus, RefreshCw, Search, UserPlus } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { datum, money } from "../format";
-import { StatusPill } from "../ui";
 import {
   Avatar,
   Button,
   Dialog,
   Feld,
-  IconButton,
   Skeleton,
+  StatusPill,
   cx,
   eingabeKlasse,
   useDebounced,
@@ -29,108 +34,259 @@ interface Saldo {
   ueberfaellig: boolean;
 }
 
+/** Die getrennten Suchfelder der Eingabemaske. */
+type Suchfelder = {
+  nummer: string;
+  name: string;
+  vorname: string;
+  strasse: string;
+  plz: string;
+  ort: string;
+  email: string;
+  telefon: string;
+};
+
+const LEERE_FELDER: Suchfelder = {
+  nummer: "",
+  name: "",
+  vorname: "",
+  strasse: "",
+  plz: "",
+  ort: "",
+  email: "",
+  telefon: "",
+};
+
+type FeldDef = {
+  key: keyof Suchfelder;
+  label: string;
+  typ?: string;
+  maxLaenge?: number;
+  inputMode?: "numeric" | "tel";
+  /** Breitenklasse — die Felder haben bewusst unterschiedliche Größen. */
+  breite: string;
+};
+
+/** Die Suchfelder, Zeile für Zeile angeordnet (1. Zeile Kundennummer, …). */
+const SUCHZEILEN: FeldDef[][] = [
+  [{ key: "nummer", label: "Kundennummer", breite: "w-56" }],
+  [
+    { key: "name", label: "Nachname", breite: "flex-1" },
+    { key: "vorname", label: "Vorname", breite: "flex-1" },
+  ],
+  [
+    { key: "strasse", label: "Straße", breite: "flex-1" },
+    { key: "plz", label: "PLZ", maxLaenge: 6, inputMode: "numeric", breite: "w-24" },
+    { key: "ort", label: "Ort", breite: "flex-1" },
+  ],
+  [
+    { key: "telefon", label: "Telefon", maxLaenge: 20, inputMode: "tel", breite: "w-64" },
+    { key: "email", label: "E-Mail", typ: "email", breite: "flex-1" },
+  ],
+];
+
+/** Flache Liste aller Felder (zum Aufbau der Such-Query). */
+const ALLE_FELDER: FeldDef[] = SUCHZEILEN.flat();
+
+/** Spalten, über die die Ergebnisliste per Klick sortierbar ist. */
+const SORTIERSPALTEN: Array<{ feld: string; label: string }> = [
+  { feld: "nachname", label: "Name" },
+  { feld: "strasse", label: "Straße" },
+  { feld: "ort", label: "Ort" },
+];
+
+type Sortierung = { feld: string; dir: "asc" | "desc" } | null;
+
 export default function Kunden({ query }: AnsichtProps) {
   const toast = useToast();
-  const [kunden, setKunden] = useState<Kunde[]>([]);
+  // Startfeld aus ?q= vorbelegen (Globale Suche kann hierher verweisen).
+  const [felder, setFelder] = useState<Suchfelder>(() => ({ ...LEERE_FELDER, name: query.get("q") ?? "" }));
+  const felderAbgewartet = useDebounced(felder, 300);
+  const [sortierung, setSortierung] = useState<Sortierung>(null);
+  const [ergebnisse, setErgebnisse] = useState<Kunde[]>([]);
   const [salden, setSalden] = useState<Map<number, Saldo>>(new Map());
-  const [suche, setSuche] = useState(query.get("q") ?? "");
-  const debounced = useDebounced(suche, 200);
-  const [auswahl, setAuswahl] = useState<Kunde | "neu" | null>(null);
   const [laden, setLaden] = useState(true);
+  const [aktualisierung, setAktualisierung] = useState(0);
+  const [auswahl, setAuswahl] = useState<Kunde | "neu" | null>(null);
 
-  const neuLaden = () => {
-    Promise.all([api<Kunde[]>("/api/kunden"), api<Saldo[]>("/api/buchhaltung/wer-hat-bezahlt")])
-      .then(([k, s]) => {
-        setKunden(k);
-        setSalden(new Map(s.map((x) => [x.kundeId, x])));
-      })
-      .catch((e) => toast(e instanceof Error ? e.message : "Kunden konnten nicht geladen werden.", true))
+  // Salden (offene Beträge) einmalig laden — für die Badges in der Liste.
+  useEffect(() => {
+    api<Saldo[]>("/api/buchhaltung/wer-hat-bezahlt")
+      .then((s) => setSalden(new Map(s.map((x) => [x.kundeId, x]))))
+      .catch(() => {});
+  }, []);
+
+  // Server-Suche: läuft bei jeder Änderung der Felder oder der Sortierung. Das
+  // Backend durchsucht die gesamte Datenbank über die ausgefüllten Felder (UND),
+  // dadurch auch Treffer außerhalb der ersten 200 Einträge.
+  useEffect(() => {
+    const qs = new URLSearchParams();
+    let irgendwasEingegeben = false;
+    for (const f of ALLE_FELDER) {
+      const wert = felderAbgewartet[f.key].trim();
+      if (wert) {
+        qs.set(f.key, wert);
+        irgendwasEingegeben = true;
+      }
+    }
+    // Nichts eingegeben => keine Suche und keine Ergebnisliste (0 Treffer).
+    if (!irgendwasEingegeben) {
+      setErgebnisse([]);
+      setLaden(false);
+      return;
+    }
+    if (sortierung) {
+      qs.set("sort", sortierung.feld);
+      qs.set("dir", sortierung.dir);
+    }
+    setLaden(true);
+    api<Kunde[]>(`/api/kunden?${qs.toString()}`)
+      .then(setErgebnisse)
+      .catch((e) => toast(e instanceof Error ? e.message : "Suche fehlgeschlagen.", true))
       .finally(() => setLaden(false));
-  };
-  useEffect(neuLaden, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [felderAbgewartet, sortierung, aktualisierung]);
 
-  const begriff = debounced.trim().toLowerCase();
-  const gefiltert = kunden.filter((k) => {
-    if (!begriff) return true;
-    const hay = `${k.vorname} ${k.nachname} ${k.strasse ?? ""} ${k.plz ?? ""} ${k.ort ?? ""} ${k.email ?? ""} ${k.telefon ?? ""}`.toLowerCase();
-    return hay.includes(begriff);
-  });
-  const sortiert = [...gefiltert].sort(
-    (a, b) => a.nachname.localeCompare(b.nachname, "de") || a.vorname.localeCompare(b.vorname, "de"),
-  );
+  const gesetzt = Object.values(felderAbgewartet).some((v) => v.trim().length > 0);
+
+  const setzen = (key: keyof Suchfelder, wert: string) => setFelder((f) => ({ ...f, [key]: wert }));
+  const zuruecksetzen = () => setFelder(LEERE_FELDER);
+  const sortiere = (feld: string) =>
+    setSortierung((s) => (s && s.feld === feld ? { feld, dir: s.dir === "asc" ? "desc" : "asc" } : { feld, dir: "asc" }));
+  const pfeil = (feld: string) => (sortierung?.feld === feld ? (sortierung.dir === "asc" ? " ▲" : " ▼") : "");
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
-        <span className="flex h-9 flex-1 min-w-52 items-center gap-2 rounded-xl border border-line bg-surface-soft px-3">
-          <Search size={15} className="text-muted" />
-          <input
-            className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
-            placeholder="Name, Ort, Straße, E-Mail suchen …"
-            value={suche}
-            onChange={(e) => setSuche(e.target.value)}
-          />
-        </span>
+    <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-3">
+      {/* Funktionsköpfe (oben) — nur noch der Button "Neuer Kunde" */}
+      <div className="flex-none flex items-center rounded-2xl border border-line bg-surface p-2.5 shadow-card">
         <Button icon={UserPlus} onClick={() => setAuswahl("neu")}>
           Neuer Kunde
         </Button>
       </div>
 
-      {laden ? (
-        <Skeleton anzahl={4} hoehe="h-14" />
-      ) : sortiert.length === 0 ? (
-        <Leerzustand
-          icon={Search}
-          titel="Keine Treffer"
-          text={begriff ? `Für „${debounced}" nichts gefunden.` : "Noch keine Kunden angelegt."}
-          aktion={!begriff && <Button icon={UserPlus} onClick={() => setAuswahl("neu")}>Ersten Kunden anlegen</Button>}
-        />
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-          <ul className="divide-y divide-line">
-            {sortiert.map((k) => {
-              const s = salden.get(k.id);
-              return (
-                <li key={k.id}>
-                  <button
-                    onClick={() => setAuswahl(k)}
-                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-surface-soft"
-                  >
-                    <Avatar name={`${k.vorname} ${k.nachname}`} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ink">
-                        {k.nachname}, {k.vorname}
-                        {k.vip === 1 && <Heart size={12} className="fill-danger text-danger" aria-label="VIP" />}
-                      </span>
-                      <span className="block truncate text-[12px] text-muted">
-                        {[k.strasse, k.hsnummer, k.plz, k.ort].filter(Boolean).join(" ")}
-                      </span>
-                    </span>
-                    {s && s.anzahlOffen > 0 && (
-                      <span
-                        className={cx(
-                          "rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
-                          s.ueberfaellig ? "bg-danger-soft text-danger" : "bg-amber-soft text-amber",
-                        )}
-                      >
-                        {s.ueberfaellig ? "überfällig " : "offen "}
-                        {money(s.offenerBetrag)}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+      {/* Suchmaske — dominiert die Fläche (ca. 2/3) */}
+      <section className="min-h-0 flex-[2] overflow-auto rounded-2xl border border-line bg-surface p-5 shadow-card">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold tracking-tight">Suchmaske</h2>
+          <Button klein variante="sekundaer" icon={RefreshCw} onClick={zuruecksetzen} disabled={!gesetzt}>
+            Felder zurücksetzen
+          </Button>
         </div>
-      )}
+        <p className="mb-5 text-[12.5px] text-muted">
+          Jedes ausgefüllte Feld wird zusammen gesucht (UND-Verknüpfung). Die Suche
+          durchsucht die <strong>gesamte Datenbank</strong> — auch Kunden außerhalb
+          der ersten 200 Einträge.
+        </p>
+        <div className="flex flex-col gap-5">
+          {SUCHZEILEN.map((zeile, zi) => (
+            <div key={zi} className="flex flex-wrap gap-4">
+              {zeile.map((f) => (
+                <Feld key={f.key} label={f.label} className={f.breite}>
+                  <input
+                    className={eingabeKlasse}
+                    type={f.typ ?? "text"}
+                    value={felder[f.key]}
+                    onChange={(e) => setzen(f.key, e.target.value)}
+                    autoComplete="off"
+                    maxLength={f.maxLaenge}
+                    inputMode={f.inputMode}
+                  />
+                </Feld>
+              ))}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Ergebnisliste — unteres Drittel (ca. 1/3, maximal), per Klick sortierbar */}
+      <section className="flex min-h-0 flex-[1] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+        <div className="flex-none flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+          <span className="text-[12.5px] font-semibold text-muted">
+            {laden ? "Suche läuft …" : `${ergebnisse.length} Treffer`}
+          </span>
+          <div className="flex items-center gap-1" role="group" aria-label="Sortierung">
+            {SORTIERSPALTEN.map((s) => (
+              <button
+                key={s.feld}
+                onClick={() => sortiere(s.feld)}
+                aria-pressed={sortierung?.feld === s.feld}
+                className={cx(
+                  "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-medium os-spring cursor-pointer",
+                  sortierung?.feld === s.feld
+                    ? "bg-accent-soft text-accent-ink"
+                    : "text-muted hover:bg-surface-soft",
+                )}
+              >
+                {s.label}
+                <span aria-hidden>{pfeil(s.feld)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-auto">
+          {laden ? (
+            <div className="p-3">
+              <Skeleton anzahl={3} hoehe="h-12" />
+            </div>
+          ) : ergebnisse.length === 0 ? (
+            <div className="p-3">
+              <Leerzustand
+                icon={Search}
+                titel="Keine Treffer"
+                text={
+                  gesetzt
+                    ? "Für die eingegebene Felderkombination wurde nichts gefunden."
+                    : "Bitte mindestens ein Suchfeld ausfüllen."
+                }
+              />
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {ergebnisse.map((k) => {
+                const s = salden.get(k.id);
+                return (
+                  <li key={k.id}>
+                    <button
+                      onClick={() => setAuswahl(k)}
+                      className="flex w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-surface-soft"
+                    >
+                      <Avatar name={`${k.vorname} ${k.nachname}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ink">
+                          {k.nachname}, {k.vorname}
+                          {k.vip === 1 && <Heart size={12} className="fill-danger text-danger" aria-label="VIP" />}
+                        </span>
+                        <span className="block truncate text-[12px] text-muted">
+                          {[k.strasse, k.hsnummer, k.plz, k.ort].filter(Boolean).join(" ")}
+                        </span>
+                      </span>
+                      {s && s.anzahlOffen > 0 && (
+                        <span
+                          className={cx(
+                            "rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
+                            s.ueberfaellig ? "bg-danger-soft text-danger" : "bg-amber-soft text-amber",
+                          )}
+                        >
+                          {s.ueberfaellig ? "überfällig " : "offen "}
+                          {money(s.offenerBetrag)}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
 
       <KundenDrawer
         auswahl={auswahl}
         onSchliessen={() => setAuswahl(null)}
         onGespeichert={() => {
           setAuswahl(null);
-          neuLaden();
+          setAktualisierung((n) => n + 1);
         }}
       />
     </div>
