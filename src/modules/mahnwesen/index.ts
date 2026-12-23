@@ -51,6 +51,8 @@ interface KandidatZeile {
   id: number;
   nummer: string | null;
   brutto: number;
+  /** Tatsächlich offener Betrag (brutto abzüglich bestätigter Zahlungen). */
+  offener_betrag: number;
   faellig: string;
   mahnstufe: number;
   kunde_name: string;
@@ -71,20 +73,24 @@ interface Kandidat extends KandidatZeile {
 async function ladeKandidaten(db: Db, mahnfristTage: number): Promise<Kandidat[]> {
   const cutoff = addTage(heuteIso(), -mahnfristTage);
   const zeilen = await db.all<KandidatZeile>(
-    `SELECT r.id, r.nummer, r.brutto, r.faellig, r.mahnstufe,
+    `SELECT r.id, r.nummer, r.brutto,
+            (r.brutto - COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
+                                  WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0)) AS offener_betrag,
+            r.faellig, r.mahnstufe,
             k.vorname || ' ' || k.nachname AS kunde_name,
             k.strasse AS kunde_strasse, k.plz AS kunde_plz, k.ort AS kunde_ort
      FROM rechnung r JOIN kunde k ON k.id = r.kunde_id
      WHERE r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+       AND r.zahlungsstatus <> 'BEZAHLT'
        AND r.faellig <= ${placeholderAt(db.dialect, 1)}`,
     [cutoff],
   );
   if (zeilen.length === 0) return [];
 
-  const mahnungen = await db.all<{ rechnung_id: number; stufe: number; status: string; datum: string }>(
-    "SELECT rechnung_id, stufe, status, datum FROM mahnung WHERE status <> 'ERLEDIGT'",
+  const mahnungen = await db.all<{ rechnung_id: number; stufe: number; status: string; datum: string; bestaetigt_am: string | null }>(
+    "SELECT rechnung_id, stufe, status, datum, bestaetigt_am FROM mahnung WHERE status <> 'ERLEDIGT'",
   );
-  const byRechnung = new Map<number, Array<{ stufe: number; status: string; datum: string }>>();
+  const byRechnung = new Map<number, Array<{ stufe: number; status: string; datum: string; bestaetigt_am: string | null }>>();
   for (const m of mahnungen) {
     const list = byRechnung.get(m.rechnung_id) ?? [];
     list.push(m);
@@ -100,11 +106,13 @@ async function ladeKandidaten(db: Db, mahnfristTage: number): Promise<Kandidat[]
     // Offener Vorschlag auf derselben Stufe blockiert.
     if (existing.some((m) => m.status === "VORGESCHLAGEN" && m.stufe === stufe)) continue;
     // Ab Stufe 2: letzte bestaetigte/erledigte Mahnung + Intervall abgewartet.
+    // Frist laeuft ab dem tatsaechlichen Versand (Bestaetigungszeitpunkt), nicht ab dem Vorschlagsdatum.
     if (zeile.mahnstufe > 0) {
       const letzte = existing
         .filter((m) => m.status === "BESTAETIGT" || m.status === "ERLEDIGT")
         .reduce<(typeof existing)[number] | null>((max, m) => (max === null || m.datum > max.datum ? m : max), null);
-      if (letzte !== null && addTage(letzte.datum, mahnfristTage) > heute) continue;
+      const versand = (letzte?.bestaetigt_am ?? letzte?.datum ?? "").slice(0, 10);
+      if (letzte !== null && versand.length > 0 && addTage(versand, mahnfristTage) > heute) continue;
     }
     ergebnis.push({ ...zeile, stufe, tage: Math.max(0, tageZwischen(zeile.faellig, heute)) });
   }
@@ -125,7 +133,7 @@ async function baueMahnText(db: Db, zeile: KandidatZeile, stufe: number): Promis
     firma: firmaText,
     kunde: kundeText,
     nummer: zeile.nummer ?? `Entwurf-${zeile.id}`,
-    betrag: betragText(zeile.brutto),
+    betrag: betragText(zeile.offener_betrag),
     tage: String(Math.max(0, tageZwischen(zeile.faellig, heuteIso()))),
     frist_ab: addTage(heuteIso(), MAHNFRIST_TAGE),
   });
@@ -165,6 +173,7 @@ export async function pruefeMahnfaellig(db: Db, events: EventBus): Promise<numbe
   const offen = await db.all<{ id: number }>(
     `SELECT id FROM rechnung
      WHERE status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+       AND zahlungsstatus <> 'BEZAHLT'
        AND faellig <= ${placeholderAt(db.dialect, 1)}
        AND ueberfaellig_gemeldet_am IS NULL`,
     [cutoff],
@@ -217,6 +226,7 @@ export function registerMahnwesenModul(app: FastifyInstance, ctx: ModulKontext):
         nummer: k.nummer,
         kunde: k.kunde_name,
         brutto: k.brutto,
+        offener_betrag: k.offener_betrag,
         faellig: k.faellig,
         tageUeberfaellig: k.tage,
         stufe: k.stufe,
@@ -251,6 +261,8 @@ export function registerMahnwesenModul(app: FastifyInstance, ctx: ModulKontext):
       `SELECT m.id, m.rechnung_id, m.stufe, m.frist_ab, m.datum, m.text, m.status,
               m.erstellt_am, m.bestaetigt_am, m.erledigt_am,
               r.nummer, r.brutto, r.zahlungsstatus,
+              (r.brutto - COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
+                                    WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0)) AS offener_betrag,
               k.vorname || ' ' || k.nachname AS kunde_name
        FROM mahnung m
        JOIN rechnung r ON r.id = m.rechnung_id

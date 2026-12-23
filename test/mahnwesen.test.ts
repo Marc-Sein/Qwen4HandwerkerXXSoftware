@@ -236,4 +236,76 @@ describe("Modul Mahnwesen", () => {
     });
     expect(lesen.statusCode).toBe(200);
   });
+
+  it("durchgehender Mahnzyklus: Eskalation Stufe 1-2-3, danach Anwalt-Fall", async () => {
+    await db.run("UPDATE rechnung SET faellig = ? WHERE id = ?", [datumVorTagen(31), rechnungId]);
+
+    // Stufe 1: Vorschlag + Bestaetigung.
+    const v1 = await app.inject({ method: "POST", url: `/api/mahnwesen/vorschlaege/${rechnungId}`, headers: { cookie } });
+    expect(v1.statusCode).toBe(201);
+    expect(v1.json().stufe).toBe(1);
+    await app.inject({ method: "POST", url: `/api/mahnwesen/${v1.json().mahnungId}/bestaetigen`, headers: { cookie } });
+    let r = await db.one<{ mahnstufe: number }>("SELECT mahnstufe FROM rechnung WHERE id = ?", [rechnungId]);
+    expect(r?.mahnstufe).toBe(1);
+
+    // Stufe 2: Mahnfrist abgewartet (Stufe-1-Mahnung 31 Tage her) => Kandidat auf Stufe 2.
+    await db.run(
+      "UPDATE mahnung SET datum = ?, bestaetigt_am = ? WHERE id = ?",
+      [datumVorTagen(31), `${datumVorTagen(31)}T12:00:00.000Z`, v1.json().mahnungId],
+    );
+    const k2 = await app.inject({ method: "GET", url: "/api/mahnwesen/vorschlaege", headers: { cookie } });
+    expect((k2.json().kandidaten as Array<Record<string, unknown>>).some((k) => k.rechnungId === rechnungId && k.stufe === 2)).toBe(true);
+    const v2 = await app.inject({ method: "POST", url: `/api/mahnwesen/vorschlaege/${rechnungId}`, headers: { cookie } });
+    expect(v2.statusCode).toBe(201);
+    expect(v2.json().stufe).toBe(2);
+    await app.inject({ method: "POST", url: `/api/mahnwesen/${v2.json().mahnungId}/bestaetigen`, headers: { cookie } });
+    r = await db.one<{ mahnstufe: number }>("SELECT mahnstufe FROM rechnung WHERE id = ?", [rechnungId]);
+    expect(r?.mahnstufe).toBe(2);
+
+    // Stufe 3: Mahnfrist abgewartet.
+    await db.run(
+      "UPDATE mahnung SET datum = ?, bestaetigt_am = ? WHERE rechnung_id = ? AND stufe = 2",
+      [datumVorTagen(31), `${datumVorTagen(31)}T12:00:00.000Z`, rechnungId],
+    );
+    const v3 = await app.inject({ method: "POST", url: `/api/mahnwesen/vorschlaege/${rechnungId}`, headers: { cookie } });
+    expect(v3.statusCode).toBe(201);
+    expect(v3.json().stufe).toBe(3);
+    await app.inject({ method: "POST", url: `/api/mahnwesen/${v3.json().mahnungId}/bestaetigen`, headers: { cookie } });
+    r = await db.one<{ mahnstufe: number }>("SELECT mahnstufe FROM rechnung WHERE id = ?", [rechnungId]);
+    expect(r?.mahnstufe).toBe(3);
+
+    // Nach Stufe 3: kein Mahnkandidat mehr (MAX_STUFE erreicht) — Voraussetzung fuer den Anwalt-Fall.
+    const kFinal = await app.inject({ method: "GET", url: "/api/mahnwesen/vorschlaege", headers: { cookie } });
+    expect((kFinal.json().kandidaten as Array<Record<string, unknown>>).some((k) => k.rechnungId === rechnungId)).toBe(false);
+    const m3 = await db.one<{ status: string }>("SELECT status FROM mahnung WHERE rechnung_id = ? AND stufe = 3", [rechnungId]);
+    expect(m3?.status).toBe("BESTAETIGT");
+  });
+
+  it("bezahlte Rechnung verlaesst die Mahnlogik (kein Mahnkandidat mehr)", async () => {
+    await db.run("UPDATE rechnung SET faellig = ? WHERE id = ?", [datumVorTagen(31), rechnungId]);
+    const v1 = await app.inject({ method: "POST", url: `/api/mahnwesen/vorschlaege/${rechnungId}`, headers: { cookie } });
+    expect(v1.statusCode).toBe(201);
+    await app.inject({ method: "POST", url: `/api/mahnwesen/${v1.json().mahnungId}/bestaetigen`, headers: { cookie } });
+
+    // Vollzahlung ueber CSV-Import (Rechnungsnummer im Zweck => AUTO-Zuordnung).
+    const csv = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/csv-import",
+      headers: { cookie },
+      payload: { csvText: "Datum;Betrag;Verwendungszweck\n22.12.2026;142,80;Rechnung HN-2026-00001" },
+    });
+    expect(csv.statusCode).toBe(200);
+    await events.dispatchPending(db);
+
+    // Mahnung ist beendet.
+    const liste = await app.inject({ method: "GET", url: "/api/mahnwesen", headers: { cookie } });
+    const mahnungen = liste.json().mahnungen as Array<Record<string, unknown>>;
+    expect(mahnungen.length).toBe(1);
+    expect(mahnungen[0].status).toBe("ERLEDIGT");
+
+    // Bezahlt => nicht mehr mahnfaellig und kein Kandidat.
+    expect(await pruefeMahnfaellig(db, events)).toBe(0);
+    const vorschlaege = await app.inject({ method: "GET", url: "/api/mahnwesen/vorschlaege", headers: { cookie } });
+    expect((vorschlaege.json().kandidaten as Array<Record<string, unknown>>).some((k) => k.rechnungId === rechnungId)).toBe(false);
+  });
 });

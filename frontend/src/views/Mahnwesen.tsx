@@ -33,6 +33,8 @@ interface Mahnung {
   frist_ab: string;
   datum: string;
   brutto?: number;
+  offener_betrag?: number;
+  zahlungsstatus?: string;
 }
 
 const MAX_STUFE = 3;
@@ -43,6 +45,7 @@ interface Mahnfall {
   kundeName: string;
   nummer: string | null;
   brutto: number;
+  offenerBetrag: number;
   mahnstufe: number;
   letzteDatum: string;
   reif: boolean;
@@ -111,6 +114,8 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
     heute.setHours(0, 0, 0, 0);
     const faelle: Mahnfall[] = [];
     for (const [rechnungId, list] of byRechnung) {
+      // Vollständig bezahlte Rechnung: aus den aktiven Mahnlisten nehmen (das Register bleibt der Verlauf).
+      if (list.some((m) => m.zahlungsstatus === "BEZAHLT")) continue;
       const bestaetigt = list.filter((m) => m.status === "BESTAETIGT" || m.status === "ERLEDIGT");
       const letzte = bestaetigt.reduce<Mahnung | null>((max, m) => (!max || m.datum > max.datum ? m : max), null);
       const offener = list.find((m) => m.status === "VORGESCHLAGEN") ?? null;
@@ -129,6 +134,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
         kundeName: referenz.kunde_name,
         nummer: referenz.nummer,
         brutto: referenz.brutto ?? 0,
+        offenerBetrag: referenz.offener_betrag ?? referenz.brutto ?? 0,
         mahnstufe,
         letzteDatum: referenz.datum,
         reif,
@@ -308,7 +314,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                     </span>
                   )}
                   <span className="flex-1" />
-                  <span className="text-[13px] font-semibold tabular-nums">{money(f.brutto)}</span>
+                  <span className="text-[13px] font-semibold tabular-nums">{money(f.offenerBetrag)}</span>
                   {admin && f.handlungsbereit && (
                     <Button
                       klein
@@ -363,7 +369,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                     Letzte Mahnung am {datum(f.letzteDatum)} · {tageSeither(f.letzteDatum)} Tage
                   </span>
                   <span className="flex-1" />
-                  <span className="text-[13px] font-semibold tabular-nums">{money(f.brutto)}</span>
+                  <span className="text-[13px] font-semibold tabular-nums">{money(f.offenerBetrag)}</span>
                   {admin && (
                     <Button
                       klein
