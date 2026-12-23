@@ -1,6 +1,6 @@
-/** Buchhaltung — Drag&Drop-Import, Vorschläge bestätigen, manuelle Zuordnung, "Wer hat bezahlt?". */
+/** Buchhaltung — Bank-Direktanbindung (FinTS), Drag&Drop-CSV-Import, Vorschläge bestätigen, manuelle Zuordnung, "Wer hat bezahlt?". */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, FileUp, Link2, UploadCloud, Wallet } from "lucide-react";
+import { Check, FileUp, Landmark, Link2, UploadCloud, Wallet } from "lucide-react";
 import { api } from "../api";
 import { datum, money } from "../format";
 import { zuordnungArtLabel } from "../labels";
@@ -15,6 +15,12 @@ import {
   Leerzustand,
 } from "../ui";
 import type { AnsichtProps, Rechnung } from "./types";
+
+interface BankStatus {
+  konfiguriert: boolean;
+  hinweis?: string;
+  host?: string;
+}
 
 interface Zuordnung {
   id: number;
@@ -57,6 +63,8 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
   const [laden, setLaden] = useState(true);
   const [importLaeuft, setImportLaeuft] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [bankStatus, setBankStatus] = useState<BankStatus | null>(null);
+  const [bankImportLaeuft, setBankImportLaeuft] = useState(false);
   const dateiFeld = useRef<HTMLInputElement>(null);
 
   const neuLaden = () => {
@@ -101,9 +109,56 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
     }
   };
 
+  // ---- Bank-Direktanbindung (FinTS) ----
+  useEffect(() => {
+    api<BankStatus>("/api/buchhaltung/bank/status").then(setBankStatus).catch(() => setBankStatus(null));
+  }, []);
+
+  const bankImportieren = async () => {
+    setBankImportLaeuft(true);
+    try {
+      const r = await api<{ importiert: number; zuordnungen: unknown[] }>(
+        "/api/buchhaltung/bank-import",
+        "POST",
+        {},
+      );
+      toast(`Bank-Import: ${r.importiert} Buchungen, ${r.zuordnungen.length} Vorschläge/Auto-Zuordnungen.`);
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Bankabruf fehlgeschlagen.", true);
+    } finally {
+      setBankImportLaeuft(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
-      {/* Import */}
+      {/* Bank-Direktanbindung (FinTS) */}
+      <section className="rounded-2xl border border-line bg-surface shadow-card">
+        <h2 className="flex items-center gap-2 px-4 pt-4 text-[15px] font-semibold tracking-tight">
+          <Landmark size={15} className="text-accent" /> Bank (Direktanbindung)
+        </h2>
+        <div className="flex flex-wrap items-center gap-3 p-4 pt-3">
+          {bankStatus === null ? (
+            <Skeleton anzahl={1} hoehe="h-8" />
+          ) : bankStatus.konfiguriert ? (
+            <>
+              <p className="min-w-0 flex-1 text-[12.5px] text-muted">
+                FinTS-Zugang hinterlegt ({bankStatus.host}) — „Umsätze abrufen" holt die letzten 30 Tage und ordnet sie automatisch vor.
+              </p>
+              <Button icon={Landmark} lade={bankImportLaeuft} onClick={() => void bankImportieren()}>
+                Umsätze abrufen
+              </Button>
+            </>
+          ) : (
+            <p className="min-w-0 flex-1 text-[12.5px] text-muted">
+              {bankStatus.hinweis ?? "Keine Bank konfiguriert."}
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* Import (CSV) */}
       <div
         onDragOver={(e) => {
           e.preventDefault();

@@ -1,10 +1,16 @@
 /**
  * Modul "Buchhaltung" (Phase 4, Plan Kap. 4.6/4.7): Buchhaltungsautomatik.
  *
+ * Zahlungsquellen (Entscheidung 23.12.2026: Direktanbindung UND CSV):
  * - POST /api/buchhaltung/csv-import            — Kontoauszug-CSV importieren
  *       (Spalten werden ueber Header-Aliasse erkannt; Betrag im deutschen
  *       Format "1.234,56" oder US-Format "1234.56")
- * - Abgleich-Engine beim Import:
+ * - GET  /api/buchhaltung/bank/status           — Ist die Bank konfiguriert?
+ * - POST /api/buchhaltung/bank-import           — Umsaetze direkt von der
+ *       Bank holen (FinTS/HBCI ueber npm "fints"; von/bis als ISO-Datum)
+ *
+ * Beide Quellen landen als `zahlung`-Zeilen (Spalte `quelle` = CSV/FINTS) in
+ * derselben Abgleich-Engine:
  *       a) Rechnungsnummer im Verwendungszweck  => AUTO, sofort bestaetigt
  *       b) Betragsgleichheit mit offener Rechnung => AUTO-Vorschlag, Mensch bestaetigt
  * - POST /api/buchhaltung/zuordnungen           — manuelle Zuordnung (ADMIN)
@@ -24,6 +30,11 @@ import type { Db } from "../../kernel/db/driver.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_buchhaltung.js";
+import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_buchhaltung_quelle.js";
+import type { BankUmsatz } from "./bank/anbindung.js";
+import { erstelleFintsAnbindung } from "./bank/fints.js";
+
+const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
 // ---------------------------------------------------------------- CSV
 
@@ -247,10 +258,79 @@ async function terminIdsVonRechnung(tx: Db, rechnungId: number): Promise<number[
   return zeilen.map((z) => z.termin_id);
 }
 
+/**
+ * Gemeinsamer Import-Kern: CSV-Upload und Bank-Direktabruf liefern beide
+ * normalisierte `BankUmsatz`-Zeilen; hier landet alles in derselben
+ * Abgleich-Engine (Zuordnungs-Vorschlaege, Events, Zahlungsstatus).
+ */
+async function importiereUmsaetze(
+  db: Db,
+  umsaetze: readonly BankUmsatz[],
+  wer: string,
+  importlauf: string,
+  quelle: string,
+): Promise<{
+  importierte: number;
+  zuordnungen: Array<{ zahlungId: number; grund: string; bestaetigt: boolean }>;
+}> {
+  const importierte: number[] = [];
+  const zuordnungen: Array<{ zahlungId: number; grund: string; bestaetigt: boolean }> = [];
+
+  await db.transaction(async (tx) => {
+    // Offene (nicht voll bezahlte) finalisierte Rechnungen fuer den Abgleich
+    const offene = await tx.all<OffeneRechnung>(
+      `SELECT r.id, r.nummer, r.brutto FROM rechnung r
+       WHERE r.nummer IS NOT NULL
+         AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+         AND r.zahlungsstatus <> 'BEZAHLT'`,
+    );
+
+    for (const u of umsaetze) {
+      const inserted = await tx.one<{ id: number }>(
+        `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
+         VALUES (${placeholders(db.dialect, 9)})
+         RETURNING id`,
+        [null, u.buchungsdatum, u.empfaenger, u.zweck, u.betrag, importlauf, nowIso(), wer, quelle],
+      );
+      const zahlungId = inserted?.id ?? 0;
+      importierte.push(zahlungId);
+
+      const vorschlag = await findeZuordnung(tx, { betrag: u.betrag, zweck: u.zweck }, offene);
+      if (vorschlag) {
+        await tx.run(
+          `INSERT INTO zahlung_zuordnung (zahlung_id, rechnung_id, betrag, art, bestaetigt, bestaetigt_von, bestaetigt_am, erstellt_am)
+           VALUES (${placeholders(db.dialect, 8)})`,
+          [
+            zahlungId, vorschlag.rechnungId, vorschlag.betrag, vorschlag.art,
+            vorschlag.bestaetigt, vorschlag.bestaetigt === 1 ? wer : null,
+            vorschlag.bestaetigt === 1 ? nowIso() : null, nowIso(),
+          ],
+        );
+        if (vorschlag.bestaetigt === 1) {
+          await aktualisiereZahlungsstatus(tx, vorschlag.rechnungId);
+          const terminIds = await terminIdsVonRechnung(tx, vorschlag.rechnungId);
+          await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
+            zahlungId,
+            rechnungId: vorschlag.rechnungId,
+            terminIds,
+          });
+        }
+        zuordnungen.push({
+          zahlungId,
+          grund: vorschlag.grund,
+          bestaetigt: vorschlag.bestaetigt === 1,
+        });
+      }
+    }
+  });
+
+  return { importierte: importierte.length, zuordnungen };
+}
+
 // ---------------------------------------------------------------- Routen
 
 export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext): void {
-  const { db, logAudit, events } = ctx;
+  const { db, logAudit, einstellung } = ctx;
 
   // ---- CSV-Import + Abgleich ----
   const ImportSchema = z.object({
@@ -277,82 +357,105 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
       });
     }
 
-    const importierte: number[] = [];
-    const vorschlaege: Array<{ zahlungId: number; grund: string; bestaetigt: boolean }> = [];
+    // CSV-Zeilen auf das gemeinsame Umsatz-Format bringen
+    const umsaetze: BankUmsatz[] = [];
+    for (let i = fund.datenIndex; i < zeilen.length; i += 1) {
+      const zeile = zeilen[i] as string[];
+      const datumRaw = normalisiereDatum(zeile[fund.spalten.datum] ?? "");
+      const betragRaw = fund.spalten.betrag >= 0 ? zeile[fund.spalten.betrag] ?? "" : "";
+      const betrag = parseBetrag(betragRaw);
+      if (datumRaw.length === 0 || betrag === null) continue;
 
-    await db.transaction(async (tx) => {
-      // Offene (nicht voll bezahlte) finalisierte Rechnungen fuer den Abgleich
-      const offene = await tx.all<OffeneRechnung>(
-        `SELECT r.id, r.nummer, r.brutto FROM rechnung r
-         WHERE r.nummer IS NOT NULL
-           AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
-           AND r.zahlungsstatus <> 'BEZAHLT'`,
-      );
+      const empfaenger =
+        fund.spalten.empfaenger >= 0 ? (zeile[fund.spalten.empfaenger] ?? "").trim() : "";
+      const zweck = fund.spalten.zweck >= 0 ? (zeile[fund.spalten.zweck] ?? "").trim() : "";
 
-      for (let i = fund.datenIndex; i < zeilen.length; i += 1) {
-        const zeile = zeilen[i] as string[];
-        const datumRaw = normalisiereDatum(zeile[fund.spalten.datum] ?? "");
-        const betragRaw = fund.spalten.betrag >= 0 ? zeile[fund.spalten.betrag] ?? "" : "";
-        const betrag = parseBetrag(betragRaw);
-        if (datumRaw.length === 0 || betrag === null) continue;
+      umsaetze.push({ buchungsdatum: datumRaw, empfaenger, zweck, betrag });
+    }
 
-        const empfaenger =
-          fund.spalten.empfaenger >= 0 ? (zeile[fund.spalten.empfaenger] ?? "").trim() : "";
-        const zweck = fund.spalten.zweck >= 0 ? (zeile[fund.spalten.zweck] ?? "").trim() : "";
-
-        const inserted = await tx.one<{ id: number }>(
-          `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von)
-           VALUES (${placeholders(db.dialect, 8)})
-           RETURNING id`,
-          [null, datumRaw, empfaenger, zweck, betrag, importlauf, nowIso(), wer],
-        );
-        const zahlungId = inserted?.id ?? 0;
-        importierte.push(zahlungId);
-
-        const vorschlag = await findeZuordnung(tx, { betrag, zweck }, offene);
-        if (vorschlag) {
-          await tx.run(
-            `INSERT INTO zahlung_zuordnung (zahlung_id, rechnung_id, betrag, art, bestaetigt, bestaetigt_von, bestaetigt_am, erstellt_am)
-             VALUES (${placeholders(db.dialect, 8)})`,
-            [
-              zahlungId, vorschlag.rechnungId, vorschlag.betrag, vorschlag.art,
-              vorschlag.bestaetigt, vorschlag.bestaetigt === 1 ? wer : null,
-              vorschlag.bestaetigt === 1 ? nowIso() : null, nowIso(),
-            ],
-          );
-          if (vorschlag.bestaetigt === 1) {
-            await aktualisiereZahlungsstatus(tx, vorschlag.rechnungId);
-            const terminIds = await terminIdsVonRechnung(tx, vorschlag.rechnungId);
-            await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
-              zahlungId,
-              rechnungId: vorschlag.rechnungId,
-              terminIds,
-            });
-          }
-          vorschlaege.push({
-            zahlungId,
-            grund: vorschlag.grund,
-            bestaetigt: vorschlag.bestaetigt === 1,
-          });
-        }
-      }
-    });
+    const ergebnis = await importiereUmsaetze(db, umsaetze, wer, importlauf, "CSV");
 
     await logAudit({
       benutzer: wer,
       aktion: "BANKIMPORT",
       objekt: importlauf,
       detail: {
+        quelle: "CSV",
         dateiname: parsed.data.dateiname ?? null,
-        zahlungen: importierte.length,
-        zuordnungen: vorschlaege.length,
+        zahlungen: ergebnis.importierte,
+        zuordnungen: ergebnis.zuordnungen.length,
       },
     });
 
     return {
       importlauf,
-      importiert: importierte.length,
-      zuordnungen: vorschlaege,
+      importiert: ergebnis.importierte,
+      zuordnungen: ergebnis.zuordnungen,
+    };
+  });
+
+  // ---- Bank-Direktanbindung (FinTS) ----
+  app.get("/api/buchhaltung/bank/status", async () => {
+    return erstelleFintsAnbindung(einstellung).status();
+  });
+
+  const BankImportSchema = z.object({
+    von: z.string().regex(NUR_DATUM).optional(),
+    bis: z.string().regex(NUR_DATUM).optional(),
+  });
+
+  app.post("/api/buchhaltung/bank-import", async (req, reply) => {
+    const parsed = BankImportSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "von/bis muessen ISO-Daten (JJJJ-MM-TT) sein" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    const heute = new Date();
+    const bisDefault = heute.toISOString().slice(0, 10);
+    const vonDefault = new Date(heute.getTime() - 30 * 86400000).toISOString().slice(0, 10);
+    const von = parsed.data.von ?? vonDefault;
+    const bis = parsed.data.bis ?? bisDefault;
+
+    const anbindung = erstelleFintsAnbindung(einstellung);
+    const status = await anbindung.status();
+    if (!status.konfiguriert) {
+      return reply
+        .code(409)
+        .send({ fehler: status.hinweis ?? "Bank-Direktanbindung ist nicht konfiguriert." });
+    }
+
+    const importlauf = `fints-${Date.now()}`;
+    let umsaetze: BankUmsatz[];
+    try {
+      umsaetze = await anbindung.holesUmsaetze(von, bis);
+    } catch (e) {
+      const meldung = e instanceof Error ? e.message : "Bankabruf fehlgeschlagen.";
+      return reply.code(502).send({ fehler: `Bankabruf fehlgeschlagen: ${meldung}` });
+    }
+
+    const ergebnis = await importiereUmsaetze(db, umsaetze, wer, importlauf, "FINTS");
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "BANKIMPORT",
+      objekt: importlauf,
+      detail: {
+        quelle: "FINTS",
+        von,
+        bis,
+        zahlungen: ergebnis.importierte,
+        zuordnungen: ergebnis.zuordnungen.length,
+      },
+    });
+
+    return {
+      importlauf,
+      quelle: "FINTS",
+      von,
+      bis,
+      importiert: ergebnis.importierte,
+      zuordnungen: ergebnis.zuordnungen,
     };
   });
 
@@ -537,6 +640,9 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
 
 export const buchungModul: HandwerkerModul = {
   manifest: manifest as unknown as HandwerkerModul["manifest"],
-  migrationen: [{ name: migrationName, sql: migrationSql }],
+  migrationen: [
+    { name: migrationName, sql: migrationSql },
+    { name: migration0002Name, sql: migration0002Sql },
+  ],
   register: registerBuchhaltungModul,
 };

@@ -7,13 +7,51 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased]
 
 ### Geplant
-- CAMT.052/053-Import und FinTS-Bank-API als steckbare Zahlungsquellen
+- CAMT.052/053-Import als steckbare Zahlungsquelle (FinTS/HBCI steht seit 0.16.0)
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
 - E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen (Plan Kap. 12.6)
 - Echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3
 - KI-Klassifikation der E-Mails (regelbasierte Klassifikation steht)
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)
+
+## [0.16.0] - 2026-12-23
+
+### Hinzugefügt
+- **Angebote im Rechnungs-Modul** (Entscheidung: „das passt arbeitstechnisch
+  zusammen und ist fast identisch"): gleiches Schreibblatt mit Umschalter
+  Rechnung/Angebot, eigene Tabellen (`angebot`, `angebotspost`,
+  `angebot_termin`) und eigene Nummerierung (Präfix aus den Einstellungen,
+  Standard „AN"), Entschluss Angenommen/Abgelehnt nach dem Finalisieren und
+  Umwandlung in einen neuen Rechnungsentwurf — Kunde, Termine, Positionen und
+  Brief wandern mit; das Angebot wird als „In Rechnung gewandelt" gekennzeichnet.
+  Neue Endpunkte: `POST/GET/PUT /api/angebote`, `POST /api/angebote/:id/finalisieren`,
+  `POST /api/angebote/:id/entscheid`, `POST /api/angebote/:id/umwandeln`,
+  `GET /api/termine/:id/zeit-positionen`.
+- **Zeiterfassung → Rechnung/Angebot**: `zeitUEbernahme: true` übernimmt die
+  gebuchten Arbeitszeiten der Termine als Positionen (Stundensatz und USt-Satz
+  aus den Einstellungen, nur beendete Zeiten). Im Außendienst-Blatt („Feld")
+  heißt der Button jetzt „Rechnung aus Notizen & Zeiten" und funktioniert auch
+  ohne Notizen; im Rechnungs-/Angebots-Editor steht „Zeiten übernehmen" bereit.
+- **Bank-Direktanbindung (FinTS/HBCI)**: PinTanClient-Anbindung über die
+  Einstellungen (`bank_url`, `bank_blz`, `bank_user`, `bank_pin`; PIN auch als
+  `BANK_PIN` in .env). Neue Endpunkte `GET /api/buchhaltung/bank/status` und
+  `POST /api/buchhaltung/bank-import` (Default: letzte 30 Tage). Der Abruf
+  läuft durch die bestehende Abgleich-Engine (Vorschläge/Auto-Zuordnungen);
+  der CSV-Import bleibt unverändert. Ehrliches Limit: PIN/TAN-Verfahren;
+  Banken mit TAN-Medium können einen TanRequiredError werfen — der Import
+  meldet das klar statt zu erfinden.
+- Einstellungen: neue Abschnitte „Bank (Direktanbindung)" und
+  „Rechnung & Angebote" (Präfixe, Stundensatz, USt-Satz, Zahlungsziel).
+- UI: Angebots-Liste im Angebots-Modus, Status-Pillen für Angenommen/
+  Abgelehnt/In Rechnung gewandelt, Bank-Sektion in der Buchhaltung.
+
+### Geändert
+- `POST /api/rechnungen` akzeptiert `zeitUEbernahme` (gebuchte Zeiten werden
+  serverseitig als Positionen angehängt).
+- Die Rechnungstabelle bekommt die Spalte `angebot_id` (Referenz auf das
+  Ursprungs-Angebot); Migration 0003 (Rechnung) bzw. 0002 (Buchhaltung:
+  `zahlung.quelle` für CSV/FINTS-Herkunft).
 
 ## [0.15.0] - 2026-12-22
 

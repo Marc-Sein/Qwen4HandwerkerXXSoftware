@@ -1,4 +1,4 @@
-﻿# Entwicklungsdoku — HandwerksPro
+# Entwicklungsdoku — HandwerksPro
 
 Stand: 22.12.2026 (Phase 1–9 + PDF-Druck + PWA-Frontend implementiert:
 Grundsystem, Kalender, Rechnung, Buchhaltung, Dashboard, Mahnwesen,
@@ -174,12 +174,22 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | GET | `/api/termine/:id` | Einzel-Termin (inkl. Kundendaten) | angemeldet |
 | POST | `/api/termine` | Termin anlegen (Farbe startet ROT) | ADMIN |
 | PUT | `/api/termine/:id` | Termin ändern (Farbe nicht änderbar) | ADMIN |
-| POST | `/api/rechnungen` | Rechnungs-Entwurf (kundeId oder terminIds) | ADMIN |
+| POST | `/api/rechnungen` | Rechnungs-Entwurf (kundeId oder terminIds; `zeitUEbernahme: true` übernimmt gebuchte Zeiten) | ADMIN |
 | GET | `/api/rechnungen[?status=&ueberfaellig=1]` | Liste mit Filtern | angemeldet |
 | GET | `/api/rechnungen/:id` | Details (Positionen, Termine, Snapshots) | angemeldet |
 | PUT | `/api/rechnungen/:id` | Entwurf ändern (finalisiert: 409) | ADMIN |
 | POST | `/api/rechnungen/:id/finalisieren` | Finalisieren (Nummer + Snapshots + Event) | ADMIN |
+| POST | `/api/angebote` | Angebots-Entwurf (gleiches Blatt wie die Rechnung; `zeitUEbernahme` möglich) | ADMIN |
+| GET | `/api/angebote[?status=]` | Angebotsliste | angemeldet |
+| GET | `/api/angebote/:id` | Angebots-Details (Positionen, Termine, Umwandlung) | angemeldet |
+| PUT | `/api/angebote/:id` | Angebot ändern (finalisiert: 409) | ADMIN |
+| POST | `/api/angebote/:id/finalisieren` | Angebot finalisieren (Nummer + Snapshots, kein Ampel-Event) | ADMIN |
+| POST | `/api/angebote/:id/entscheid` | Entschluss ANGENOMMEN/ABGELEHNT (nur nach Finalisierung) | ADMIN |
+| POST | `/api/angebote/:id/umwandeln` | In neuen Rechnungsentwurf umwandeln (Angebot => UMGEWANDELT) | ADMIN |
+| GET | `/api/termine/:id/zeit-positionen` | Vorschau: gebuchte Zeiten des Termins als Positionen | angemeldet |
 | POST | `/api/buchhaltung/csv-import` | Kontoauszug-CSV importieren (Abgleich läuft automatisch) | ADMIN |
+| GET | `/api/buchhaltung/bank/status` | Ist die Bank-Direktanbindung konfiguriert? | angemeldet |
+| POST | `/api/buchhaltung/bank-import` | Umsätze per FinTS abrufen (Default letzte 30 Tage; PIN/TAN) | ADMIN |
 | GET | `/api/buchhaltung/zahlungen[?von=&bis=]` | Importierte Zahlungen (neueste 200) | angemeldet |
 | POST | `/api/buchhaltung/zuordnungen` | manuelle Zahlungszuordnung | ADMIN |
 | PUT | `/api/buchhaltung/zuordnungen/:id/bestaetigen` | Betrags-Vorschlag bestätigen | ADMIN |
