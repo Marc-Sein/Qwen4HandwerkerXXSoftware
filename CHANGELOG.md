@@ -52,6 +52,9 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Die Rechnungstabelle bekommt die Spalte `angebot_id` (Referenz auf das
   Ursprungs-Angebot); Migration 0003 (Rechnung) bzw. 0002 (Buchhaltung:
   `zahlung.quelle` für CSV/FINTS-Herkunft).
+- Mahnwesen-Rechnungsliste: nur noch **Überfällig** und **Offen**, umgeschaltet
+  per Multi-Button — Entwürfe und bezahlte Rechnungen sind ausgeblendet, und
+  der „Rechnung schreiben"-Button oben ist weg (Schreiben lebt im Rechnungs-Modul).
 
 ## [0.15.0] - 2026-12-22
 

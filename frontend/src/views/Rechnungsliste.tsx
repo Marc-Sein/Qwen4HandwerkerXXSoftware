@@ -1,4 +1,5 @@
-/** Rechnungsliste — gruppiert nach Überfällig/Offen/Entwürfe/Bezahlt, mit Detail-Drawer (lebt im Mahnwesen). */
+/** Rechnungsliste — nur Überfällig und Offen (Entwürfe und Bezahlte bleiben
+ *  verborgen), umgeschaltet per Multi-Button; mit Detail-Drawer (lebt im Mahnwesen). */
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { api } from "../api";
@@ -9,6 +10,7 @@ import {
   BestaetigungsDialog,
   Button,
   Dialog,
+  Segmented,
   Skeleton,
   StatusPill,
   Leerzustand,
@@ -16,17 +18,17 @@ import {
 } from "../ui";
 import type { Rechnung } from "./types";
 
-/** Sortierung im Mahnwesen: zuerst Überfällig, dann Offen, dann Entwürfe, dann Bezahlt. */
-const GRUPPEN = [
-  { wert: "UEBERFAELLIG", titel: "Überfällig", pruefe: (r: Rechnung) => r.ueberfaellig },
+type GruppenWert = "UEBERFAELLIG" | "OFFEN";
+
+/** Im Mahnwesen gibt es nur diese zwei Gruppen — Bezahlt und Entwürfe entfallen. */
+const GRUPPEN: ReadonlyArray<{ wert: GruppenWert; titel: string; pruefe: (r: Rechnung) => boolean }> = [
+  { wert: "UEBERFAELLIG", titel: "Überfällig", pruefe: (r) => r.ueberfaellig === true },
   {
     wert: "OFFEN",
     titel: "Offen",
-    pruefe: (r: Rechnung) => !r.ueberfaellig && r.status !== "ENTWURF" && r.zahlungsstatus !== "BEZAHLT",
+    pruefe: (r) => !r.ueberfaellig && r.status !== "ENTWURF" && r.zahlungsstatus !== "BEZAHLT",
   },
-  { wert: "ENTWURF", titel: "Entwürfe", pruefe: (r: Rechnung) => r.status === "ENTWURF" },
-  { wert: "BEZAHLT", titel: "Bezahlt", pruefe: (r: Rechnung) => r.zahlungsstatus === "BEZAHLT" },
-] as const;
+];
 
 export function Rechnungsliste({
   initialFokus = null,
@@ -39,6 +41,9 @@ export function Rechnungsliste({
   const [rechnungen, setRechnungen] = useState<Rechnung[]>([]);
   const [laden, setLaden] = useState(true);
   const [fokusId, setFokusId] = useState<number | null>(initialFokus);
+  const [gruppe, setGruppe] = useState<GruppenWert>(
+    initialFilter === "OFFEN" ? "OFFEN" : "UEBERFAELLIG",
+  );
 
   const neuLaden = () => {
     setLaden(true);
@@ -49,15 +54,26 @@ export function Rechnungsliste({
   };
   useEffect(neuLaden, []);
 
-  // Mit ?status=… kommt nur eine Gruppe; sonst startet die Liste bei Überfällig und geht weiter über Offen.
-  const sichtbar = initialFilter ? GRUPPEN.filter((g) => g.wert === initialFilter) : GRUPPEN;
-  const leer = !laden && rechnungen.every((r) => !sichtbar.some((g) => g.pruefe(r)));
+  const aktiv = GRUPPEN.find((g) => g.wert === gruppe) ?? GRUPPEN[0];
+  const listen = rechnungen.filter(aktiv.pruefe);
+  const leer = !laden && listen.length === 0;
 
   return (
     <section className="rounded-2xl border border-line bg-surface shadow-card">
       <div className="flex flex-wrap items-center gap-2 p-2.5">
+        <p className="text-[13px] font-semibold tracking-tight">Rechnungen</p>
+        <Segmented
+          wert={gruppe}
+          ariaLabel="Rechnungsgruppe"
+          optionen={GRUPPEN.map((g) => ({ wert: g.wert, titel: g.titel }))}
+          onWaehle={(w) => setGruppe(w === "OFFEN" ? "OFFEN" : "UEBERFAELLIG")}
+        />
         <span className="flex-1" />
-        <Button onClick={() => navigate("rechnungen")}>Rechnung schreiben</Button>
+        {!laden && (
+          <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">
+            {listen.length}
+          </span>
+        )}
       </div>
 
       {laden ? (
@@ -68,62 +84,50 @@ export function Rechnungsliste({
         <div className="p-4">
           <Leerzustand
             icon={FileText}
-            titel="Keine Rechnungen"
-            text="In dieser Sortierung ist nichts. Neue Rechnung über den Button oben — oder im Modul Rechnungen."
+            titel={gruppe === "UEBERFAELLIG" ? "Keine überfälligen Rechnungen" : "Keine offenen Rechnungen"}
+            text="Entwürfe und bezahlte Rechnungen bleiben im Mahnwesen verborgen — finalisierte Rechnungen erscheinen hier."
           />
         </div>
       ) : (
-        sichtbar.map((gruppe) => {
-          const listen = rechnungen.filter(gruppe.pruefe);
-          if (listen.length === 0) return null;
-          return (
-            <div key={gruppe.wert} className="px-4 pb-4">
-              <h3 className="flex items-center gap-2 pb-1.5 text-[13px] font-semibold tracking-tight">
-                {gruppe.titel}
-                <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">
-                  {listen.length}
-                </span>
-              </h3>
-              <div className="overflow-x-auto rounded-xl border border-line">
-                <table className="tabelle min-w-[880px]">
-                  <thead>
-                    <tr>
-                      <th>Nummer</th>
-                      <th>Kunde</th>
-                      <th>Rechnungsdatum</th>
-                      <th>Fällig</th>
-                      <th>Status</th>
-                      <th>Zahlung</th>
-                      <th className="zahl">Brutto</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {listen.map((r) => (
-                      <tr key={r.id} className="cursor-pointer" onClick={() => setFokusId(r.id)}>
-                        <td className="font-semibold">{r.nummer ?? `Entwurf #${r.id}`}</td>
-                        <td>
-                          {r.kunde_vorname} {r.kunde_nachname}
-                        </td>
-                        <td className="tabular-nums">{datum(r.datum)}</td>
-                        <td className="tabular-nums">
-                          {datum(r.faellig)}
-                          {r.ueberfaellig && <span className="ml-1.5 text-danger">überfällig</span>}
-                        </td>
-                        <td>
-                          <StatusPill status={r.status} />
-                        </td>
-                        <td>
-                          <StatusPill status={r.zahlungsstatus} />
-                        </td>
-                        <td className="zahl font-semibold">{money(r.brutto)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          );
-        })
+        <div className="px-4 pb-4">
+          <div className="overflow-x-auto rounded-xl border border-line">
+            <table className="tabelle min-w-[880px]">
+              <thead>
+                <tr>
+                  <th>Nummer</th>
+                  <th>Kunde</th>
+                  <th>Rechnungsdatum</th>
+                  <th>Fällig</th>
+                  <th>Status</th>
+                  <th>Zahlung</th>
+                  <th className="zahl">Brutto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {listen.map((r) => (
+                  <tr key={r.id} className="cursor-pointer" onClick={() => setFokusId(r.id)}>
+                    <td className="font-semibold">{r.nummer ?? `Entwurf #${r.id}`}</td>
+                    <td>
+                      {r.kunde_vorname} {r.kunde_nachname}
+                    </td>
+                    <td className="tabular-nums">{datum(r.datum)}</td>
+                    <td className="tabular-nums">
+                      {datum(r.faellig)}
+                      {r.ueberfaellig && <span className="ml-1.5 text-danger">überfällig</span>}
+                    </td>
+                    <td>
+                      <StatusPill status={r.status} />
+                    </td>
+                    <td>
+                      <StatusPill status={r.zahlungsstatus} />
+                    </td>
+                    <td className="zahl font-semibold">{money(r.brutto)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {fokusId !== null && (
