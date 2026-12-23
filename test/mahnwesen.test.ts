@@ -86,6 +86,7 @@ describe("Modul Mahnwesen", () => {
     await events.dispatchPending(db);
     const liste = await app.inject({ method: "GET", url: "/api/mahnwesen", headers: { cookie } });
     expect(liste.statusCode).toBe(200);
+    expect(liste.json().mahnfrist_tage).toBe(30);
     const mahnungen = liste.json().mahnungen as Array<Record<string, unknown>>;
     expect(mahnungen.length).toBe(1);
     expect(mahnungen[0].status).toBe("VORGESCHLAGEN");

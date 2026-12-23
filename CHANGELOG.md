@@ -60,11 +60,15 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Mahnwesen-Rechnungsliste: nur noch **Überfällig** und **Offen**, umgeschaltet
   per Multi-Button — Entwürfe und bezahlte Rechnungen sind ausgeblendet, und
   der „Rechnung schreiben"-Button oben ist weg (Schreiben lebt im Rechnungs-Modul).
-- Mahnwesen umgebaut: „Mahnkandidaten" heißt jetzt **„Mahnung erhalten"** und
-  listet die Rechnungen/Kunden, die bereits eine Mahnung bekommen haben (pro
-  Rechnung die neueste Mahnung samt Anzahl bisheriger Mahnungen). Die
+- Mahnwesen umgebaut: „Mahnkandidaten — Liste der Schande" zeigt alle
+  Rechnungen/Kunden, die eine Mahnung bekommen haben, in zwei Teilen:
+  „Mahnungen erhalten" (Übersicht) und „Letzte Mahnung" (Rot ab 30 Tagen,
+  Knopf „Letzte Mahnung" druckt und verschickt sie erneut). Neuer Abschnitt
+  „Fall für Anwalt": nach 30 Tagen ohne Zahlung geht die Akte per Knopf
+  an die Mahanwalt-E-Mail. Neue Einstellung `mahnanwalt_email`;
+  `GET /api/mahnwesen` liefert `mahnfrist_tage` mit. Die
   Druckerwarteschlange-Sektion entfällt — der „Druckauftrag"-Knopf in den
-  Mahnungen legt den Auftrag an und arbeitet die Warteschlange sofort ab.
+  Mahnungen arbeitet die Warteschlange sofort ab.
 
 ## [0.15.0] - 2026-12-22
 

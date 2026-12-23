@@ -63,6 +63,7 @@ describe("Einstellungen & Firmendaten (Kernel)", () => {
     expect(defaults.json().praefix_rechnung).toBe("HN");
     expect(defaults.json().faelligkeit_tage).toBe("14");
     expect(defaults.json().mahnfrist_tage).toBe("30");
+    expect(defaults.json().mahnanwalt_email).toBe("");
 
     const geaendert = await app.inject({
       method: "PUT",

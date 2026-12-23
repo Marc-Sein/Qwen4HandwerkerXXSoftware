@@ -257,7 +257,9 @@ export function registerMahnwesenModul(app: FastifyInstance, ctx: ModulKontext):
        JOIN kunde k ON k.id = r.kunde_id
        ORDER BY m.id DESC`,
     );
-    return { mahnungen: zeilen };
+    // Mahnfrist fuer die Frontend-Logik (Liste der Schande: rot ab Frist).
+    const mahnfrist = Number(await holeEinstellung(db, "mahnfrist_tage"));
+    return { mahnungen: zeilen, mahnfrist_tage: Number.isFinite(mahnfrist) && mahnfrist > 0 ? mahnfrist : 30 };
   });
 
   // ---- Bestaetigen (Mensch bestaetigt die Mahnung; Stufe steigt) ----

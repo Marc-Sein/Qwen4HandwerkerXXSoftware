@@ -171,6 +171,20 @@ export default function Einstellungen({ admin }: AnsichtProps) {
         />
       </Abschnitt>
 
+      {/* Mahnwesen */}
+      <Abschnitt titel="Mahnwesen">
+        <BulkForm
+          admin={admin}
+          laeuft={speichernLaeuft}
+          werte={{
+            mahnanwalt_email: "Mahnanwalt E-Mail",
+          }}
+          current={einstellungen}
+          onSpeichern={bulkSpeichern}
+          hinweis="An diese Adresse geht die Akte, wenn im Mahnwesen 'Fall für Anwalt' geschickt wird."
+        />
+      </Abschnitt>
+
       {/* KI */}
       <Abschnitt titel="KI-Assistent">
         <KiForm
