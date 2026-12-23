@@ -45,6 +45,11 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   „Rechnung & Angebote" (Präfixe, Stundensatz, USt-Satz, Zahlungsziel).
 - UI: Angebots-Liste im Angebots-Modus, Status-Pillen für Angenommen/
   Abgelehnt/In Rechnung gewandelt, Bank-Sektion in der Buchhaltung.
+- Mahnwesen: hinter jeder überfälligen Rechnung ein „Mahnung"-Knopf — eine
+  Bestätigung genügt: Mahnvorschlag wird angelegt (oder der offene verwendet),
+  bestätigt, in die Druckwarteschlange gelegt und abgearbeitet; hat der Kunde
+  eine E-Mail-Adresse, wird die Mahnung zusätzlich per E-Mail verschickt
+  (ohne Adresse oder ohne SMTP ehrliche Meldung, dass nur gedruckt wurde).
 
 ### Geändert
 - `POST /api/rechnungen` akzeptiert `zeitUEbernahme` (gebuchte Zeiten werden
