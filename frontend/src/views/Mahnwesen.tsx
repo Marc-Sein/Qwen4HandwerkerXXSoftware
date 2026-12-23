@@ -289,6 +289,22 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                     </span>
                     <span className="flex-1" />
                     <span className="text-[13px] font-semibold tabular-nums">{money(m.brutto ?? 0)}</span>
+                    {admin && (
+                      <Button
+                        klein
+                        variante="sekundaer"
+                        icon={Mail}
+                        onClick={() =>
+                          setNachsendeAktion({
+                            mahnungId: m.id,
+                            rechnungId: m.rechnung_id,
+                            label: `${m.kunde_name} — ${m.nummer ?? `Rechnung #${m.rechnung_id}`}`,
+                          })
+                        }
+                      >
+                        Mahnung drucken/versenden
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -512,10 +528,10 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
       {/* Letzte Mahnung erneut drucken und senden */}
       <BestaetigungsDialog
         offen={nachsendeAktion !== null}
-        titel="Letzte Mahnung drucken und senden?"
+        titel="Mahnung drucken und senden?"
         text={
           nachsendeAktion
-            ? `Letzte Mahnung für ${nachsendeAktion.label} wird erneut gedruckt und per E-Mail verschickt (kein neuer Stufe-Vorschlag).`
+            ? `Mahnung für ${nachsendeAktion.label} wird gedruckt und per E-Mail verschickt (die letzte Mahnung — kein neuer Stufe-Vorschlag).`
             : ""
         }
         bestaetigenLabel="Drucken & senden"
