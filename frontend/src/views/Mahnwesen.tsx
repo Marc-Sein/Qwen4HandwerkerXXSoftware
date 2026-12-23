@@ -58,6 +58,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
   const [laden, setLaden] = useState(true);
   const [bestaetigung, setBestaetigung] = useState<{ kind: "vorschlag" | "mahnung"; id: number; label: string } | null>(null);
   const [lade, setLade] = useState(false);
+  const [mahnungAktion, setMahnungAktion] = useState<{ rechnungId: number; label: string } | null>(null);
 
   const neuLaden = () => {
     setLaden(true);
@@ -76,12 +77,86 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
   };
   useEffect(neuLaden, []);
 
+  /**
+   * Die Knopf-Kette hinter jeder überfälligen Rechnung:
+   * 1) Mahnvorschlag anlegen (liegt einer offen vor, wird er verwendet),
+   * 2) bestätigen (der Mensch hat über den Dialog bestätigt),
+   * 3) Druckauftrag anlegen + Warteschlange abarbeiten (drucken),
+   * 4) E-Mail: hat der Kunde eine Adresse, wird ein Entwurf angelegt und
+   *    per SMTP versendet — sonst ehrlich melden, dass nur gedruckt wurde.
+   */
+  const mahnungKette = async (rechnungId: number) => {
+    let mahnungId = 0;
+    let stufe = 0;
+    try {
+      const v = await api<{ mahnungId: number; stufe: number }>(
+        `/api/mahnwesen/vorschlaege/${rechnungId}`,
+        "POST",
+        {},
+      );
+      mahnungId = v.mahnungId;
+      stufe = v.stufe;
+    } catch {
+      // 409: schon ein Vorschlag liegt vor — dann den offenen verwenden
+      const m = await api<{
+        mahnungen: Array<{ id: number; rechnung_id: number; status: string; stufe: number }>;
+      }>("/api/mahnwesen");
+      const offen = m.mahnungen.find((x) => x.rechnung_id === rechnungId && x.status === "VORGESCHLAGEN");
+      if (!offen) {
+        throw new Error("Rechnung ist nicht mahnällig (1-Monats-Regel) oder die Mahnung ist schon weiter.");
+      }
+      mahnungId = offen.id;
+      stufe = offen.stufe;
+    }
+
+    await api(`/api/mahnwesen/${mahnungId}/bestaetigen`, "POST");
+    await api(`/api/mahnwesen/${mahnungId}/druckauftrag`, "POST");
+    const d = await api<{ verarbeitet: number; fehler: number }>("/api/druck/arbeiten", "POST");
+    const druckHinweis = d.fehler > 0 ? ` · Druck: ${d.fehler} Fehler` : "";
+
+    let mailHinweis = "";
+    try {
+      const detail = await api<Record<string, Record<string, unknown>>>(`/api/rechnungen/${rechnungId}`);
+      const email = String((detail.kunde as Record<string, unknown> | undefined)?.email ?? "").trim();
+      if (!email) {
+        mailHinweis = " · Kunde ohne E-Mail-Adresse — nur gedruckt.";
+      } else {
+        const mahnungen = await api<{
+          mahnungen: Array<{ id: number; text: string; stufe: number; nummer: string | null }>;
+        }>("/api/mahnwesen");
+        const m = mahnungen.mahnungen.find((x) => x.id === mahnungId);
+        const betreff = `Mahnung Stufe ${m?.stufe ?? stufe}${m?.nummer ? ` — Rechnung ${m.nummer}` : ""}`;
+        const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
+          an: email,
+          betreff,
+          body: m?.text ?? "",
+        });
+        await api(`/api/email/sendungen/${s.id}/senden`, "POST");
+        mailHinweis = " · E-Mail verschickt.";
+      }
+    } catch (e) {
+      mailHinweis = ` · E-Mail nicht verschickt (${e instanceof Error ? e.message : "Fehler"}) — Entwurf liegt bereit.`;
+    }
+
+    toast(`Mahnung Stufe ${stufe} bestätigt, gedruckt${druckHinweis}${mailHinweis}.`);
+  };
+
   return (
     <div className="flex flex-col gap-4">
-      {/* Die Rechnungsliste lebt jetzt hier im Mahnwesen */}
+      {/* Die Rechnungsliste lebt jetzt hier im Mahnwesen — jede überfällige
+          Rechnung bekommt einen "Mahnung"-Knopf (bestätigen, drucken, senden) */}
       <Rechnungsliste
         initialFokus={query.get("fokus") ? Number(query.get("fokus")) : null}
         initialFilter={query.get("status") ?? ""}
+        onMahnung={
+          admin
+            ? (r) =>
+                setMahnungAktion({
+                  rechnungId: r.id,
+                  label: `${r.nummer ?? `Rechnung #${r.id}`} — ${r.kunde_vorname} ${r.kunde_nachname}`,
+                })
+            : undefined
+        }
       />
 
       {/* Kandidaten */}
@@ -260,6 +335,33 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
             neuLaden();
           } catch (e) {
             toast(e instanceof Error ? e.message : "Fehler", true);
+          } finally {
+            setLade(false);
+          }
+        }}
+      />
+
+      {/* Knopf-Kette: Mahnung für eine überfällige Rechnung drucken und senden */}
+      <BestaetigungsDialog
+        offen={mahnungAktion !== null}
+        titel="Mahnung drucken und senden?"
+        text={
+          mahnungAktion
+            ? `Mahnung für ${mahnungAktion.label}: wird bestätigt, in die Druckwarteschlange gelegt und abgearbeitet. Hat der Kunde eine E-Mail-Adresse, wird die Mahnung zusätzlich per E-Mail verschickt.`
+            : ""
+        }
+        bestaetigenLabel="Drucken & senden"
+        lade={lade}
+        onAbbrechen={() => setMahnungAktion(null)}
+        onBestaetige={async () => {
+          if (!mahnungAktion) return;
+          setLade(true);
+          try {
+            await mahnungKette(mahnungAktion.rechnungId);
+            setMahnungAktion(null);
+            neuLaden();
+          } catch (e) {
+            toast(e instanceof Error ? e.message : "Mahnung fehlgeschlagen.", true);
           } finally {
             setLade(false);
           }

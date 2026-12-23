@@ -1,7 +1,7 @@
 /** Rechnungsliste — nur Überfällig und Offen (Entwürfe und Bezahlte bleiben
  *  verborgen), umgeschaltet per Multi-Button; mit Detail-Drawer (lebt im Mahnwesen). */
 import { useEffect, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText, Printer } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { datum, money } from "../format";
@@ -33,9 +33,12 @@ const GRUPPEN: ReadonlyArray<{ wert: GruppenWert; titel: string; pruefe: (r: Rec
 export function Rechnungsliste({
   initialFokus = null,
   initialFilter = "",
+  onMahnung,
 }: {
   initialFokus?: number | null;
   initialFilter?: string;
+  /** Wenn gesetzt: jede überfällige Rechnung bekommt einen "Mahnung"-Knopf. */
+  onMahnung?: (r: Rechnung) => void;
 }) {
   const toast = useToast();
   const [rechnungen, setRechnungen] = useState<Rechnung[]>([]);
@@ -101,6 +104,7 @@ export function Rechnungsliste({
                   <th>Status</th>
                   <th>Zahlung</th>
                   <th className="zahl">Brutto</th>
+                  {gruppe === "UEBERFAELLIG" && onMahnung && <th className="text-right">Aktion</th>}
                 </tr>
               </thead>
               <tbody>
@@ -122,6 +126,21 @@ export function Rechnungsliste({
                       <StatusPill status={r.zahlungsstatus} />
                     </td>
                     <td className="zahl font-semibold">{money(r.brutto)}</td>
+                    {gruppe === "UEBERFAELLIG" && onMahnung && (
+                      <td className="text-right">
+                        <Button
+                          klein
+                          variante="sekundaer"
+                          icon={Printer}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMahnung(r);
+                          }}
+                        >
+                          Mahnung
+                        </Button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
