@@ -13,6 +13,19 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Mahnfrist + „Fall für Anwalt"-Reife) und Terminen, damit jedesUX Inhalt hat.
   Vorhandene Beispielkunden (E-Mail `@beispiel.de`) werden ersetzt; die
   Rechnungsnummern laufen über das echte Nummern-Kontingent.
+- **Procurator → HandwerksPro-Migration + Dubletten-Bereinigung**: einmaliger Import
+  (5793 Kunden, 2572 Rechnungen, 3366 Belege) dokumentiert in `migration/ANLEITUNG.md`;
+  danach Dubletten zusammengeführt (5804 → 1764 Kunden) via `migration/dedup.mjs`.
+
+### Geändert
+- **Kundensuche als Mehrfeld-Maske**: acht Suchfelder (Kundennummer, Nachname, Vorname,
+  Straße, PLZ, Ort, Telefon, E-Mail) mit UND-Verknüpfung; jedes ausgefüllte Feld wird
+  zusammen gesucht. Sortierung nach Name/Straße/Ort. Ersetzt die Ein-Feld-Suche.
+
+### Behoben
+- **Kundensuche durchsucht die gesamte Datenbank**: Das Backend durchsucht jetzt alle
+  Kunden statt nur der ersten 200 Einträge (Fix: „Lauder"/„Niemann" fanden sonst keine
+  Treffer außerhalb der Top-200).
 
 ### Geplant
 - CAMT.052/053-Import als steckbare Zahlungsquelle (FinTS/HBCI steht seit 0.16.0)
