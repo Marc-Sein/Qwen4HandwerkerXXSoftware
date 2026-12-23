@@ -6,6 +6,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
 ## [Unreleased]
 
+### Hinzugefügt
+- **Demo-Seed** (`npm run seed:demo` → `scripts/seed-beispiel.ts`): füllt die App
+  idempotent mit Beispielkunden samt Rechnungen in allen Zuständen (überfällig,
+  offen, bezahlt, Entwurf), Mahnstufen 1–2 (rote „Letzte Mahnung"-Zeilen ab der
+  Mahnfrist + „Fall für Anwalt"-Reife) und Terminen, damit jedesUX Inhalt hat.
+  Vorhandene Beispielkunden (E-Mail `@beispiel.de`) werden ersetzt; die
+  Rechnungsnummern laufen über das echte Nummern-Kontingent.
+
 ### Geplant
 - CAMT.052/053-Import als steckbare Zahlungsquelle (FinTS/HBCI steht seit 0.16.0)
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen

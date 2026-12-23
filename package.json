@@ -18,7 +18,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "migrate": "tsx src/kernel/cli/migrate.ts",
-    "seed": "tsx src/kernel/cli/seed.ts"
+    "seed": "tsx src/kernel/cli/seed.ts",
+    "seed:demo": "tsx scripts/seed-beispiel.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
