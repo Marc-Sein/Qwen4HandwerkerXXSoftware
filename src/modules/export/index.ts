@@ -1,10 +1,15 @@
 /**
- * Modul "Export" (Phase 7, Plan Kap. 7 & 12.6).
+ * Modul "Export" (Phase 7, Plan Kap. 7 & 12.6; REVIEW-MEMO-0.16.0 Phase 3).
  *
  * - Steuer-Export: CSV fuer den Steuerberater (USt-Zusammenfassung je Satz +
  *   Rechnungsdetail, DATEV-faehig: Semikolon, deutsche Zahl-/Datumsformate).
- * - ZUGFeRD/Factur-X: EN16931-XML je finalisierter Rechnung (PDF/A-3-Einbettung
- *   folgt mit dem Druck-Modul).
+ * - DATEV-Export: Buchungs-CSV mit Kontenzuordnung (Konten/Steuerkeys als
+ *   Einstellungen, Importvorlage im DATEV einmalig zuordnen).
+ * - EÜR-Export: Einnahmen/Ausgaben je Monat nach Zu-/Ausfluss-Prinzip aus
+ *   den importierten Bankumsaetzen.
+ * - ZUGFeRD/Factur-X: EN16931-XML je finalisierter Rechnung — USt-IdNr ("VA")
+ *   und Steuernummer ("0202") getrennt, CategoryCode je Satz, § 19 UStG
+ *   (Kleinunternehmer) mit ExemptionReason; PDF/A-3-Einbettung via pdf-lib.
  * - Rechtliche Pruefung: Pflichtangaben nach § 14 UStG (Plan Kap. 4.4) je
  *   finalisierter Rechnung — vor dem Druck anzeigbar.
  * Rein lesend; keine eigenen Tabellen.
@@ -14,6 +19,9 @@ import manifest from "./module.json" with { type: "json" };
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { Db } from "../../kernel/db/driver.js";
 import { placeholderAt } from "../../kernel/db/driver.js";
+import { holeEinstellung } from "../../kernel/settings/service.js";
+import { baueRechnungPdf } from "../druck/index.js";
+import { PDFDocument, PDFName } from "pdf-lib";
 
 const OFFENE_STATUS = "('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT')";
 
@@ -150,6 +158,19 @@ function zahl2(wert: number): string {
 }
 
 /**
+ * EN16931-VAT-CategoryCode je USt-Satz (REVIEW-MEMO-0.16.0 Phase 3):
+ * - "Z" bei 0 % bzw. Kleinunternehmer (§ 19 UStG): Nullsatz, keine USt.
+ * - "S" bei jedem Regelsatz (19/12/7/5 %): EN16931 differenziert die Hohe
+ *   nicht per Code, sondern per Percent — der ermässigte Satz bleibt "S".
+ * - "E" (steuerfrei, z.B. § 4 UStG) benoetigt ein Befreiungs-Kennzeichen je
+ *   Position; folgt, sobald das Rechnungs-Modul Freigabe je Position bietet.
+ */
+function ustCategoryCode(satz: number, kleinunternehmer: boolean): string {
+  if (kleinunternehmer || satz === 0) return "Z";
+  return "S";
+}
+
+/**
  * ZUGFeRD/Factur-X-XML (EN16931, Profil "EN 16931") fuer eine finalisierte
  * Rechnung. Die Einbettung in PDF/A-3 erfolgt mit dem Druck-Modul.
  */
@@ -181,7 +202,9 @@ export async function baueZugferdXml(db: Db, rechnungId: number): Promise<string
     ustJeSatz.set(p.ust_satz, eintrag);
   }
 
-  const steuerNr = firma.steuer_nr || firma.ust_id || "";
+  // firma ist Record<string,string> (Snapshot); kleinunternehmer kommt als
+  // Boolean aus dem JSON — bewusster Typwechsel ueber den Cast.
+  const kleinunternehmer = (firma as Record<string, unknown>).kleinunternehmer === true;
   const kundeName = [kunde.vorname, kunde.nachname].filter(Boolean).join(" ");
   const firmaName = firma.name ?? "";
 
@@ -211,9 +234,17 @@ export async function baueZugferdXml(db: Db, rechnungId: number): Promise<string
   teile.push(`          <ram:CityName>${xmlEscape(firma.ort ?? "")}</ram:CityName>`);
   teile.push("          <ram:CountryID>DE</ram:CountryID>");
   teile.push("        </ram:PostalTradeAddress>");
-  if (steuerNr) {
+  // Registrations-IDs getrennt (REVIEW-MEMO-0.16.0 Phase 3): USt-IdNr => "VA"
+  // (EU-Schema), deutsche Steuernummer => "0202". Bislang wurde beides unter
+  // "VA" vereinheitlicht — fuer Finanzamt und Banken jeweils falsch zugeordnet.
+  if (firma.ust_id) {
     teile.push("        <ram:SpecifiedTaxRegistration>");
-    teile.push(`          <ram:ID schemeID="VA">${xmlEscape(steuerNr)}</ram:ID>`);
+    teile.push(`          <ram:ID schemeID="VA">${xmlEscape(firma.ust_id)}</ram:ID>`);
+    teile.push("        </ram:SpecifiedTaxRegistration>");
+  }
+  if (firma.steuer_nr) {
+    teile.push("        <ram:SpecifiedTaxRegistration>");
+    teile.push(`          <ram:ID schemeID="0202">${xmlEscape(firma.steuer_nr)}</ram:ID>`);
     teile.push("        </ram:SpecifiedTaxRegistration>");
   }
   teile.push("      </ram:SellerTradeParty>");
@@ -233,10 +264,20 @@ export async function baueZugferdXml(db: Db, rechnungId: number): Promise<string
   for (const [satz, eintrag] of ustJeSatz) {
     teile.push("      <ram:ApplicableTradeTax>");
     teile.push("        <ram:TypeCode>VAT</ram:TypeCode>");
-    teile.push("        <ram:CategoryCode>S</ram:CategoryCode>");
-    teile.push(`        <ram:Percent>${zahl2(satz)}</ram:Percent>`);
-    teile.push(`        <ram:TaxableAmount currencyID="${xmlEscape(rechnung.waehrung)}">${zahl2(eintrag.netto)}</ram:TaxableAmount>`);
-    teile.push(`        <ram:TaxAmount currencyID="${xmlEscape(rechnung.waehrung)}">${zahl2(eintrag.ust)}</ram:TaxAmount>`);
+    teile.push(`        <ram:CategoryCode>${ustCategoryCode(satz, kleinunternehmer)}</ram:CategoryCode>`);
+    if (kleinunternehmer) {
+      // § 19 UStG: keine Umsatzsteuer — Percent 0 und Befreiungshinweis, damit
+      // die XML-Blöcke intern konsistent bleiben (unabhaengig vom gespeicherten
+      // Satz der Positionen).
+      teile.push("        <ram:Percent>0.00</ram:Percent>");
+      teile.push(`        <ram:TaxableAmount currencyID="${xmlEscape(rechnung.waehrung)}">${zahl2(eintrag.netto)}</ram:TaxableAmount>`);
+      teile.push(`        <ram:TaxAmount currencyID="${xmlEscape(rechnung.waehrung)}">0.00</ram:TaxAmount>`);
+      teile.push("        <ram:ExemptionReason>§ 19 UStG — Kleinunternehmerregelung, keine Umsatzsteuer</ram:ExemptionReason>");
+    } else {
+      teile.push(`        <ram:Percent>${zahl2(satz)}</ram:Percent>`);
+      teile.push(`        <ram:TaxableAmount currencyID="${xmlEscape(rechnung.waehrung)}">${zahl2(eintrag.netto)}</ram:TaxableAmount>`);
+      teile.push(`        <ram:TaxAmount currencyID="${xmlEscape(rechnung.waehrung)}">${zahl2(eintrag.ust)}</ram:TaxAmount>`);
+    }
     teile.push("      </ram:ApplicableTradeTax>");
   }
   teile.push("      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>");
@@ -318,6 +359,10 @@ export async function pruefeUstG(db: Db, rechnungId?: number): Promise<Verstoß[
     if (!firma.name) Verstöße.push("Firmenname des Leistenden fehlt");
     if (!firma.strasse || !firma.plz || !firma.ort) Verstöße.push("Firmenadresse fehlt");
     if (!firma.steuer_nr && !firma.ust_id) Verstöße.push("Steuernummer/USt-IdNr. des Leistenden fehlt");
+    // Kleinunternehmer (§ 19 UStG) darf keine USt ausweisen (Memo 0.16.0 Phase 3).
+    if ((firma as Record<string, unknown>).kleinunternehmer === true && r.ust > 0.005) {
+      Verstöße.push("Kleinunternehmer (§ 19 UStG) — Rechnung weist Umsatzsteuer aus");
+    }
     if (!kunde.vorname && !kunde.nachname) Verstöße.push("Kundenname fehlt");
     if (!kunde.strasse || !kunde.plz || !kunde.ort) Verstöße.push("Kundenadresse fehlt");
     for (const p of posten) {
@@ -333,6 +378,140 @@ export async function pruefeUstG(db: Db, rechnungId?: number): Promise<Verstoß[
     ergebnis.push({ rechnungId: r.id, nummer: r.nummer, Verstöße });
   }
   return ergebnis;
+}
+
+/**
+ * DATEV-fähiger Export (REVIEW-MEMO-0.16.0 Phase 3b): sauber importierbare CSV
+ * mit deutschen Formaten und Kontenzuordnung. Kein echtes DATEV-Fixpositions-
+ * format (Buchungsstapel-Datei), sondern eine CSV, deren Spalten der
+ * Steuerberater in DATEV einmalig als Importvorlage zuordnet. Je Rechnung:
+ * eine Erlöks-Zeile (Konto aus "datev_erloeskonto", Default 8400) plus je
+ * USt-Satz eine Steuerkey-Zeile ("datev_ust_key_19/7/5", Defaults 3421/3422/
+ * 3423 — Vorschläge, im DATEV-Mapping anpassbar).
+ */
+export async function baueDatevCsv(db: Db, von: string, bis: string): Promise<string> {
+  const { cond, params } = zeitraumCond(db.dialect, von, bis);
+  const erloeskonto = (await holeEinstellung(db, "datev_erloeskonto")) || "8400";
+  const ustKeys: Record<string, string> = {
+    "19": (await holeEinstellung(db, "datev_ust_key_19")) || "3421",
+    "7": (await holeEinstellung(db, "datev_ust_key_7")) || "3422",
+    "5": (await holeEinstellung(db, "datev_ust_key_5")) || "3423",
+  };
+
+  const zeilen = await db.all<{
+    id: number;
+    nummer: string | null;
+    datum: string;
+    leistung_datum: string | null;
+    kunde_name: string;
+    netto: number;
+  }>(
+    `SELECT r.id, r.nummer, r.datum, r.leistung_datum,
+            k.vorname || ' ' || k.nachname AS kunde_name, r.netto
+     FROM rechnung r JOIN kunde k ON k.id = r.kunde_id
+     WHERE r.status IN ${OFFENE_STATUS}${cond}
+     ORDER BY COALESCE(r.leistung_datum, r.datum), r.id`,
+    params,
+  );
+  const ustZeilen = await db.all<{ rechnung_id: number; ust_satz: number; ust: number }>(
+    `SELECT r.id AS rechnung_id, p.ust_satz,
+            SUM(p.menge * p.einzelpreis * p.ust_satz / 100) AS ust
+     FROM rechnungspost p JOIN rechnung r ON r.id = p.rechnung_id
+     WHERE r.status IN ${OFFENE_STATUS}${cond}
+     GROUP BY r.id, p.ust_satz`,
+    params,
+  );
+  const ustNachRechnung = new Map<number, { satz: number; ust: number }[]>();
+  for (const u of ustZeilen) {
+    const liste = ustNachRechnung.get(u.rechnung_id) ?? [];
+    liste.push({ satz: u.ust_satz, ust: u.ust });
+    ustNachRechnung.set(u.rechnung_id, liste);
+  }
+
+  const csv: string[] = [];
+  csv.push(["Buchungsdatum", "Beleg", "Belegtext", "Konto", "Steuerkey", "Betrag", "Waehrung"].join(";"));
+  for (const z of zeilen) {
+    const buchungsdatum = isoZuDe(z.leistung_datum ?? z.datum);
+    const beleg = z.nummer ?? `Entwurf-${z.id}`;
+    csv.push([buchungsdatum, beleg, csvZelle(z.kunde_name), erloeskonto, "", deZahl(z.netto), "EUR"].join(";"));
+    for (const u of ustNachRechnung.get(z.id) ?? []) {
+      if (u.ust <= 0.005) continue; // Nullsatz/Kleinunternehmer: keine USt-Zeile
+      const key = ustKeys[String(u.satz)] ?? "";
+      csv.push([buchungsdatum, beleg, csvZelle(z.kunde_name), "", key, deZahl(u.ust), "EUR"].join(";"));
+    }
+  }
+  return `\uFEFF${csv.join("\r\n")}\r\n`;
+}
+
+/**
+ * EÜR-fähige Daten (REVIEW-MEMO-0.16.0 Phase 3d): Einnahmen und Ausgaben je
+ * Monat nach Zu-/Ausfluss-Prinzip aus den importierten Bankumsaetzen
+ * (Tabelle "zahlung"). Positive Buchungen = Einnahmen, negative = Ausgaben;
+ * der Ueberschuss ist die Gewinnermittlung-Grundlage fuer die EÜR.
+ * Ehrliches Limit: ohne Bank-Import ist die Auswertung leer — ein eigenes
+ * Kassenbuch-Modul (Ausgaben-Erfassung) ist geplant (CHANGELOG "Geplant").
+ */
+export async function baueEuerCsv(db: Db, jahr: number): Promise<string> {
+  const zeilen = await db.all<{ monat: string; einnahmen: number; ausgaben: number }>(
+    `SELECT SUBSTR(buchungsdatum, 1, 7) AS monat,
+            COALESCE(SUM(CASE WHEN betrag > 0 THEN betrag ELSE 0 END), 0) AS einnahmen,
+            COALESCE(SUM(CASE WHEN betrag < 0 THEN -betrag ELSE 0 END), 0) AS ausgaben
+     FROM zahlung
+     WHERE SUBSTR(buchungsdatum, 1, 4) = ${placeholderAt(db.dialect, 1)}
+     GROUP BY SUBSTR(buchungsdatum, 1, 7)
+     ORDER BY monat`,
+    [String(jahr)],
+  );
+  const csv: string[] = [];
+  csv.push(`EUER-AUSWERTUNG (Zu-/Ausfluss-Prinzip);;;`);
+  csv.push(`Jahr;${String(jahr)};;;`);
+  csv.push(`Monat;Einnahmen;Ausgaben;Ueberschuss`);
+  let sumEinnahmen = 0;
+  let sumAusgaben = 0;
+  for (const z of zeilen) {
+    sumEinnahmen += z.einnahmen;
+    sumAusgaben += z.ausgaben;
+    csv.push(`${z.monat};${deZahl(z.einnahmen)};${deZahl(z.ausgaben)};${deZahl(z.einnahmen - z.ausgaben)}`);
+  }
+  csv.push(`Gesamt;${deZahl(sumEinnahmen)};${deZahl(sumAusgaben)};${deZahl(sumEinnahmen - sumAusgaben)}`);
+  csv.push(``);
+  csv.push(`Hinweis;Basis sind importierte Konto-Umsaetze (Tabelle zahlung);negative Buchungen = Ausgaben;;`);
+  return `\uFEFF${csv.join("\r\n")}\r\n`;
+}
+
+/**
+ * Bettet das ZUGFeRD/Factur-X-XML als Anhang in das Rechnungs-PDF und ergaenzt
+ * XMP-Metadaten (PDF/A-3-Struktur, REVIEW-MEMO-0.16.0 Phase 3c). pdf-lib:
+ * Anhang via document.attach, XMP-Stream in den Dokument-Katalog.
+ * Ehrliches Limit: strenges PDF/A-3 (veraPDF) verlangt auch eingebettete
+ * TrueType-Schriften — die pdfkit-Ausgabe nutzt Standard-Schriften
+ * (Helvetica/Nimbus); die Schrift-Einbettung folgt, sobald das Druck-Modul
+ * auf gebuendelte TTF-Fonts umstellt.
+ */
+async function betteZugferdInsPdf(pdf: Buffer, xml: string, dateiname: string): Promise<Buffer> {
+  const doc = await PDFDocument.load(pdf);
+  await doc.attach(Buffer.from(xml, "utf-8"), dateiname, {
+    mimeType: "application/xml",
+    description: "ZUGFeRD/Factur-X (EN 16931)",
+  });
+  // XMP-Paket — PDF/A-3 verlangt Metadaten im XMP-Format.
+  const xmp =
+    '<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>' +
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/">' +
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+    '<rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">' +
+    "<pdf:Keywords>ZUGFeRD/Factur-X EN 16931</pdf:Keywords>" +
+    "</rdf:Description>" +
+    "</rdf:RDF>" +
+    "</x:xmpmeta>" +
+    '<?xpacket end="w"?>';
+  const stream = doc.context.stream(Buffer.from(xmp, "utf-8"), {
+    Type: doc.context.obj("Meta"),
+    Subtype: doc.context.obj("XML"),
+  });
+  const ref = doc.context.register(stream);
+  doc.catalog.set(PDFName.of("Metadata"), ref);
+  return Buffer.from(await doc.save());
 }
 
 export function registerExportModul(app: FastifyInstance, ctx: ModulKontext): void {
@@ -364,6 +543,53 @@ export function registerExportModul(app: FastifyInstance, ctx: ModulKontext): vo
       .header("content-type", "application/xml; charset=utf-8")
       .header("content-disposition", `attachment; filename="rechnung-${rechnungId}.xml"`)
       .send(xml);
+  });
+
+  // ---- DATEV-fähiger Export (Buchungs-CSV mit Kontenzuordnung) ----
+  app.get("/api/export/datev", async (req, reply) => {
+    const query = req.query as { von?: string; bis?: string };
+    const von = typeof query.von === "string" ? query.von.trim() : "";
+    const bis = typeof query.bis === "string" ? query.bis.trim() : "";
+    const csv = await baueDatevCsv(db, von, bis);
+    return reply
+      .header("content-type", "text/csv; charset=utf-8")
+      .header("content-disposition", `attachment; filename="datev-export.csv"`)
+      .send(csv);
+  });
+
+  // ---- EÜR-fähige Daten (Einnahmen/Ausgaben je Monat, Zu-/Ausfluss) ----
+  app.get("/api/export/euer", async (req, reply) => {
+    const query = req.query as { jahr?: string };
+    const jahr = Number(query.jahr ?? String(new Date().getFullYear()));
+    if (!Number.isInteger(jahr) || jahr < 2000 || jahr > 2100) {
+      return reply.code(400).send({ fehler: "jahr: vierstelliges Jahr erwartet" });
+    }
+    const csv = await baueEuerCsv(db, jahr);
+    return reply
+      .header("content-type", "text/csv; charset=utf-8")
+      .header("content-disposition", `attachment; filename="euer-${String(jahr)}.csv"`)
+      .send(csv);
+  });
+
+  // ---- E-Rechnung: PDF mit eingebettetem ZUGFeRD/Factur-X-XML ----
+  app.get("/api/export/rechnungen/:rechnungId/e-rechnung", async (req, reply) => {
+    const rechnungId = Number((req.params as { rechnungId: string }).rechnungId);
+    if (!Number.isInteger(rechnungId) || rechnungId <= 0) {
+      return reply.code(400).send({ fehler: "rechnungId: positive Ganzzahl erwartet" });
+    }
+    const xml = await baueZugferdXml(db, rechnungId);
+    if (xml === null) {
+      return reply.code(404).send({ fehler: "Rechnung nicht gefunden oder noch Entwurf" });
+    }
+    const pdf = await baueRechnungPdf(db, rechnungId);
+    if (pdf === null) {
+      return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
+    }
+    const buffer = await betteZugferdInsPdf(pdf, xml, `rechnung-${String(rechnungId)}.xml`);
+    return reply
+      .header("content-type", "application/pdf")
+      .header("content-disposition", `attachment; filename="e-rechnung-${String(rechnungId)}.pdf"`)
+      .send(buffer);
   });
 
   // ---- Rechtliche Pruefung § 14 UStG ----

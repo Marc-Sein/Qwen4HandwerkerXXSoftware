@@ -5,6 +5,7 @@
 import { createSqliteDb } from "../src/kernel/db/sqlite";
 import { runMigrations } from "../src/kernel/db/migrate";
 import * as kernel0001 from "../src/kernel/migrations/0001_kernel";
+import * as kernel0002 from "../src/kernel/migrations/0002_kernel_firmendaten_kleinunternehmer";
 import { kundenModul } from "../src/modules/kunden/index";
 import { kalenderModul } from "../src/modules/kalender/index";
 import { rechnungModul } from "../src/modules/rechnung/index";
@@ -29,6 +30,7 @@ export async function createTestDb(): Promise<Db> {
   const db = createSqliteDb(":memory:");
   await runMigrations(db, [
     { name: kernel0001.name, sql: kernel0001.sql },
+    { name: kernel0002.name, sql: kernel0002.sql },
     ...TEST_MODULE.flatMap((m) => m.migrationen),
   ]);
   return db;

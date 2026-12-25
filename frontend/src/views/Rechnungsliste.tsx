@@ -262,12 +262,20 @@ function RechnungDrawer({
             PDF
           </a>
           {nummer && (
-            <a
-              href={`/api/export/zugferd/${id}`}
-              className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
-            >
-              ZUGFeRD
-            </a>
+            <>
+              <a
+                href={`/api/export/zugferd/${id}`}
+                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+              >
+                ZUGFeRD
+              </a>
+              <a
+                href={`/api/export/rechnungen/${id}/e-rechnung`}
+                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+              >
+                E-Rechnung
+              </a>
+            </>
           )}
           {istEntwurf && (
             <>

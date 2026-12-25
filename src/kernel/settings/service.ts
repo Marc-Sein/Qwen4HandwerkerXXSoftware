@@ -22,6 +22,11 @@ export interface Firmendaten {
   kleinunternehmer?: boolean;
 }
 
+/** Zeilenform der Tabelle: kleinunternehmer als 0/1-Integer. */
+interface FirmendatenZeile extends Omit<Firmendaten, "kleinunternehmer"> {
+  kleinunternehmer: number;
+}
+
 export const FIRMENDATEN_LEER: Firmendaten = {
   name: "",
   strasse: "",
@@ -34,31 +39,32 @@ export const FIRMENDATEN_LEER: Firmendaten = {
   bank: "",
   briefkopf_text: "",
   logo_ref: "",
+  kleinunternehmer: false,
 };
 
 export async function holeFirmendaten(db: Db): Promise<Firmendaten> {
-  const zeile = await db.one<Firmendaten>(
-    "SELECT name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref FROM firmendaten WHERE id = 1",
+  const zeile = await db.one<FirmendatenZeile>(
+    "SELECT name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref, kleinunternehmer FROM firmendaten WHERE id = 1",
   );
-  if (zeile) return zeile;
+  if (zeile) return { ...zeile, kleinunternehmer: zeile.kleinunternehmer === 1 };
   // Erste Anlage: Zeile mit Defaults anlegen
   await db.run(
-    `INSERT INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref)
-     VALUES (${placeholders(db.dialect, 12)})`,
-    [1, "", "", "", "", "", "", "", "", "", "", ""],
+    `INSERT INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref, kleinunternehmer)
+     VALUES (${placeholders(db.dialect, 13)})`,
+    [1, "", "", "", "", "", "", "", "", "", "", "", 0],
   );
   return { ...FIRMENDATEN_LEER };
 }
 
 export async function speichereFirmendaten(db: Db, daten: Firmendaten): Promise<Firmendaten> {
   await db.run(
-    `INSERT INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref)
-     VALUES (${placeholders(db.dialect, 12)})
+    `INSERT INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref, kleinunternehmer)
+     VALUES (${placeholders(db.dialect, 13)})
      ON CONFLICT (id) DO UPDATE SET
        name = excluded.name, strasse = excluded.strasse, plz = excluded.plz, ort = excluded.ort,
        telefon = excluded.telefon, email = excluded.email, steuer_nr = excluded.steuer_nr,
        ust_id = excluded.ust_id, bank = excluded.bank, briefkopf_text = excluded.briefkopf_text,
-       logo_ref = excluded.logo_ref`,
+       logo_ref = excluded.logo_ref, kleinunternehmer = excluded.kleinunternehmer`,
     [
       1,
       daten.name,
@@ -72,6 +78,7 @@ export async function speichereFirmendaten(db: Db, daten: Firmendaten): Promise<
       daten.bank,
       daten.briefkopf_text,
       daten.logo_ref,
+      daten.kleinunternehmer === true ? 1 : 0,
     ],
   );
   return holeFirmendaten(db);

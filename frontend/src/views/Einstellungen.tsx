@@ -5,6 +5,9 @@ import { api } from "../api";
 import { Button, Feld, Skeleton, StatusPill, cx, eingabeKlasse, Segmented, useToast } from "../ui";
 import type { AnsichtProps } from "./types";
 
+const downloadLinkKlasse =
+  "rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium";
+
 interface Firma {
   name: string;
   strasse: string;
@@ -169,6 +172,36 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           onSpeichern={bulkSpeichern}
           hinweis="Der Stundensatz wird gebraucht, wenn gebuchte Zeiten aus der Zeiterfassung in Rechnung bzw. Angebot übernommen werden."
         />
+      </Abschnitt>
+
+      {/* Export für den Steuerberater (REVIEW-MEMO-0.16.0 Phase 3) */}
+      <Abschnitt titel="Export für den Steuerberater">
+        <div className="flex flex-wrap gap-2">
+          <a href="/api/export/steuer" className={downloadLinkKlasse}>Steuer-CSV</a>
+          <a href="/api/export/datev" className={downloadLinkKlasse}>DATEV-CSV</a>
+          <a href="/api/export/euer" className={downloadLinkKlasse}>EÜR-CSV</a>
+        </div>
+        <p className="mt-2 text-[12px] text-muted">
+          Steuer-CSV: USt-Zusammenfassung + Rechnungsdetail. DATEV-CSV: Buchungssätze mit
+          Kontenzuordnung — in DATEV einmalig als Importvorlage zuordnen. EÜR-CSV:
+          Einnahmen/Ausgaben je Monat nach Zu-/Ausfluss-Prinzip aus den importierten
+          Konto-Umsätzen (leer, solange keine Umsätze importiert wurden).
+        </p>
+        <div className="mt-3">
+          <BulkForm
+            admin={admin}
+            laeuft={speichernLaeuft}
+            werte={{
+              datev_erloeskonto: "Erlöskonto",
+              datev_ust_key_19: "DATEV-Key USt 19 %",
+              datev_ust_key_7: "DATEV-Key USt 7 %",
+              datev_ust_key_5: "DATEV-Key USt 5 %",
+            }}
+            current={einstellungen}
+            onSpeichern={bulkSpeichern}
+            hinweis="Konten und DATEV-Steuerkeys für den DATEV-Export. Vorschläge: 8400 / 3421 / 3422 / 3423 — im DATEV-Import-Mapping anpassbar."
+          />
+        </div>
       </Abschnitt>
 
       {/* Mahnwesen */}

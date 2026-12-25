@@ -6,6 +6,7 @@
 import { createDb } from "./kernel/db/index.js";
 import { runMigrations } from "./kernel/db/migrate.js";
 import * as kernel0001 from "./kernel/migrations/0001_kernel.js";
+import * as kernel0002 from "./kernel/migrations/0002_kernel_firmendaten_kleinunternehmer.js";
 import { kundenModul } from "./modules/kunden/index.js";
 import { kalenderModul } from "./modules/kalender/index.js";
 import { rechnungModul } from "./modules/rechnung/index.js";
@@ -45,6 +46,7 @@ export async function main(): Promise<void> {
 
   const migrationen = [
     { name: kernel0001.name, sql: kernel0001.sql },
+    { name: kernel0002.name, sql: kernel0002.sql },
     ...moduleListe.flatMap((m) => m.migrationen.map((mig) => ({ ...mig }))),
   ];
   const angewendet = await runMigrations(db, migrationen);
