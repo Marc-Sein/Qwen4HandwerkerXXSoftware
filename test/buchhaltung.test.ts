@@ -278,4 +278,141 @@ describe("Modul Buchhaltung", () => {
     expect(auto.rechnung_nummer).toBe("HN-2026-00001");
     expect(auto.bestaetigt).toBe(1);
   });
+
+  // ---- Memo 0.16.0: Geld-Richtigkeit (Phase 1) ----
+
+  it("Duplikatschutz: gleicher Zeitraum zweimal importiert => keine Doppelbuchungen", async () => {
+    const csv = "Datum;Betrag;Verwendungszweck\n22.12.2026;202,30;Rechnung HN-2026-00001";
+
+    const erster = await importCsv(csv);
+    expect(erster.importiert).toBe(1);
+    expect(erster.duplikate).toBe(0);
+
+    const zweiter = await importCsv(csv);
+    expect(zweiter.importiert).toBe(0);
+    expect(zweiter.duplikate).toBe(1);
+
+    const zahlungen = await db.all("SELECT id FROM zahlung");
+    expect(zahlungen.length).toBe(1);
+
+    const rechnung = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${rechnungId}`,
+      headers: { cookie },
+    });
+    expect(rechnung.json().rechnung.zahlungsstatus).toBe("BEZAHLT");
+  });
+
+  it("Auto-Zuordnung gleicht den Betrag gegen die offene Summe ab (Teil-/Ueberzahlung)", async () => {
+    // Teilzahlung 100 von 202.30 mit Rechnungsnummer => nur 100 zuordnen
+    const teil = await importCsv(
+      "Datum;Betrag;Verwendungszweck\n22.12.2026;100,00;Rechnung HN-2026-00001",
+    );
+    expect((teil.zuordnungen as unknown[]).length).toBe(1);
+    let rechnung = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${rechnungId}`,
+      headers: { cookie },
+    });
+    expect(rechnung.json().rechnung.zahlungsstatus).toBe("TEILBEZAHLT");
+
+    // Ueberzahlung 150 => nur die offene Summe (102.30) zuordnen
+    const ueber = await importCsv(
+      "Datum;Betrag;Verwendungszweck\n22.12.2026;150,00;Rechnung HN-2026-00001",
+    );
+    expect((ueber.zuordnungen as unknown[]).length).toBe(1);
+    rechnung = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${rechnungId}`,
+      headers: { cookie },
+    });
+    expect(rechnung.json().rechnung.zahlungsstatus).toBe("BEZAHLT");
+
+    const summen = await db.one<{ summe: number }>(
+      "SELECT COALESCE(SUM(betrag), 0) AS summe FROM zahlung_zuordnung WHERE bestaetigt = 1",
+    );
+    expect(Math.round(Number(summen?.summe ?? 0) * 100) / 100).toBe(202.3);
+  });
+
+  it("Mehrere Zahlungen im selben Lauf respektieren die offene Summe", async () => {
+    const csv =
+      "Datum;Betrag;Verwendungszweck\n" +
+      "22.12.2026;100,00;Rechnung HN-2026-00001\n" +
+      "22.12.2026;102,30;Rechnung HN-2026-00001";
+    const ergebnis = await importCsv(csv);
+    expect(ergebnis.importiert).toBe(2);
+    expect((ergebnis.zuordnungen as unknown[]).length).toBe(2);
+
+    const rechnung = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${rechnungId}`,
+      headers: { cookie },
+    });
+    expect(rechnung.json().rechnung.zahlungsstatus).toBe("BEZAHLT");
+  });
+
+  it("Manuelle Zuordnung begrenzt auf den verfuegbaren Rest der Zahlung", async () => {
+    await importCsv("Datum;Betrag;Verwendungszweck\n22.12.2026;500,00;Sonstiges");
+    const zahlungen = await db.one<{ id: number }>("SELECT id FROM zahlung");
+
+    const erste = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/zuordnungen",
+      headers: { cookie },
+      payload: { zahlungId: zahlungen!.id, rechnungId, betrag: 300 },
+    });
+    expect(erste.statusCode).toBe(200);
+
+    const zuviel = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/zuordnungen",
+      headers: { cookie },
+      payload: { zahlungId: zahlungen!.id, rechnungId, betrag: 250 },
+    });
+    expect(zuviel.statusCode).toBe(409);
+
+    const genau = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/zuordnungen",
+      headers: { cookie },
+      payload: { zahlungId: zahlungen!.id, rechnungId, betrag: 200 },
+    });
+    expect(genau.statusCode).toBe(200);
+  });
+
+  it("Kunden-Salden und Dashboard zeigen dieselben Zahlen (eine Quelle der Wahrheit)", async () => {
+    await importCsv("Datum;Betrag;Verwendungszweck\n22.12.2026;100,00;Teilzahlung");
+    const zahlungen = await db.one<{ id: number }>("SELECT id FROM zahlung");
+    const zuordnung = await app.inject({
+      method: "POST",
+      url: "/api/buchhaltung/zuordnungen",
+      headers: { cookie },
+      payload: { zahlungId: zahlungen!.id, rechnungId, betrag: 100 },
+    });
+    expect(zuordnung.statusCode).toBe(200);
+
+    const kunden = await app.inject({
+      method: "GET",
+      url: "/api/kunden",
+      headers: { cookie },
+    });
+    const kundenZeile = (kunden.json() as Array<Record<string, unknown>>).find(
+      (k) => k.id === kundeId,
+    );
+    expect(kundenZeile).toBeDefined();
+    expect(Number(kundenZeile?.gesamt_bezahlt)).toBe(100);
+    expect(Math.round(Number(kundenZeile?.offener_betrag) * 100) / 100).toBe(102.3);
+
+    const dashboard = await app.inject({
+      method: "GET",
+      url: "/api/dashboard",
+      headers: { cookie },
+    });
+    const saldo = (dashboard.json().kundenSalden as Array<Record<string, unknown>>).find(
+      (k) => k.kundeId === kundeId,
+    );
+    expect(saldo).toBeDefined();
+    expect(saldo?.bezahlterBetrag).toBe(100);
+    expect(Math.round(Number(saldo?.offenerBetrag) * 100) / 100).toBe(102.3);
+  });
 });

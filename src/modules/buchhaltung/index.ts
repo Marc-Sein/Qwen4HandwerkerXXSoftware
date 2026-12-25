@@ -180,6 +180,8 @@ interface OffeneRechnung {
   id: number;
   nummer: string;
   brutto: number;
+  /** Brutto minus bereits bestaetigt zugeordneter Betrag (Memo 0.16.0, Befund 3). */
+  offen: number;
 }
 
 interface Zuordnungsvorschlag {
@@ -191,8 +193,9 @@ interface Zuordnungsvorschlag {
 }
 
 /**
- * Abgleich-Engine: zuerst Rechnungsnummer im Zweck (deterministisch),
- * sonst Betragsgleichheit mit genau einer offenen Rechnung (Vorschlag).
+ * Abgleich-Engine: zuerst Rechnungsnummer im Zweck (deterministisch, aber mit
+ * Betragsabgleich gegen die offene Summe — Memo 0.16.0, Befund 3), sonst
+ * Betragsgleichheit mit genau einer offenen Rechnung (Vorschlag).
  */
 async function findeZuordnung(
   tx: Db,
@@ -202,12 +205,16 @@ async function findeZuordnung(
   if (zahlung.betrag <= 0) return null;
   const zweckNormal = normalisiere(zahlung.zweck);
 
-  // a) Rechnungsnummer im Verwendungszweck
+  // a) Rechnungsnummer im Verwendungszweck. Der zugeordnete Betrag wird gegen
+  // die offene Summe gekappt: Teilzahlung => zuordnen was kommt (Rechnung wird
+  // TEILBEZAHLT), Ueberzahlung => nur die offene Summe zuordnen, Rest bleibt
+  // als offene Buchung uebrig.
   for (const rechnung of offeneRechnungen) {
+    if (rechnung.offen <= 0) continue;
     if (zweckNormal.includes(normalisiere(rechnung.nummer))) {
       return {
         rechnungId: rechnung.id,
-        betrag: zahlung.betrag,
+        betrag: Math.min(zahlung.betrag, rechnung.offen),
         art: "AUTO",
         bestaetigt: 1,
         grund: "Rechnungsnummer im Verwendungszweck",
@@ -215,8 +222,11 @@ async function findeZuordnung(
     }
   }
 
-  // b) Betragsgleichheit — nur bei genau einem Kandidaten (kein Rateversuch)
-  const kandidaten = offeneRechnungen.filter((r) => Math.abs(r.brutto - zahlung.betrag) < 0.005);
+  // b) Betragsgleichheit gegen die offene Summe — nur bei genau einem
+  // Kandidaten (kein Rateversuch); bleibt bewusst Vorschlag.
+  const kandidaten = offeneRechnungen.filter(
+    (r) => r.offen > 0 && Math.abs(r.offen - zahlung.betrag) < 0.005,
+  );
   if (kandidaten.length === 1) {
     return {
       rechnungId: kandidaten[0]!.id,
@@ -271,21 +281,45 @@ async function importiereUmsaetze(
   quelle: string,
 ): Promise<{
   importierte: number;
+  duplikate: number;
   zuordnungen: Array<{ zahlungId: number; grund: string; bestaetigt: boolean }>;
 }> {
   const importierte: number[] = [];
   const zuordnungen: Array<{ zahlungId: number; grund: string; bestaetigt: boolean }> = [];
+  let duplikate = 0;
 
   await db.transaction(async (tx) => {
-    // Offene (nicht voll bezahlte) finalisierte Rechnungen fuer den Abgleich
+    // Offene (nicht voll bezahlte) finalisierte Rechnungen fuer den Abgleich.
+    // `offen` = brutto minus bereits bestaetigt zugeordneter Betrag; die
+    // Auto-Zuordnung gleicht den Zahlungsbetrag gegen diese offene Summe ab.
     const offene = await tx.all<OffeneRechnung>(
-      `SELECT r.id, r.nummer, r.brutto FROM rechnung r
+      `SELECT r.id, r.nummer, r.brutto,
+              r.brutto - COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
+                                    WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0) AS offen
+       FROM rechnung r
        WHERE r.nummer IS NOT NULL
          AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
          AND r.zahlungsstatus <> 'BEZAHLT'`,
     );
 
     for (const u of umsaetze) {
+      // Duplikatschutz (Memo 0.16.0, Befund 1): gleicher Buchungsdatum +
+      // Betrag + Empfaenger + Zweck => ueberspringen. Der Check laeuft pro
+      // Zeile gegen die DB und faengt damit auch Mehrfach-Importe desselben
+      // Zeitraums sowie Duplikate innerhalb eines Laufs.
+      const duplikat = await tx.one<{ id: number }>(
+        `SELECT id FROM zahlung
+         WHERE buchungsdatum = ${placeholderAt(tx.dialect, 1)}
+           AND betrag = ${placeholderAt(tx.dialect, 2)}
+           AND empfaenger = ${placeholderAt(tx.dialect, 3)}
+           AND zweck = ${placeholderAt(tx.dialect, 4)}`,
+        [u.buchungsdatum, u.betrag, u.empfaenger, u.zweck],
+      );
+      if (duplikat) {
+        duplikate += 1;
+        continue;
+      }
+
       const inserted = await tx.one<{ id: number }>(
         `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
          VALUES (${placeholders(db.dialect, 9)})
@@ -307,6 +341,10 @@ async function importiereUmsaetze(
           ],
         );
         if (vorschlag.bestaetigt === 1) {
+          // Offene Summe im Speicher nachziehen, damit mehrere Zahlungen im
+          // selben Lauf nicht ueber die offene Summe hinaus zugeordnet werden.
+          const ziel = offene.find((r) => r.id === vorschlag.rechnungId);
+          if (ziel) ziel.offen = Math.max(0, ziel.offen - vorschlag.betrag);
           await aktualisiereZahlungsstatus(tx, vorschlag.rechnungId);
           const terminIds = await terminIdsVonRechnung(tx, vorschlag.rechnungId);
           await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
@@ -324,7 +362,7 @@ async function importiereUmsaetze(
     }
   });
 
-  return { importierte: importierte.length, zuordnungen };
+  return { importierte: importierte.length, duplikate, zuordnungen };
 }
 
 // ---------------------------------------------------------------- Routen
@@ -383,6 +421,7 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
         quelle: "CSV",
         dateiname: parsed.data.dateiname ?? null,
         zahlungen: ergebnis.importierte,
+        duplikate: ergebnis.duplikate,
         zuordnungen: ergebnis.zuordnungen.length,
       },
     });
@@ -390,6 +429,7 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
     return {
       importlauf,
       importiert: ergebnis.importierte,
+      duplikate: ergebnis.duplikate,
       zuordnungen: ergebnis.zuordnungen,
     };
   });
@@ -445,6 +485,7 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
         von,
         bis,
         zahlungen: ergebnis.importierte,
+        duplikate: ergebnis.duplikate,
         zuordnungen: ergebnis.zuordnungen.length,
       },
     });
@@ -455,6 +496,7 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
       von,
       bis,
       importiert: ergebnis.importierte,
+      duplikate: ergebnis.duplikate,
       zuordnungen: ergebnis.zuordnungen,
     };
   });
@@ -487,7 +529,21 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
       return reply.code(409).send({ fehler: "Rechnung ist noch Entwurf — erst finalisieren" });
     }
 
+    // Betragsgrenze (Memo 0.16.0, Befund 2): die Zuordnung darf den noch
+    // nicht zugeordneten Rest der Zahlung nicht ueberschreiten.
+    const bereitsZugeordnet = await db.one<{ summe: number }>(
+      `SELECT COALESCE(SUM(betrag), 0) AS summe FROM zahlung_zuordnung
+       WHERE zahlung_id = ${placeholderAt(db.dialect, 1)} AND bestaetigt = 1`,
+      [parsed.data.zahlungId],
+    );
     const betrag = parsed.data.betrag ?? zahlung.betrag;
+    const verfuegbar = Number(zahlung.betrag) - Number(bereitsZugeordnet?.summe ?? 0);
+    if (betrag > verfuegbar + 0.005) {
+      return reply.code(409).send({
+        fehler: `Zuordnung ueberschreitet den verfuegbaren Rest der Zahlung (${verfuegbar.toFixed(2)} EUR)`,
+      });
+    }
+
     await db.transaction(async (tx) => {
       await tx.run(
         `INSERT INTO zahlung_zuordnung (zahlung_id, rechnung_id, betrag, art, bestaetigt, bestaetigt_von, bestaetigt_am, erstellt_am)
@@ -520,13 +576,33 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
     }
     const wer = req.benutzer?.name ?? "unbekannt";
 
-    const zuordnung = await db.one<{ id: number; zahlung_id: number; rechnung_id: number; bestaetigt: number }>(
-      `SELECT id, zahlung_id, rechnung_id, bestaetigt FROM zahlung_zuordnung WHERE id = ${placeholders(db.dialect, 1)}`,
+    const zuordnung = await db.one<{ id: number; zahlung_id: number; rechnung_id: number; betrag: number; bestaetigt: number }>(
+      `SELECT id, zahlung_id, rechnung_id, betrag, bestaetigt FROM zahlung_zuordnung WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
     if (!zuordnung) return reply.code(404).send({ fehler: "Zuordnung nicht gefunden" });
     if (zuordnung.bestaetigt === 1) {
       return reply.code(409).send({ fehler: "Zuordnung ist bereits bestaetigt" });
+    }
+
+    // Betragsgrenze auch bei der Bestaetigung (Memo 0.16.0, Befund 2): die
+    // Zahlung darf durch diese und andere bestaetigte Zuordnungen nicht
+    // ueberzeichnet werden.
+    const zahlung = await db.one<{ betrag: number }>(
+      `SELECT betrag FROM zahlung WHERE id = ${placeholders(db.dialect, 1)}`,
+      [zuordnung.zahlung_id],
+    );
+    if (!zahlung) return reply.code(404).send({ fehler: "Zahlung nicht gefunden" });
+    const andereBestaetigt = await db.one<{ summe: number }>(
+      `SELECT COALESCE(SUM(betrag), 0) AS summe FROM zahlung_zuordnung
+       WHERE zahlung_id = ${placeholderAt(db.dialect, 1)} AND bestaetigt = 1 AND id <> ${placeholderAt(db.dialect, 2)}`,
+      [zuordnung.zahlung_id, id],
+    );
+    const verfuegbar = Number(zahlung.betrag) - Number(andereBestaetigt?.summe ?? 0);
+    if (Number(zuordnung.betrag) > verfuegbar + 0.005) {
+      return reply.code(409).send({
+        fehler: `Bestaetigung ueberschreitet den verfuegbaren Rest der Zahlung (${verfuegbar.toFixed(2)} EUR)`,
+      });
     }
 
     await db.transaction(async (tx) => {
