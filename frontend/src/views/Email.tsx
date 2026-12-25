@@ -1,6 +1,6 @@
 /** E-Mail — Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
 import { useEffect, useState } from "react";
-import { Inbox, Mail, RefreshCw, Send } from "lucide-react";
+import { Inbox, Mail, Pencil, RefreshCw, Send } from "lucide-react";
 import { api } from "../api";
 import { datum } from "../format";
 import { Button, Dialog, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
@@ -19,6 +19,7 @@ interface Sendung {
   id: number;
   an: string;
   betreff: string;
+  body: string;
   status: string;
   versuche: number;
   erstellt_am: string;
@@ -39,6 +40,8 @@ export default function EmailView(_props: AnsichtProps) {
   const [syncLaeuft, setSyncLaeuft] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
+  const [editSendung, setEditSendung] = useState<Sendung | null>(null);
+  const [sendeId, setSendeId] = useState<number | null>(null);
 
   const neuLaden = () => {
     setLaden(true);
@@ -69,6 +72,20 @@ export default function EmailView(_props: AnsichtProps) {
       toast(e instanceof Error ? e.message : "Sync fehlgeschlagen.", true);
     } finally {
       setSyncLaeuft(false);
+    }
+  };
+
+  /** Entwurf ueber den SMTP-Absender versenden (bestehender Backend-Endpoint). */
+  const sendeSendung = async (id: number) => {
+    setSendeId(id);
+    try {
+      await api<{ ok: boolean }>(`/api/email/sendungen/${id}/senden`, "POST");
+      toast("Sendung gesendet.");
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
+    } finally {
+      setSendeId(null);
     }
   };
 
@@ -131,11 +148,21 @@ export default function EmailView(_props: AnsichtProps) {
               {sendungen.map((s) => (
                 <li key={s.id} className="flex items-center gap-3 py-2 text-[12.5px]">
                   <span className="min-w-0 flex-1 truncate">
-                    <span className="font-medium">Re: {s.betreff}</span>
+                    <span className="font-medium">{s.betreff}</span>
                     <span className="text-muted"> · an {s.an}</span>
                   </span>
                   <StatusPill status={s.status} />
                   <span className="text-muted">Versuche {s.versuche}</span>
+                  {s.status !== "GESENDET" && (
+                    <>
+                      <Button klein variante="sekundaer" icon={Pencil} onClick={() => setEditSendung(s)}>
+                        Bearbeiten
+                      </Button>
+                      <Button klein icon={Send} lade={sendeId === s.id} onClick={() => sendeSendung(s.id)}>
+                        Senden
+                      </Button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -152,7 +179,74 @@ export default function EmailView(_props: AnsichtProps) {
         }}
         onGeaendert={neuLaden}
       />
+
+      {editSendung && (
+        <SendungEditDialog
+          sendung={editSendung}
+          onSchliessen={() => setEditSendung(null)}
+          onGespeichert={neuLaden}
+        />
+      )}
     </div>
+  );
+}
+
+/** Editier-Dialog fuer einen Entwurf (vor dem Versand): Empfaenger, Betreff, Text. */
+function SendungEditDialog({
+  sendung,
+  onSchliessen,
+  onGespeichert,
+}: {
+  sendung: Sendung;
+  onSchliessen: () => void;
+  onGespeichert: () => void;
+}) {
+  const toast = useToast();
+  const [an, setAn] = useState(sendung.an);
+  const [betreff, setBetreff] = useState(sendung.betreff);
+  const [text, setText] = useState(sendung.body);
+  const [speichert, setSpeichert] = useState(false);
+
+  const speichern = async () => {
+    if (!an.trim() || !betreff.trim()) {
+      toast("Empfaenger und Betreff sind erforderlich.", true);
+      return;
+    }
+    setSpeichert(true);
+    try {
+      await api(`/api/email/sendungen/${sendung.id}`, "PUT", {
+        an: an.trim(),
+        betreff: betreff.trim(),
+        body: text,
+      });
+      toast("Entwurf gespeichert.");
+      onSchliessen();
+      onGespeichert();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Speichern fehlgeschlagen.", true);
+    } finally {
+      setSpeichert(false);
+    }
+  };
+
+  return (
+    <Dialog offen onSchliessen={onSchliessen} titel="Entwurf bearbeiten" breite="sm:max-w-xl">
+      <div className="flex flex-col gap-3">
+        <Feld label="Empfänger">
+          <input className={eingabeKlasse} value={an} onChange={(e) => setAn(e.target.value)} />
+        </Feld>
+        <Feld label="Betreff">
+          <input className={eingabeKlasse} value={betreff} onChange={(e) => setBetreff(e.target.value)} />
+        </Feld>
+        <Feld label="Text">
+          <textarea className={cx(eingabeKlasse, "min-h-32")} rows={8} value={text} onChange={(e) => setText(e.target.value)} />
+        </Feld>
+        <div className="flex justify-end gap-2">
+          <Button variante="sekundaer" onClick={onSchliessen}>Abbrechen</Button>
+          <Button lade={speichert} onClick={speichern}>Speichern</Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

@@ -10,9 +10,11 @@
  * GET  /api/email[/:id]           — eingehende Mails.
  * POST /api/email/:id/antwort-entwurf — Antwort-Entwurf als Sendung anlegen.
  * GET/POST /api/email/sendungen   — ausgehende Sendungen.
+ * PUT  /api/email/sendungen/:id   — Entwurf (Empfaenger/Betreff/Text) vor dem Versand editieren.
  * POST /api/email/sendungen/:id/senden — ueber den SMTP-Absender senden.
  */
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import manifest from "./module.json" with { type: "json" };
 import * as email0001 from "./migrations/0001_email.js";
 import * as email0002 from "./migrations/0002_email_kategorien.js";
@@ -294,9 +296,10 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
   });
 
   // ---- Ausgehende Sendungen ----
+  // body ist bewusst dabei: die UI soll Entwuerfe vor dem Versand editieren koennen.
   app.get("/api/email/sendungen", async () => {
     return db.all(
-      `SELECT id, email_id, an, betreff, status, versuche, erstellt_am, gesendet_am
+      `SELECT id, email_id, an, betreff, body, status, versuche, erstellt_am, gesendet_am
        FROM email_sendung ORDER BY id DESC LIMIT 200`,
     );
   });
@@ -321,6 +324,60 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
       objekt: `email_sendung:${inserted?.id ?? 0}`,
     });
     return reply.code(201).send({ id: inserted?.id ?? 0 });
+  });
+
+  // ---- Entwurf editieren (nur vor dem Versand; Empfaenger/Betreff/Text) ----
+  const SendungAendernSchema = z.object({
+    an: z.string().trim().min(1).max(500).optional(),
+    betreff: z.string().trim().min(1).max(500).optional(),
+    body: z.string().max(20000).optional(),
+  });
+
+  app.put<{ Params: { id: string } }>("/api/email/sendungen/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const sendung = await db.one<{ id: number; status: string }>(
+      `SELECT id, status FROM email_sendung WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!sendung) return reply.code(404).send({ fehler: "Sendung nicht gefunden" });
+    if (sendung.status === "GESENDET") {
+      return reply.code(409).send({ fehler: "Sendung ist bereits gesendet und nicht mehr editierbar" });
+    }
+
+    const parsed = SendungAendernSchema.safeParse(req.body);
+    if (!parsed.success || Object.keys(parsed.data).length === 0) {
+      return reply.code(400).send({
+        fehler: "Mindestens eines der Felder an, betreff oder body erforderlich",
+        details: parsed.success ? [] : parsed.error.issues.map((i) => ({ feld: i.path.join("."), fehler: i.message })),
+      });
+    }
+
+    const feldZuSpalte = { an: "an", betreff: "betreff", body: "body" } as const;
+    const assignments: string[] = [];
+    const params: unknown[] = [];
+    for (const feld of Object.keys(feldZuSpalte) as Array<keyof typeof feldZuSpalte>) {
+      const wert = parsed.data[feld];
+      if (wert !== undefined) {
+        assignments.push(`${feldZuSpalte[feld]} = ${placeholderAt(db.dialect, params.length + 1)}`);
+        params.push(wert);
+      }
+    }
+    params.push(id);
+    await db.run(
+      `UPDATE email_sendung SET ${assignments.join(", ")} WHERE id = ${placeholderAt(db.dialect, params.length)}`,
+      params,
+    );
+
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "EMAIL_SENDUNG_GEANDERT",
+      objekt: `email_sendung:${id}`,
+      detail: parsed.data,
+    });
+    return { id };
   });
 
   app.post<{ Params: { id: string } }>("/api/email/sendungen/:id/senden", async (req, reply) => {

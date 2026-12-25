@@ -5,6 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import { stubMailQuelle, stubAbsender, type eingehendeMail } from "../src/kernel/mail/service";
+import { leseAuditLog } from "../src/kernel/audit/audit";
 import { klassifiziereMitKunden } from "../src/modules/email/index";
 
 const MAILS: eingehendeMail[] = [
@@ -174,6 +175,89 @@ describe("E-Mail-Assistent (Drei-Kategorien-Board)", () => {
     const erikaSendungen = sendungen.filter((s) => s.an === "erika@example.de");
     expect(erikaSendungen.length).toBe(1);
     expect(String(erikaSendungen[0].betreff)).toContain("Re:");
+  });
+
+  it("Entwurf per PUT editierbar (an/betreff/body); danach Versand liefert den editierten Text", async () => {
+    const angelegt = await app.inject({
+      method: "POST",
+      url: "/api/email/sendungen",
+      headers: { cookie },
+      payload: { an: "alt@example.de", betreff: "Alter Betreff", body: "Alter Text" },
+    });
+    expect(angelegt.statusCode).toBe(201);
+    const id = angelegt.json().id as number;
+
+    const edit = await app.inject({
+      method: "PUT",
+      url: `/api/email/sendungen/${id}`,
+      headers: { cookie },
+      payload: { an: "neu@example.de", betreff: "Neuer Betreff", body: "Neuer Text" },
+    });
+    expect(edit.statusCode).toBe(200);
+
+    const sendungen = (await app.inject({ method: "GET", url: "/api/email/sendungen", headers: { cookie } }))
+      .json() as Array<{ id: number; an: string; betreff: string; body: string; status: string }>;
+    const editiert = sendungen.find((s) => s.id === id);
+    expect(editiert).toMatchObject({
+      an: "neu@example.de",
+      betreff: "Neuer Betreff",
+      body: "Neuer Text",
+      status: "GEPLACED",
+    });
+
+    const res = await app.inject({ method: "POST", url: `/api/email/sendungen/${id}/senden`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(absender.gesendet.length).toBe(1);
+    expect(absender.gesendet[0].an).toBe("neu@example.de");
+    expect(String(absender.gesendet[0].text)).toContain("Neuer Text");
+
+    // Nach dem Versand ist der Entwurf nicht mehr editierbar.
+    const nachVersand = await app.inject({
+      method: "PUT",
+      url: `/api/email/sendungen/${id}`,
+      headers: { cookie },
+      payload: { betreff: "Nochmal" },
+    });
+    expect(nachVersand.statusCode).toBe(409);
+
+    const audit = await leseAuditLog(db, 100);
+    expect(
+      audit.some((eintrag) => eintrag.aktion === "EMAIL_SENDUNG_GEANDERT" && eintrag.objekt === `email_sendung:${id}`),
+    ).toBe(true);
+  });
+
+  it("PUT validiert: leere Felder => 400, kein Feld => 400, unbekannte ID => 404", async () => {
+    const angelegt = await app.inject({
+      method: "POST",
+      url: "/api/email/sendungen",
+      headers: { cookie },
+      payload: { an: "x@example.de", betreff: "Test", body: "Text" },
+    });
+    const id = angelegt.json().id as number;
+
+    const leer = await app.inject({
+      method: "PUT",
+      url: `/api/email/sendungen/${id}`,
+      headers: { cookie },
+      payload: { an: "   " },
+    });
+    expect(leer.statusCode).toBe(400);
+
+    const ohneFeld = await app.inject({
+      method: "PUT",
+      url: `/api/email/sendungen/${id}`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(ohneFeld.statusCode).toBe(400);
+
+    const unbekannt = await app.inject({
+      method: "PUT",
+      url: "/api/email/sendungen/999999",
+      headers: { cookie },
+      payload: { betreff: "X" },
+    });
+    expect(unbekannt.statusCode).toBe(404);
   });
 
   it("NUR_LESEN: listen ja, synchronisieren nein", async () => {

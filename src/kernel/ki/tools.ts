@@ -8,6 +8,9 @@ import { placeholders, placeholderAt, nowIso } from "../db/driver.js";
 import { logAudit } from "../audit/audit.js";
 import { baueDashboardAggregat } from "../../modules/dashboard/index.js";
 
+/** ISO-Datum/-Uhrzeit wie im Kalender-Modul (gleiche Validierung). */
+const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
 export interface KernelToolDefinition {
   name: string;
   beschreibung: string;
@@ -17,14 +20,15 @@ export interface KernelToolDefinition {
 export const KERNEL_TOOLS: KernelToolDefinition[] = [
   {
     name: "terminAnlegen",
-    beschreibung: "Legt einen Termin fuer einen Kunden an (Kunde muss existieren).",
+    beschreibung:
+      "Schlaegt einen Termin fuer einen Kunden vor (Kunde muss existieren). Der Termin wird NICHT direkt angelegt: das Ergebnis ist ein Vorschlag (vorschlag: true), den der Nutzer im UI bestaetigt.",
     parameterSchema: {
       type: "object",
       properties: {
         kundeId: { type: "integer", description: "ID des Kunden" },
         titel: { type: "string" },
         beginn: { type: "string", description: "ISO-Datum/Uhrzeit, z. B. 2026-12-23T14:00" },
-        ende: { type: "string", description: "ISO-Datum/Uhrzeit" },
+        ende: { type: "string", description: "ISO-Datum/Uhrzeit; muss nach beginn liegen" },
         beschreibung: { type: "string" },
         ortAdresse: { type: "string" },
       },
@@ -80,33 +84,38 @@ export async function fuehreToolAus(
       if (!Number.isInteger(kundeId) || kundeId <= 0 || !titel || !beginn || !ende) {
         throw new Error("terminAnlegen: kundeId, titel, beginn und ende erforderlich");
       }
-      const kunde = await db.one<{ id: number }>(
-        `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+      // Gleiches Datum-Format wie der Kalender-Endpoint (ISO_DATUM-Regex).
+      if (!ISO_DATUM.test(beginn) || !ISO_DATUM.test(ende)) {
+        throw new Error("terminAnlegen: beginn und ende muessen ISO-Datum sein (z. B. 2026-12-23T14:00)");
+      }
+      if (ende <= beginn) {
+        throw new Error("terminAnlegen: ende muss nach beginn liegen");
+      }
+      const kunde = await db.one<{ id: number; vorname: string; nachname: string }>(
+        `SELECT id, vorname, nachname FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
         [kundeId],
       );
       if (!kunde) throw new Error(`Kunde ${kundeId} existiert nicht`);
-      const inserted = await db.one<{ id: number }>(
-        `INSERT INTO termin (kunde_id, titel, beschreibung, beginn, ende, ort_adresse, erstellt_von, erstellt_am, farbe, status)
-         VALUES (${placeholders(db.dialect, 8)}, 'ROT', 'OFFEN')
-         RETURNING id`,
-        [
-          kundeId,
-          titel,
-          String(parameter.beschreibung ?? ""),
-          beginn,
-          ende,
-          String(parameter.ortAdresse ?? ""),
-          "KI",
-          nowIso(),
-        ],
-      );
+
+      // Kein Direkt-Insert mehr: der Mensch bestaetigt den Termin im UI
+      // (/api/termine — normale Validierung + Audit durch den Menschen).
       await logAudit(db, {
         benutzer: "KI",
         aktion: "KI_TOOL_TERMINANLEGEN",
-        objekt: `termin:${inserted?.id ?? 0}`,
+        objekt: `vorschlag kunde:${kundeId}`,
         detail: parameter,
       });
-      return { id: inserted?.id ?? 0 };
+      return {
+        vorschlag: true,
+        kundeId: kunde.id,
+        kundeName: `${kunde.vorname} ${kunde.nachname}`.trim(),
+        titel,
+        beginn,
+        ende,
+        beschreibung: String(parameter.beschreibung ?? ""),
+        ortAdresse: String(parameter.ortAdresse ?? ""),
+        hinweis: "Vorschlag — Nutzer muss den Termin im UI bestaetigen.",
+      };
     }
 
     case "rechnungAbfragen": {

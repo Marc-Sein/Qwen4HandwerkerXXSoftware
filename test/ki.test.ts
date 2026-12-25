@@ -70,18 +70,56 @@ describe("KI-Assistent", () => {
     ]);
   });
 
-  it("terminAnlegen legt Termin an und auditiert mit Akteur KI", async () => {
-    const ergebnis = await fuehreToolAus(
+  it("terminAnlegen liefert einen Vorschlag (kein Insert) und auditiert mit Akteur KI", async () => {
+    const ergebnis = (await fuehreToolAus(
       "terminAnlegen",
       { kundeId, titel: "Rückruf", beginn: "2026-12-24T09:00", ende: "2026-12-24T09:30" },
       db,
-    );
-    expect((ergebnis as { id: number }).id).toBeGreaterThan(0);
+    )) as {
+      vorschlag: boolean;
+      kundeId: number;
+      kundeName: string;
+      titel: string;
+      beginn: string;
+      ende: string;
+      beschreibung: string;
+      ortAdresse: string;
+      hinweis: string;
+    };
+    expect(ergebnis.vorschlag).toBe(true);
+    expect(ergebnis.kundeId).toBe(kundeId);
+    expect(ergebnis.kundeName).toBe("Anton Müller");
+    expect(ergebnis.titel).toBe("Rückruf");
+    expect(ergebnis.beginn).toBe("2026-12-24T09:00");
+    expect(ergebnis.ende).toBe("2026-12-24T09:30");
+    expect(ergebnis.hinweis).toContain("bestaetigen");
+
+    // Kein Direkt-Insert mehr: nur der vorbestehende Termin aus beforeEach.
+    const termine = await db.all("SELECT id FROM termin");
+    expect(termine.length).toBe(1);
 
     const audit = await leseAuditLog(db, 50);
     expect(
       audit.some((eintrag) => eintrag.aktion === "KI_TOOL_TERMINANLEGEN" && eintrag.benutzer === "KI"),
     ).toBe(true);
+  });
+
+  it("terminAnlegen validiert: ende vor beginn, kaputtes Datum, unbekannter Kunde werfen", async () => {
+    await expect(
+      fuehreToolAus("terminAnlegen", { kundeId, titel: "X", beginn: "2026-12-24T09:00", ende: "2026-12-24T08:00" }, db),
+    ).rejects.toThrow("ende muss nach beginn liegen");
+
+    await expect(
+      fuehreToolAus("terminAnlegen", { kundeId, titel: "X", beginn: "24.12.2026 09:00", ende: "2026-12-24T10:00" }, db),
+    ).rejects.toThrow("ISO-Datum");
+
+    await expect(
+      fuehreToolAus(
+        "terminAnlegen",
+        { kundeId: 999999, titel: "X", beginn: "2026-12-24T09:00", ende: "2026-12-24T10:00" },
+        db,
+      ),
+    ).rejects.toThrow("existiert nicht");
   });
 
   it("rechnungAbfragen liefert Treffer fuer finalisierte Rechnungen", async () => {
