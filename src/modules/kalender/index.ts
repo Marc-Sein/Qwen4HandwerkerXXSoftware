@@ -5,6 +5,8 @@
  * - GET  /api/termine/:id        — Einzel-Termin
  * - POST /api/termine            — anlegen (ADMIN); Farbe startet bei ROT
  * - PUT  /api/termine/:id        — ändern (ADMIN); Farbe ist hier NICHT änderbar
+ * - DELETE /api/termine/:id      — löschen (ADMIN); NAS-Event goes mit (best effort)
+ * - POST /api/kalender/sync      — bidirektionaler CalDAV-Sync (Memo 0.16.0 Phase 4)
  *
  * Ampelsystem (automatisch, nie von Hand — Plan Kap. 4.1):
  * - RechnungFinalisiert { terminIds } => ROT wird GELB
@@ -26,6 +28,8 @@ import { name as migrationName, sql as migrationSql } from "./migrations/0001_ka
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kalender_caldav.js";
 import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_kalender_feld.js";
 import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_kalender_zeit_abrechnung.js";
+import { name as migration0005Name, sql as migration0005Sql } from "./migrations/0005_kalender_sync_rueckverfolgung.js";
+import { name as migration0006Name, sql as migration0006Sql } from "./migrations/0006_kalender_mitarbeiter.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
@@ -80,8 +84,37 @@ function inListe(dialect: "sqlite" | "postgres", anzahl: number): string {
   return Array.from({ length: anzahl }, (_, i) => placeholderAt(dialect, i + 1)).join(", ");
 }
 
+/**
+ * Beschreibung für VEVENT-Export und -Push: den Kundenname anhängen, damit
+ * Import-Zuordnungen funktionieren — aber nie doppelt (zurückgezogene
+ * Remote-Texte enthalten die Zeile bereits).
+ */
+function terminBeschreibung(beschreibung: string, vorname: string, nachname: string): string {
+  const kundeZeile = `Kunde: ${vorname} ${nachname}`;
+  if (beschreibung.includes(kundeZeile)) return beschreibung;
+  return beschreibung.length > 0 ? `${beschreibung}\n${kundeZeile}` : kundeZeile;
+}
+
 export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit, events, einstellung } = ctx;
+
+  /**
+   * CalDAV-Client bauen: Test-Injektion (globalThis.__hwproKalenderClient)
+   * zuerst, sonst aus den Einstellungen; null, wenn nichts konfiguriert ist.
+   */
+  async function kalenderClientHolen(): Promise<KalenderClient | null> {
+    const ersatzClient = (globalThis as Record<string, unknown>).__hwproKalenderClient as
+      | KalenderClient
+      | undefined;
+    return (
+      ersatzClient ??
+      kalenderClientAusUmgebung({
+        url: await einstellung("caldav_url"),
+        user: await einstellung("caldav_user"),
+        pass: await einstellung("caldav_pass"),
+      })
+    );
+  }
 
   // ---- Ampelsystem: Events setzen die Farbe, nie Menschenhand (Plan Kap. 4.1) ----
   events.subscribe(EVENTS.RECHNUNG_FINALISIERT, async (payload) => {
@@ -213,8 +246,8 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     if (!Number.isInteger(id) || id <= 0) {
       return reply.code(400).send({ fehler: "Ungültige ID" });
     }
-    const vorhanden = await db.one<{ id: number; beginn: string; ende: string }>(
-      `SELECT id, beginn, ende FROM termin WHERE id = ${placeholders(db.dialect, 1)}`,
+    const vorhanden = await db.one<{ id: number; beginn: string; ende: string; caldav_uid: string | null }>(
+      `SELECT id, beginn, ende, caldav_uid FROM termin WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
     if (!vorhanden) return reply.code(404).send({ fehler: "Termin nicht gefunden" });
@@ -249,6 +282,13 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
         params.push(wert);
       }
     }
+    // Phase 4 (bidirektionaler Sync): Termin mit NAS-Referenz wurde lokal
+    // geaendert => als "dirty" markieren (caldav_synced_am = NULL), damit der
+    // naechste Sync die Aenderung aufs NAS pusht. Literal ohne Parameter,
+    // dadurch bleiben die Placeholder-Indizes oben gueltig.
+    if (vorhanden.caldav_uid !== null) {
+      assignments.push("caldav_synced_am = NULL");
+    }
     params.push(id);
     await db.run(
       `UPDATE termin SET ${assignments.join(", ")} WHERE id = ${placeholderAt(db.dialect, params.length)}`,
@@ -264,33 +304,73 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     return { id };
   });
 
-  // ---- Synology-NAS-Sync (CalDAV, ADMIN) ----
+  // ---- Löschen (ADMIN) — Phase 4: Remote-Löschung best effort ----
+  app.delete<{ Params: { id: string } }>("/api/termine/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const termin = await db.one<{ id: number; caldav_uid: string | null }>(
+      `SELECT id, caldav_uid FROM termin WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!termin) return reply.code(404).send({ fehler: "Termin nicht gefunden" });
+
+    // Hat der Termin ein NAS-Event, geht dieses best effort mit: der naechste
+    // Sync soll das geloeschte Event nicht wiederherstellen. Ohne konfigurierten
+    // Client oder bei NAS-Fehler wird einfach uebersprungen/ignoriert.
+    if (termin.caldav_uid !== null) {
+      const client = await kalenderClientHolen();
+      if (client) {
+        try {
+          await client.loescheEvent(termin.caldav_uid);
+        } catch {
+          /* best effort — der lokale Loescherfolg ist entscheidend */
+        }
+      }
+    }
+
+    // Kinder mitloeschen (Fremdschluessel ohne CASCADE): Zeiten, Notizen und
+    // Rechnungs-Verknuepfungen; die Rechnung selbst bleibt erhalten.
+    await db.transaction(async (tx) => {
+      await tx.run(`DELETE FROM zeit_eintrag WHERE termin_id = ${placeholderAt(tx.dialect, 1)}`, [id]);
+      await tx.run(`DELETE FROM termin_notiz WHERE termin_id = ${placeholderAt(tx.dialect, 1)}`, [id]);
+      await tx.run(`DELETE FROM rechnung_termin WHERE termin_id = ${placeholderAt(tx.dialect, 1)}`, [id]);
+      await tx.run(`DELETE FROM termin WHERE id = ${placeholderAt(tx.dialect, 1)}`, [id]);
+    });
+
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "TERMIN_LOESCHEN",
+      objekt: `termin:${id}`,
+      detail: { caldav_uid: termin.caldav_uid },
+    });
+    return { ok: true };
+  });
+
+  // ---- Synology-NAS-Sync (CalDAV, ADMIN) — bidirektional (Phase 4) ----
+  // Reihenfolge: Import neu -> Pull (Remote gewinnt) -> Export neu ->
+  // Push (lokal geaenderte Termine) -> Storno (auf dem NAS geloeschte Events).
   app.post("/api/kalender/sync", async (req, reply) => {
-    const ersatzClient = (globalThis as Record<string, unknown>).__hwproKalenderClient as
-      | KalenderClient
-      | undefined;
-    const client =
-      ersatzClient ??
-      kalenderClientAusUmgebung({
-        url: await einstellung("caldav_url"),
-        user: await einstellung("caldav_user"),
-        pass: await einstellung("caldav_pass"),
-      });
+    const client = await kalenderClientHolen();
     if (!client) {
       return reply.code(409).send({
         fehler: "CalDAV nicht konfiguriert (CALDAV_URL, CALDAV_USER, CALDAV_PASS, CALDAV_KALENDER setzen)",
       });
     }
 
-    // Import: NAS-Ereignisse werden zu lokalen Terminen; der Kunde wird
-    // ueber Vor-/Nachname im Event-Text zugeordnet.
-    const events = await client.holeEvents();
+    const remoteEvents = await client.holeEvents();
+    const remoteUids = new Set(remoteEvents.map((ev) => ev.uid));
     const kunden = await db.all<{ id: number; vorname: string; nachname: string }>(
       "SELECT id, vorname, nachname FROM kunde",
     );
+
+    // Import NEU: NAS-Ereignisse ohne lokale Referenz werden zu lokalen
+    // Terminen; der Kunde wird ueber Vor-/Nachname im Event-Text zugeordnet.
     let importiert = 0;
     let ohneKunde = 0;
-    for (const ev of events) {
+    const frischImportiert = new Set<string>();
+    for (const ev of remoteEvents) {
       const vorhanden = await db.one<{ id: number }>(
         `SELECT id FROM termin WHERE caldav_uid = ${placeholders(db.dialect, 1)}`,
         [ev.uid],
@@ -307,8 +387,8 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
         continue;
       }
       await db.run(
-        `INSERT INTO termin (kunde_id, titel, beschreibung, beginn, ende, ort_adresse, caldav_uid, erstellt_von, erstellt_am, farbe, status)
-         VALUES (${placeholders(db.dialect, 11)})`,
+        `INSERT INTO termin (kunde_id, titel, beschreibung, beginn, ende, ort_adresse, caldav_uid, erstellt_von, erstellt_am, caldav_synced_am, farbe, status)
+         VALUES (${placeholders(db.dialect, 12)})`,
         [
           treffer.id,
           ev.titel.length > 0 ? ev.titel : "(Kalendereintrag)",
@@ -319,14 +399,56 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
           ev.uid,
           "CALDAV",
           nowIso(),
+          nowIso(),
           "ROT",
           "OFFEN",
         ],
       );
+      frischImportiert.add(ev.uid);
       importiert += 1;
     }
 
-    // Export: lokale Termine ohne CalDAV-Referenz als VEVENT aufs NAS.
+    // Pull: das Remote-Event gewinnt (Single-Operator-App, der NAS-Kalender
+    // ist die Quelle fuer den Zeitplan). Nur echte Abweichungen werden
+    // geschrieben und gezaehlt, damit wiederholte Syncs geraeuschlos sind.
+    let aktualisiert = 0;
+    for (const ev of remoteEvents) {
+      if (frischImportiert.has(ev.uid)) continue; // wurde gerade erst angelegt
+      const lokal = await db.one<{
+        id: number;
+        titel: string;
+        beschreibung: string;
+        beginn: string;
+        ende: string;
+        ort_adresse: string;
+      }>(
+        `SELECT id, titel, beschreibung, beginn, ende, ort_adresse FROM termin
+          WHERE caldav_uid = ${placeholders(db.dialect, 1)}`,
+        [ev.uid],
+      );
+      if (!lokal) continue;
+      const gleich =
+        lokal.titel === ev.titel &&
+        lokal.beschreibung === ev.beschreibung &&
+        lokal.beginn === ev.beginn &&
+        lokal.ende === ev.ende &&
+        lokal.ort_adresse === ev.ort;
+      if (gleich) continue;
+      await db.run(
+        `UPDATE termin
+            SET titel = ${placeholderAt(db.dialect, 1)},
+                beschreibung = ${placeholderAt(db.dialect, 2)},
+                beginn = ${placeholderAt(db.dialect, 3)},
+                ende = ${placeholderAt(db.dialect, 4)},
+                ort_adresse = ${placeholderAt(db.dialect, 5)},
+                caldav_synced_am = ${placeholderAt(db.dialect, 6)}
+          WHERE id = ${placeholderAt(db.dialect, 7)}`,
+        [ev.titel, ev.beschreibung, ev.beginn, ev.ende, ev.ort, nowIso(), lokal.id],
+      );
+      aktualisiert += 1;
+    }
+
+    // Export NEU: lokale Termine ohne CalDAV-Referenz als VEVENT aufs NAS.
     const exportierbar = await db.all<{
       id: number;
       titel: string;
@@ -345,31 +467,92 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     let exportiert = 0;
     for (const t of exportierbar) {
       const uid = `handwerkspro-${t.id}@handwerkspro`;
-      const beschreibung =
-        t.beschreibung.length > 0
-          ? `${t.beschreibung}\nKunde: ${t.kunde_vorname} ${t.kunde_nachname}`
-          : `Kunde: ${t.kunde_vorname} ${t.kunde_nachname}`;
       await client.schreibeEvent({
         uid,
         titel: t.titel,
-        beschreibung,
+        beschreibung: terminBeschreibung(t.beschreibung, t.kunde_vorname, t.kunde_nachname),
         beginn: t.beginn,
         ende: t.ende,
         ort: t.ort_adresse,
       });
       await db.run(
-        `UPDATE termin SET caldav_uid = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
-        [uid, t.id],
+        `UPDATE termin
+            SET caldav_uid = ${placeholderAt(db.dialect, 1)},
+                caldav_synced_am = ${placeholderAt(db.dialect, 2)}
+          WHERE id = ${placeholderAt(db.dialect, 3)}`,
+        [uid, nowIso(), t.id],
       );
       exportiert += 1;
+    }
+
+    // Push: lokal geaenderte Termine (caldav_synced_am IS NULL) zurueck aufs
+    // NAS, gleiche uid. Der Pull hat frische Remote-Staende schon als
+    // synchronisiert markiert — im Konflikt gewinnt damit das Remote-Event.
+    const dirty = await db.all<{
+      id: number;
+      titel: string;
+      beschreibung: string;
+      beginn: string;
+      ende: string;
+      ort_adresse: string;
+      caldav_uid: string;
+      kunde_vorname: string;
+      kunde_nachname: string;
+    }>(
+      `SELECT t.id, t.titel, t.beschreibung, t.beginn, t.ende, t.ort_adresse, t.caldav_uid,
+              k.vorname AS kunde_vorname, k.nachname AS kunde_nachname
+       FROM termin t JOIN kunde k ON k.id = t.kunde_id
+       WHERE t.caldav_uid IS NOT NULL AND t.caldav_synced_am IS NULL`,
+    );
+    let uebertragen = 0;
+    for (const t of dirty) {
+      await client.schreibeEvent({
+        uid: t.caldav_uid,
+        titel: t.titel,
+        beschreibung: terminBeschreibung(t.beschreibung, t.kunde_vorname, t.kunde_nachname),
+        beginn: t.beginn,
+        ende: t.ende,
+        ort: t.ort_adresse,
+      });
+      await db.run(
+        `UPDATE termin SET caldav_synced_am = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+        [nowIso(), t.id],
+      );
+      uebertragen += 1;
+    }
+
+    // Remote-Löschung => Soft-Storno: der Termin bleibt erhalten (caldav_uid
+    // bleibt, damit Zeit- und Rechnungsbezug erhalten bleiben), wird aber
+    // als ABGESAGT markiert.
+    const verknuepft = await db.all<{ id: number; caldav_uid: string; status: string }>(
+      `SELECT id, caldav_uid, status FROM termin WHERE caldav_uid IS NOT NULL`,
+    );
+    let storniert = 0;
+    for (const t of verknuepft) {
+      if (remoteUids.has(t.caldav_uid)) continue;
+      if (t.status === "ABGESAGT") continue;
+      await db.run(
+        `UPDATE termin SET status = 'ABGESAGT' WHERE id = ${placeholderAt(db.dialect, 1)}`,
+        [t.id],
+      );
+      storniert += 1;
     }
 
     await logAudit({
       benutzer: req.benutzer?.name ?? "SYSTEM",
       aktion: "KALENDER_SYNC",
-      objekt: `import:${importiert} export:${exportiert} ohneKunde:${ohneKunde} client:${client.name}`,
+      objekt: `import:${importiert} export:${exportiert} aktualisiert:${aktualisiert} uebertragen:${uebertragen} storniert:${storniert} ohneKunde:${ohneKunde} client:${client.name}`,
+      detail: { importiert, exportiert, aktualisiert, uebertragen, storniert, ohneKunde },
     });
-    return { importiert, exportiert, ohneKundeZurueckgewiesen: ohneKunde, client: client.name };
+    return {
+      importiert,
+      exportiert,
+      aktualisiert,
+      uebertragen,
+      storniert,
+      ohneKundeZurueckgewiesen: ohneKunde,
+      client: client.name,
+    };
   });
 
   // ---- Außendienst: Zeiterfassung pro Termin (Start/Stop) ----
@@ -378,8 +561,14 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     if (!Number.isInteger(id) || id <= 0) {
       return reply.code(400).send({ fehler: "ungültige Termin-ID" });
     }
-    const zeilen = await db.all<{ id: number; begunn: string; beendet: string | null; notiz: string }>(
-      `SELECT id, begunn, beendet, notiz FROM zeit_eintrag
+    const zeilen = await db.all<{
+      id: number;
+      begunn: string;
+      beendet: string | null;
+      notiz: string;
+      mitarbeiter: string;
+    }>(
+      `SELECT id, begunn, beendet, notiz, mitarbeiter FROM zeit_eintrag
        WHERE termin_id = ${placeholderAt(db.dialect, 1)} ORDER BY begunn`,
       [id],
     );
@@ -419,10 +608,12 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     if (body.aktion === "start") {
       const offen = await db.one<{ id: number; begunn: string }>(OffenerEintragSql, [id]);
       if (offen) return { id: offen.id, begunn: offen.begunn, beendet: null };
+      // Phase 4: Zeiterfassung an den Mitarbeiter koppeln — `mitarbeiter`
+      // traegt die erfassende Person, `erstellt_von` bleibt das Audit-Feld.
       const inserted = await db.one<{ id: number }>(
-        `INSERT INTO zeit_eintrag (termin_id, begunn, erstellt_von, erstellt_am)
-         VALUES (${placeholderAt(db.dialect, 1)}, ${placeholderAt(db.dialect, 2)}, ${placeholderAt(db.dialect, 3)}, ${placeholderAt(db.dialect, 4)})`,
-        [id, jetzt, wer, jetzt],
+        `INSERT INTO zeit_eintrag (termin_id, begunn, mitarbeiter, erstellt_von, erstellt_am)
+         VALUES (${placeholderAt(db.dialect, 1)}, ${placeholderAt(db.dialect, 2)}, ${placeholderAt(db.dialect, 3)}, ${placeholderAt(db.dialect, 4)}, ${placeholderAt(db.dialect, 5)})`,
+        [id, jetzt, wer, wer, jetzt],
       );
       await logAudit({ benutzer: wer, aktion: "ZEIT_GESTARTET", objekt: `termin:${id}` });
       return { id: inserted?.id ?? 0, begunn: jetzt, beendet: null };
@@ -452,9 +643,9 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
       return reply.code(400).send({ fehler: "beend muss nach begunn liegen" });
     }
     const inserted = await db.one<{ id: number }>(
-      `INSERT INTO zeit_eintrag (termin_id, begunn, beendet, notiz, erstellt_von, erstellt_am)
-       VALUES (${placeholderAt(db.dialect, 1)}, ${placeholderAt(db.dialect, 2)}, ${placeholderAt(db.dialect, 3)}, ${placeholderAt(db.dialect, 4)}, ${placeholderAt(db.dialect, 5)}, ${placeholderAt(db.dialect, 6)})`,
-      [id, manuell.data.begunn, manuell.data.beend, manuell.data.notiz ?? "", wer, jetzt],
+      `INSERT INTO zeit_eintrag (termin_id, begunn, beendet, notiz, mitarbeiter, erstellt_von, erstellt_am)
+       VALUES (${placeholderAt(db.dialect, 1)}, ${placeholderAt(db.dialect, 2)}, ${placeholderAt(db.dialect, 3)}, ${placeholderAt(db.dialect, 4)}, ${placeholderAt(db.dialect, 5)}, ${placeholderAt(db.dialect, 6)}, ${placeholderAt(db.dialect, 7)})`,
+      [id, manuell.data.begunn, manuell.data.beend, manuell.data.notiz ?? "", wer, wer, jetzt],
     );
     await logAudit({ benutzer: wer, aktion: "ZEIT_NACHGEMELDET", objekt: `termin:${id}` });
     return { id: inserted?.id ?? 0, begunn: manuell.data.begunn, beendet: manuell.data.beend };
@@ -527,6 +718,8 @@ export const kalenderModul: HandwerkerModul = {
     { name: migration0002Name, sql: migration0002Sql },
     { name: migration0003Name, sql: migration0003Sql },
     { name: migration0004Name, sql: migration0004Sql },
+    { name: migration0005Name, sql: migration0005Sql },
+    { name: migration0006Name, sql: migration0006Sql },
   ],
   register: registerKalenderModul,
 };

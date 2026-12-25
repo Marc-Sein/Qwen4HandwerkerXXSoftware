@@ -244,4 +244,55 @@ describe("Modul Kalender", () => {
     });
     expect(ungultig.statusCode).toBe(400);
   });
+
+  it("Zeiterfassung: Start und manueller Eintrag tragen mitarbeiter; GET liefert es (Phase 4)", async () => {
+    const terminId = await legeTerminAn({
+      kundeId,
+      titel: "Zeiterfassung",
+      beginn: "2026-12-23T09:00",
+      ende: "2026-12-23T10:00",
+    });
+
+    const start = await app.inject({
+      method: "POST",
+      url: `/api/termine/${terminId}/zeiten`,
+      headers: { cookie },
+      payload: { aktion: "start" },
+    });
+    expect(start.statusCode).toBe(200);
+
+    const stop = await app.inject({
+      method: "POST",
+      url: `/api/termine/${terminId}/zeiten`,
+      headers: { cookie },
+      payload: { aktion: "stop" },
+    });
+    expect(stop.statusCode).toBe(200);
+
+    const manuell = await app.inject({
+      method: "POST",
+      url: `/api/termine/${terminId}/zeiten`,
+      headers: { cookie },
+      payload: { begunn: "2026-12-23T08:00", beend: "2026-12-23T08:30", notiz: "Anfahrt" },
+    });
+    expect(manuell.statusCode).toBe(200);
+
+    const liste = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}/zeiten`,
+      headers: { cookie },
+    });
+    expect(liste.statusCode).toBe(200);
+    const zeilen = liste.json() as Array<Record<string, unknown>>;
+    expect(zeilen.length).toBe(2);
+    expect(zeilen.every((z) => z.mitarbeiter === "admin")).toBe(true);
+
+    // Doppelte Absicherung direkt in der DB.
+    const dbZeilen = await db.all<{ mitarbeiter: string }>(
+      "SELECT mitarbeiter FROM zeit_eintrag WHERE termin_id = ?",
+      [terminId],
+    );
+    expect(dbZeilen.length).toBe(2);
+    expect(dbZeilen.every((z) => z.mitarbeiter === "admin")).toBe(true);
+  });
 });

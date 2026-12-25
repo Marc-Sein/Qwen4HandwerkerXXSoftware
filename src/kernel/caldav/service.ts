@@ -6,6 +6,7 @@
  * - holeEvents():  PROPFIND auf die Kalender-Sammlung (Depth 1), danach GET
  *                  jedes .ics und Parsen der VEVENT-Bloecke.
  * - schreibeEvent: PUT des VEVENTs als .ics-Datei in die Sammlung.
+ * - loescheEvent: DELETE der .ics-Datei (entfernt das VEVENT von der Sammlung).
  * Ohne Konfiguration (CALDAV_URL leer) liefert kalenderClientAusUmgebung()
  * null; das Modul meldet dann ehrlich "nicht konfiguriert".
  */
@@ -23,6 +24,8 @@ export interface KalenderClient {
   name: string;
   holeEvents(): Promise<CalEvent[]>;
   schreibeEvent(ev: CalEvent): Promise<void>;
+  /** Entfernt das VEVENT mit dieser uid von der Sammlung (Phase 4, Memo 0.16.0). */
+  loescheEvent(uid: string): Promise<void>;
 }
 
 export interface CalDavConfig {
@@ -181,23 +184,53 @@ export function calDavClient(cfg: CalDavConfig): KalenderClient {
         "content-type": "text/calendar; charset=utf-8",
       });
     },
+    async loescheEvent(uid) {
+      const uidDatei = encodeURIComponent(uid);
+      const res = await fetch(`${sammlung}/${uidDatei}.ics`, {
+        method: "DELETE",
+        headers: { authorization: auth },
+      });
+      // 404 (Datei existiert bereits nicht) ist fuer uns ein Erfolg.
+      if (!res.ok && res.status !== 404) {
+        throw new Error(`CalDAV DELETE ${uidDatei}.ics => HTTP ${res.status}`);
+      }
+    },
   };
 }
 
 // ---------------------------------------------------------------- Stub fuer Tests
 
+/**
+ * Stub-Client fuer Tests: `holeEvents` liefert den internen Store (per
+ * `setzeEvents` veraenderbar — simuliert Aenderungen/Löschungen auf dem NAS),
+ * `geschrieben`/`geloescht` sind reine Mitschnitte fuer Assertions.
+ */
 export function stubKalenderClient(
   vorhandene: CalEvent[],
-): KalenderClient & { geschrieben: CalEvent[] } {
+): KalenderClient & {
+  geschrieben: CalEvent[];
+  geloescht: string[];
+  setzeEvents(events: CalEvent[]): void;
+} {
   const geschrieben: CalEvent[] = [];
+  const geloescht: string[] = [];
+  let store = [...vorhandene];
   return {
     name: "stub-caldav",
     geschrieben: geschrieben,
+    geloescht: geloescht,
     async holeEvents() {
-      return vorhandene;
+      return [...store];
     },
     async schreibeEvent(ev) {
       geschrieben.push(ev);
+    },
+    async loescheEvent(uid) {
+      geloescht.push(uid);
+      store = store.filter((e) => e.uid !== uid);
+    },
+    setzeEvents(events) {
+      store = [...events];
     },
   };
 }

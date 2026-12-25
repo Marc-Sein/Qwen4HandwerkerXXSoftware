@@ -220,8 +220,17 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
             icon={RefreshCw}
             onClick={async () => {
               try {
-                const r = await api<{ importiert: number }>("/api/termine/sync", "POST");
-                toast(`NAS-Sync: ${r.importiert}Termine importiert.`);
+                const r = await api<{
+                  importiert: number;
+                  exportiert: number;
+                  aktualisiert: number;
+                  uebertragen: number;
+                  storniert: number;
+                }>("/api/kalender/sync", "POST");
+                toast(
+                  `NAS-Sync: ${r.importiert} importiert, ${r.exportiert} exportiert, ` +
+                    `${r.aktualisiert} aktualisiert, ${r.uebertragen} übertragen, ${r.storniert} storniert.`,
+                );
                 neuLaden();
               } catch (e) {
                 toast(e instanceof Error ? e.message : "Sync fehlgeschlagen.", true);

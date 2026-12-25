@@ -1,4 +1,5 @@
-/** Kalender/CalDAV-Tests: Synology-Sync mit Stub-Client (Import, Export, 409). */
+/** Kalender/CalDAV-Tests: Synology-Sync mit Stub-Client (Import, Export, 409,
+ *  bidirektional: Push, Pull, Storno, lokale Loeschung — Memo 0.16.0 Phase 4). */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
@@ -98,5 +99,196 @@ describe("Kalender CalDAV-Sync", () => {
   it("ohne CalDAV-Konfiguration => 409", async () => {
     const res = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
     expect(res.statusCode).toBe(409);
+  });
+
+  it("pusht eine lokale Aenderung (PUT) beim Sync zum Remote", async () => {
+    const kundeId = await legeKundenAn();
+    const angelegt = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        titel: "Original",
+        beginn: "2026-12-23T14:00",
+        ende: "2026-12-23T16:00",
+        ortAdresse: "Potsdam",
+      },
+    });
+    expect(angelegt.statusCode).toBe(201);
+    const id = (angelegt.json() as { id: number }).id;
+
+    const client = stubKalenderClient([]);
+    (globalThis as Record<string, unknown>).__hwproKalenderClient = client;
+
+    // Erster Sync: Export => der Termin bekommt caldav_uid + Sync-Zeitstempel.
+    const sync1 = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    expect(sync1.statusCode).toBe(200);
+    expect(sync1.json()).toMatchObject({ exportiert: 1 });
+
+    // Lokale Aenderung => der Termin wird als dirty markiert (caldav_synced_am = NULL).
+    const aenderung = await app.inject({
+      method: "PUT",
+      url: `/api/termine/${id}`,
+      headers: { cookie },
+      payload: { titel: "Neue Ortsbesichtigung" },
+    });
+    expect(aenderung.statusCode).toBe(200);
+
+    // Zweiter Sync: die Remote-Liste ist leer, also findet der Pull nichts —
+    // der Push uebertraegt die lokale Aenderung mit gleicher uid.
+    const sync2 = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    expect(sync2.statusCode).toBe(200);
+    expect(sync2.json()).toMatchObject({ importiert: 0, exportiert: 0, aktualisiert: 0, uebertragen: 1 });
+
+    const uid = `handwerkspro-${id}@handwerkspro`;
+    const gepusht = client.geschrieben.filter((ev) => ev.uid === uid);
+    expect(gepusht.length).toBe(2); // Export (sync1) + Push (sync2)
+    expect(gepusht[1].titel).toBe("Neue Ortsbesichtigung");
+  });
+
+  it("zieht eine Remote-Aenderung auf den lokalen Termin (Remote gewinnt)", async () => {
+    await legeKundenAn();
+    const original = {
+      uid: "nas-1",
+      titel: "Montage",
+      beschreibung: "Termin bei Erika Mahnfall",
+      beginn: "2026-12-23T09:00",
+      ende: "2026-12-23T11:00",
+      ort: "Potsdam",
+    };
+    const client = stubKalenderClient([original]);
+    (globalThis as Record<string, unknown>).__hwproKalenderClient = client;
+
+    // Import des Remote-Events.
+    const sync1 = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    expect(sync1.json()).toMatchObject({ importiert: 1 });
+
+    // Auf dem NAS wird der Termin geaendert (Zeit + Titel).
+    client.setzeEvents([
+      {
+        ...original,
+        titel: "Montage (verlegt)",
+        beschreibung: "Termin bei Erika Mahnfall — jetzt 15:00",
+        beginn: "2026-12-23T15:00",
+        ende: "2026-12-23T17:00",
+      },
+    ]);
+
+    const sync2 = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    expect(sync2.statusCode).toBe(200);
+    expect(sync2.json()).toMatchObject({ importiert: 0, aktualisiert: 1, uebertragen: 0, storniert: 0 });
+
+    const termine = (await app.inject({
+      method: "GET",
+      url: "/api/termine?von=2026-12-23T00:00&bis=2026-12-24T00:00",
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    expect(termine.length).toBe(1);
+    expect(termine[0].titel).toBe("Montage (verlegt)");
+    expect(termine[0].beginn).toBe("2026-12-23T15:00");
+    expect(termine[0].ende).toBe("2026-12-23T17:00");
+  });
+
+  it("storniert den lokalen Termin (ABGESAGT), wenn das Remote-Event geloescht wurde", async () => {
+    await legeKundenAn();
+    const client = stubKalenderClient([
+      {
+        uid: "nas-1",
+        titel: "Montage",
+        beschreibung: "Termin bei Erika Mahnfall",
+        beginn: "2026-12-23T09:00",
+        ende: "2026-12-23T11:00",
+        ort: "Potsdam",
+      },
+    ]);
+    (globalThis as Record<string, unknown>).__hwproKalenderClient = client;
+
+    // Import des Remote-Events.
+    const sync1 = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    expect(sync1.json()).toMatchObject({ importiert: 1 });
+
+    // Auf dem NAS wird das Event geloescht.
+    client.setzeEvents([]);
+
+    const sync2 = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    expect(sync2.statusCode).toBe(200);
+    expect(sync2.json()).toMatchObject({ aktualisiert: 0, uebertragen: 0, storniert: 1 });
+
+    const termine = (await app.inject({
+      method: "GET",
+      url: "/api/termine?von=2026-12-23T00:00&bis=2026-12-24T00:00",
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    expect(termine.length).toBe(1);
+    expect(termine[0].status).toBe("ABGESAGT");
+
+    // Soft-Storno: die CalDAV-Referenz bleibt erhalten (Zeit-/Rechnungsbezug).
+    const zeile = await db.one<{ caldav_uid: string | null; status: string }>(
+      "SELECT caldav_uid, status FROM termin WHERE id = ?",
+      [Number(termine[0].id)],
+    );
+    expect(zeile?.caldav_uid).toBe("nas-1");
+    expect(zeile?.status).toBe("ABGESAGT");
+  });
+
+  it("lokale Loeschung entfernt das Remote-Event (best effort)", async () => {
+    const kundeId = await legeKundenAn();
+    const angelegt = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        titel: "Kundenbesuch",
+        beginn: "2026-12-23T14:00",
+        ende: "2026-12-23T16:00",
+        ortAdresse: "Potsdam",
+      },
+    });
+    const id = (angelegt.json() as { id: number }).id;
+
+    const client = stubKalenderClient([]);
+    (globalThis as Record<string, unknown>).__hwproKalenderClient = client;
+
+    // Export, damit der Termin eine caldav_uid hat; laufende Zeit als
+    // Child-Datensatz fuer den Kaskaden-Loeschpfad.
+    const sync = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    expect(sync.json()).toMatchObject({ exportiert: 1 });
+    const uid = `handwerkspro-${id}@handwerkspro`;
+    await app.inject({
+      method: "POST",
+      url: `/api/termine/${id}/zeiten`,
+      headers: { cookie },
+      payload: { aktion: "start" },
+    });
+
+    const geloescht = await app.inject({ method: "DELETE", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(geloescht.statusCode).toBe(200);
+
+    // Das Remote-Event wurde dem Client zur Loeschung gemeldet.
+    expect(client.geloescht).toContain(uid);
+
+    const termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(termin.statusCode).toBe(404);
+
+    // Ohne CalDAV-Konfiguration wird die lokale Loeschung trotzdem ausgefuehrt.
+    delete (globalThis as Record<string, unknown>).__hwproKalenderClient;
+    const zweiter = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        titel: "Zweiter",
+        beginn: "2026-12-24T09:00",
+        ende: "2026-12-24T10:00",
+      },
+    });
+    const id2 = (zweiter.json() as { id: number }).id;
+    const ohneClient = await app.inject({ method: "DELETE", url: `/api/termine/${id2}`, headers: { cookie } });
+    expect(ohneClient.statusCode).toBe(200);
+    const weg = await app.inject({ method: "GET", url: `/api/termine/${id2}`, headers: { cookie } });
+    expect(weg.statusCode).toBe(404);
   });
 });

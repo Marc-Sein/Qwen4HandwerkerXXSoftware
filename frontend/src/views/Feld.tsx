@@ -16,6 +16,7 @@ interface ZeitEintrag {
   begunn: string;
   beendet: string | null;
   notiz: string;
+  mitarbeiter: string;
   dauer_minuten: number;
 }
 
@@ -273,6 +274,10 @@ export function FeldSheet({
                   <span className="tabular-nums text-ink-soft">
                     {zeit(z.begunn)}
                     {z.beendet ? `–${zeit(z.beendet)}` : " · läuft"}
+                  </span>
+                  {/* Phase 4: wer hat die Zeit erfasst? */}
+                  <span className="min-w-0 flex-1 truncate text-right text-muted">
+                    {z.mitarbeiter?.trim() ? `von ${z.mitarbeiter}` : "—"}
                   </span>
                   <span className="font-semibold text-accent-ink">{dauerText(z.dauer_minuten)}</span>
                 </li>
