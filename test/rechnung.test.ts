@@ -1,6 +1,7 @@
 /** Rechnungs-Modul-Tests (Phase 3): Entwurf, Summen, Finalisierung, Ampel-Event. */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
+import { placeholders } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
@@ -387,5 +388,120 @@ describe("Modul Rechnung", () => {
       payload: { kundeId },
     });
     expect(leer.statusCode).toBe(400);
+  });
+
+  // ---- Memo 0.16.0: Doppelabrechnung von Arbeitszeiten (Phase 2, Befund 5) ----
+
+  async function legeZeitTerminAn(): Promise<void> {
+    await app.inject({
+      method: "POST",
+      url: `/api/termine/${terminId}/zeiten`,
+      headers: { cookie },
+      payload: { begunn: "2026-12-23T14:00", beend: "2026-12-23T15:30" },
+    });
+  }
+
+  async function belegterRechnungId(): Promise<number | null> {
+    const zeile = await db.one<{ abgerechnet_rechnung_id: number | null }>(
+      `SELECT abgerechnet_rechnung_id FROM zeit_eintrag WHERE termin_id = ${placeholders(db.dialect, 1)}`,
+      [terminId],
+    );
+    return zeile?.abgerechnet_rechnung_id ?? null;
+  }
+
+  it("Uebernommene Zeiten werden der Rechnung zugewiesen; Loeschen gibt sie frei", async () => {
+    await legeZeitTerminAn();
+
+    // Erster Entwurf nimmt die Zeit mit — die Zeitzeile wird ihm zugewiesen
+    const erster = await legeEntwurfAn({ terminIds: [terminId], zeitUEbernahme: true });
+    expect(await belegterRechnungId()).toBe(erster.id);
+
+    // Vorschau fuer denselben Termin zeigt die Zeit nicht mehr
+    const vorschau = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}/zeit-positionen`,
+      headers: { cookie },
+    });
+    expect((vorschau.json().positionen as unknown[]).length).toBe(0);
+
+    // Zweiter Entwurf mit zeitUEbernahme hat keine freien Zeiten mehr
+    const zweiter = await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: { terminIds: [terminId], zeitUEbernahme: true },
+    });
+    expect(zweiter.statusCode).toBe(400);
+    expect(String(zweiter.json().fehler ?? "")).toContain("Keine Positionen");
+
+    // Entwurf loeschen => die Zeit wird wieder freigegeben
+    const geloescht = await app.inject({
+      method: "DELETE",
+      url: `/api/rechnungen/${erster.id}`,
+      headers: { cookie },
+    });
+    expect(geloescht.statusCode).toBe(200);
+    expect(await belegterRechnungId()).toBeNull();
+
+    const vorschau2 = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}/zeit-positionen`,
+      headers: { cookie },
+    });
+    expect((vorschau2.json().positionen as unknown[]).length).toBe(1);
+  });
+
+  it("Finalisierte Rechnung laesst sich nicht loeschen", async () => {
+    await legeZeitTerminAn();
+    const entwurf = await legeEntwurfAn({ terminIds: [terminId], zeitUEbernahme: true });
+    await app.inject({
+      method: "POST",
+      url: `/api/rechnungen/${entwurf.id}/finalisieren`,
+      headers: { cookie },
+    });
+
+    const deleteVersuch = await app.inject({
+      method: "DELETE",
+      url: `/api/rechnungen/${entwurf.id}`,
+      headers: { cookie },
+    });
+    expect(deleteVersuch.statusCode).toBe(409);
+    expect(await belegterRechnungId()).toBe(entwurf.id);
+  });
+
+  it("Angebot => Umwandlung belegt die Zeiten fuer die neue Rechnung", async () => {
+    await legeZeitTerminAn();
+
+    const angebot = await app.inject({
+      method: "POST",
+      url: "/api/angebote",
+      headers: { cookie },
+      payload: { terminIds: [terminId], zeitUEbernahme: true },
+    });
+    expect(angebot.statusCode).toBe(201);
+    // Das Angebot selbst belegt die Zeiten nicht (es ist noch keine Rechnung)
+    expect(await belegterRechnungId()).toBeNull();
+
+    const finalisiert = await app.inject({
+      method: "POST",
+      url: `/api/angebote/${angebot.json().id}/finalisieren`,
+      headers: { cookie },
+    });
+    expect(finalisiert.statusCode).toBe(200);
+
+    const umgewandelt = await app.inject({
+      method: "POST",
+      url: `/api/angebote/${angebot.json().id}/umwandeln`,
+      headers: { cookie },
+    });
+    expect(umgewandelt.statusCode).toBe(201);
+    expect(await belegterRechnungId()).toBe(umgewandelt.json().rechnungId);
+
+    const vorschau = await app.inject({
+      method: "GET",
+      url: `/api/termine/${terminId}/zeit-positionen`,
+      headers: { cookie },
+    });
+    expect((vorschau.json().positionen as unknown[]).length).toBe(0);
   });
 });

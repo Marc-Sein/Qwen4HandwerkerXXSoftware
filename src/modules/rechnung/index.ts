@@ -212,10 +212,13 @@ async function holeZeitPositionen(
     `SELECT id, titel, beginn FROM termin WHERE id IN (${Array.from({ length: terminIds.length }, (_, i) => placeholderAt(db.dialect, i + 1)).join(", ")})`,
     terminIds,
   );
+  // Belegte Zeiten (abgerechnet_rechnung_id gesetzt) bleiben raus — Memo
+  // 0.16.0, Befund 5: dieselben Stunden sollen nicht in zwei Rechnungen landen.
   const zeitZeilen = await db.all<{ termin_id: number; begunn: string; beendet: string }>(
     `SELECT termin_id, begunn, beendet FROM zeit_eintrag
      WHERE termin_id IN (${Array.from({ length: terminIds.length }, (_, i) => placeholderAt(db.dialect, i + 1)).join(", ")})
-       AND beendet IS NOT NULL`,
+       AND beendet IS NOT NULL
+       AND abgerechnet_rechnung_id IS NULL`,
     terminIds,
   );
 
@@ -326,10 +329,12 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       });
     }
     let zeitMinuten = 0;
+    let hatZeiten = false;
     if (e.zeitUEbernahme && terminIds.length > 0) {
       const zeit = await holeZeitPositionen(db, einstellung, terminIds);
       positionen.push(...zeit.positionen);
       zeitMinuten = zeit.dauer_minuten;
+      hatZeiten = zeit.positionen.length > 0;
     }
     if (positionen.length === 0) {
       return reply
@@ -373,6 +378,19 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
           `INSERT INTO rechnung_termin (rechnung_id, termin_id) VALUES (${placeholders(db.dialect, 2)})
            ON CONFLICT DO NOTHING`,
           [neueId, terminId],
+        );
+      }
+      // Uebernommene Zeiten fuer diese Rechnung belegen (Memo 0.16.0, Befund 5):
+      // dieselben Stunden koennen nicht noch einmal in einer anderen Rechnung
+      // landen; das Loschen des Entwurfs gibt sie wieder frei.
+      if (hatZeiten && terminIds.length > 0) {
+        const inListe = Array.from({ length: terminIds.length }, (_, i) =>
+          placeholderAt(tx.dialect, i + 2),
+        ).join(", ");
+        await tx.run(
+          `UPDATE zeit_eintrag SET abgerechnet_rechnung_id = ${placeholderAt(tx.dialect, 1)}
+           WHERE termin_id IN (${inListe}) AND beendet IS NOT NULL AND abgerechnet_rechnung_id IS NULL`,
+          [neueId, ...terminIds],
         );
       }
       return { id: neueId, nummer: vergabe.nummer };
@@ -567,6 +585,51 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       detail: { felder: felder.map(([spalte]) => spalte) },
     });
     return { id, ...(summenNeu ?? {}) };
+  });
+
+  // ---- Entwurf loeschen (nur ENTWURF) — gibt uebernommene Zeiten frei ----
+  app.delete<{ Params: { id: string } }>("/api/rechnungen/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const vorhanden = await db.one<{ id: number; status: string; nummer: string | null }>(
+      `SELECT id, status, nummer FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!vorhanden) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
+    if (vorhanden.status !== "ENTWURF") {
+      return reply.code(409).send({ fehler: "Nur Entwürfe können gelöscht werden" });
+    }
+
+    const wer = req.benutzer?.name ?? "unbekannt";
+    await db.transaction(async (tx) => {
+      await tx.run(
+        `DELETE FROM rechnungspost WHERE rechnung_id = ${placeholderAt(tx.dialect, 1)}`,
+        [id],
+      );
+      await tx.run(
+        `DELETE FROM rechnung_termin WHERE rechnung_id = ${placeholderAt(tx.dialect, 1)}`,
+        [id],
+      );
+      // Belegte Zeiten wieder freigegeben (Memo 0.16.0, Befund 5)
+      await tx.run(
+        `UPDATE zeit_eintrag SET abgerechnet_rechnung_id = NULL WHERE abgerechnet_rechnung_id = ${placeholderAt(tx.dialect, 1)}`,
+        [id],
+      );
+      await tx.run(
+        `DELETE FROM rechnung WHERE id = ${placeholderAt(tx.dialect, 1)}`,
+        [id],
+      );
+    });
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "RECHNUNG_GELOESCHT",
+      objekt: `rechnung:${id}`,
+      detail: { nummer: vorhanden.nummer },
+    });
+    return { ok: true, id };
   });
 
   // ---- Finalisieren ----
@@ -1085,6 +1148,19 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
           `INSERT INTO rechnung_termin (rechnung_id, termin_id) VALUES (${placeholders(db.dialect, 2)})
            ON CONFLICT DO NOTHING`,
           [rechnungId, t.termin_id],
+        );
+      }
+      // Uebernommene Zeiten der Angebots-Termine fuer die neue Rechnung
+      // belegen (Memo 0.16.0, Befund 5).
+      if (termine.length > 0) {
+        const terminIdListe = termine.map((t) => t.termin_id);
+        const inListe = Array.from({ length: terminIdListe.length }, (_, i) =>
+          placeholderAt(tx.dialect, i + 2),
+        ).join(", ");
+        await tx.run(
+          `UPDATE zeit_eintrag SET abgerechnet_rechnung_id = ${placeholderAt(tx.dialect, 1)}
+           WHERE termin_id IN (${inListe}) AND beendet IS NOT NULL AND abgerechnet_rechnung_id IS NULL`,
+          [rechnungId, ...terminIdListe],
         );
       }
       await tx.run(

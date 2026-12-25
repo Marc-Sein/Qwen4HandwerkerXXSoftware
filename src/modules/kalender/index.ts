@@ -25,6 +25,7 @@ import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kalender.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kalender_caldav.js";
 import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_kalender_feld.js";
+import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_kalender_zeit_abrechnung.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
@@ -525,6 +526,7 @@ export const kalenderModul: HandwerkerModul = {
     { name: migrationName, sql: migrationSql },
     { name: migration0002Name, sql: migration0002Sql },
     { name: migration0003Name, sql: migration0003Sql },
+    { name: migration0004Name, sql: migration0004Sql },
   ],
   register: registerKalenderModul,
 };

@@ -61,6 +61,7 @@ export function FeldSheet({
   const [preis, setPreis] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const [ustSatz, setUstSatz] = useState(19);
   const timer = useRef<number | null>(null);
 
   const laufend = zeiten.find((z) => z.beendet === null) ?? null;
@@ -89,6 +90,19 @@ export function FeldSheet({
     setPreis("");
     void neuLaden(termin.id);
   }, [termin, neuLaden]);
+
+  // USt-Satz aus den Einstellungen holen (Memo 0.16.0, Befund 6) — der
+  // Rechnungsauftrag aus Feldnotizen nutzt nicht mehr hart 19 %.
+  useEffect(() => {
+    api<Record<string, string>>("/api/einstellungen")
+      .then((werte) => {
+        const satz = Number(werte?.ust_satz);
+        if (Number.isFinite(satz) && satz >= 0) setUstSatz(satz);
+      })
+      .catch(() => {
+        /* Ohne Verbindung bleibt der Default 19 stehen */
+      });
+  }, []);
 
   // Laufende Zeiterfassung: Uhr taktet sekündlich
   useEffect(() => {
@@ -174,7 +188,7 @@ export function FeldSheet({
           beschreibung: `${ART_TITEL[n.art] ?? "Leistung"}: ${n.text}`,
           menge: 1,
           einzelpreis: n.preis ?? 0,
-          ustSatz: 19,
+          ustSatz,
         })),
         zeitUEbernahme: true,
       });
