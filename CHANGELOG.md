@@ -7,6 +7,30 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased]
 
 ### Hinzugefügt
+- **REVIEW-MEMO-0.16.0 Phase 3 — Steuer- & Export-ausbau** (Steuerberater als
+  Qualitätsgate):
+  - `GET /api/export/datev` — DATEV-fähiger Export: Buchungssätze je
+    Rechnung (Erlös-Zeile auf `datev_erloeskonto`, Default 8400; je USt-Satz
+    eine Steuerkey-Zeile, Defaults 3421/3422/3423 — als Einstellungen
+    `datev_erloeskonto`, `datev_ust_key_19/7/5` pflegbar), deutsche Formate,
+    als DATEV-Importvorlage zuordenbar.
+  - `GET /api/export/euer?jahr=` — EÜR-fähige Daten: Einnahmen/Ausgaben je
+    Monat nach Zu-/Ausfluss-Prinzip aus den importierten Bankumsätzen
+    (`zahlung`); positive Buchungen = Einnahmen, negative = Ausgaben.
+    Ehrliches Limit: ohne Bank-Import leer — das Kassenbuch-Modul ist geplant.
+  - `GET /api/export/rechnungen/:id/e-rechnung` — E-Rechnung als PDF mit
+    eingebettetem ZUGFeRD/Factur-X-XML (pdf-lib; PDF/A-3-Struktur mit
+    XMP-Metadaten). Ehrliches Limit: strenge veraPDF-Validierung verlangt
+    eingebettete TrueType-Schriften — die pdfkit-Ausgabe nutzt
+    Standard-Schriften; TTF-Umstellung des Druck-Moduls folgt.
+  - Kleinunternehmer (§ 19 UStG): Flag auf den Firmendaten wird jetzt
+    persistiert (Migration 0002 Kernel — Typ und PUT-Schema existierten
+    bereits, nur die DB-Spalte fehlte). ZUGFeRD weist bei Kleinunternehmern
+    CategoryCode "Z", Percent 0.00 und ExemptionReason aus; die § 14-Prüfung
+    meldet eine USt-Ausweisung bei Kleinunternehmern als Verstoß.
+  - UI: "E-Rechnung"-Link in der Rechnungsliste; Abschnitt "Export für den
+    Steuerberater" in den Einstellungen (Steuer-/DATEV-/EÜR-CSV +
+    Konten-/Key-Pflege).
 - **Demo-Seed** (`npm run seed:demo` → `scripts/seed-beispiel.ts`): füllt die App
   idempotent mit Beispielkunden samt Rechnungen in allen Zuständen (überfällig,
   offen, bezahlt, Entwurf), Mahnstufen 1–2 (rote „Letzte Mahnung"-Zeilen ab der
@@ -18,6 +42,29 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   danach Dubletten zusammengeführt (5804 → 1764 Kunden) via `migration/dedup.mjs`.
 
 ### Geändert
+- **ZUGFeRD/Factur-X (REVIEW-MEMO-0.16.0 Phase 3)**: USt-IdNr (`schemeID="VA"`)
+  und Steuernummer (`schemeID="0202"`) werden getrennt ausgewiesen statt
+  vereinheitlicht; CategoryCode je Satz ("Z" bei 0 %, "S" bei Regelsätzen —
+  EN16931 differenziert die Höhe per Percent, nicht per Code).
+- **REVIEW-MEMO-0.16.0 Phase 2 — Zeitschutz**: gebuchte Zeiten werden bei der
+  Rechnungsanlage reserviert (`zeit_eintrag.abgerechnet_rechnung_id`, Migration
+  0004 Kalender) und beim Löschen eines Entwurfs wieder freigegeben;
+  `holeZeitPositionen` ignoriert reservierte Zeiten; Angebote markieren nicht.
+  Neuer Endpoint `DELETE /api/rechnungen/:id` (nur ENTWURF, Audit
+  RECHNUNG_GELOESCHT). Der USt-Satz im Feld-Blatt kommt aus den Einstellungen
+  statt fest 19 %.
+- **REVIEW-MEMO-0.16.0 Phase 1 — Geld-Richtigkeit**: CSV-Import erkennt
+  Duplikate vor dem Insert (je Zeile) und meldet sie; automatische und manuelle
+  Zuordnungen werden auf den verfügbaren Rest einer Rechnung begrenzt
+  (409 mit Restangabe statt Überzahlung); `importiereUmsaetze` liefert
+  `{importierte, duplikate, zuordnungen}`.
+- **Kundensalden vereinheitlicht** (Phase 1): `gesamt_bezahlt` und
+  `offener_betrag` der Kunden aggregieren jetzt nur bestätigte Zuordnungen —
+  identisch mit Dashboard und „Wer hat bezahlt" (eine Quelle der Wahrheit).
+- **CLI-Migrationen** (`npm run migrate` / `npm run seed`) registrieren jetzt die
+  vollständige Modul-Liste wie der App-Einstiegspunkt (früher fehlten
+  Mahnwesen/Export/Druck/KI/E-Mail/Dashboard — auf frischer Anlage hätten
+  deren Tabellen gefehlt).
 - **Kundensuche als Mehrfeld-Maske**: acht Suchfelder (Kundennummer, Nachname, Vorname,
   Straße, PLZ, Ort, Telefon, E-Mail) mit UND-Verknüpfung; jedes ausgefüllte Feld wird
   zusammen gesucht. Sortierung nach Name/Straße/Ort. Ersetzt die Ein-Feld-Suche.
@@ -26,12 +73,17 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - **Kundensuche durchsucht die gesamte Datenbank**: Das Backend durchsucht jetzt alle
   Kunden statt nur der ersten 200 Einträge (Fix: „Lauder"/„Niemann" fanden sonst keine
   Treffer außerhalb der Top-200).
+- **Teil-/Überzahlungen bei der Zahlungszuordnung** (Phase 1): eine Zahlung kann
+  nicht mehr mehr zuordnen als offen ist (cap auf `rechnung.offen`); der
+  Betragsabgleich toleriert den Rest einer Teilzahlung.
 
 ### Geplant
 - CAMT.052/053-Import als steckbare Zahlungsquelle (FinTS/HBCI steht seit 0.16.0)
 - Erstattungen/Rückerstattungen bei der Zuordnung berücksichtigen
 - E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen (Plan Kap. 12.6)
 - Echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3
+- Eingebettete TrueType-Schriften für strikte PDF/A-3-Validierung (veraPDF)
+- Befreiungskennzeichen je Position für CategoryCode "E" (§ 4 UStG)
 - KI-Klassifikation der E-Mails (regelbasierte Klassifikation steht)
 - Kassenbuch als separates Buchungsmodul, Verfahrensdokumentation/IKS (GoBD)
 - Docker-Image auf dem NAS bauen und testen (lokal verifiziert; NAS steht aus)

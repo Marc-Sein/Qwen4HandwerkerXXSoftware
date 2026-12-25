@@ -2,7 +2,7 @@
 
 **Datum:** 2026-12-23
 **Anlass:** Externes Review (statische Quellcode-Prüfung) + eigene Verifikation gegen den Code
-**Status:** Reiner Plan — bewusst **noch nichts umgesetzt**. Dieses Dokument ist die Grundlage für künftige Arbeit.
+**Status:** Umsetzung läuft — **Phase 1–3 erledigt** (2026-12-25), Phase 4–5 in Arbeit. Dieses Dokument bleibt die Grundlage für die Remaining-Arbeit.
 
 ---
 
@@ -63,21 +63,21 @@ muss zuverlässig durchgehend funktionieren. Integrations-Richtigkeit vor neuen 
 
 ## 4. Zukunfts-To-do-Plan (priorisiert)
 
-### Phase 1 — Geld-Richtigkeit (Buchhaltung + Kunden) · höchste Priorität
-- [ ] **Bankimport-Duplikatschutz** — `externe_id` setzen bzw. Duplikat-Check / Unique-Constraint, damit erneuter Import keine Doppelbuchungen erzeugt.
-- [ ] **Zahlungszuordnung begrenzen** — bei manueller Zuordnung (und Bestätigung) prüfen, dass der Betrag den noch verfügbaren Rest der Zahlung nicht überschreitet.
-- [ ] **Auto-Zuordnung: Betragsabgleich** — bei nur numerischer Übereinstimmung nicht automatisch bestätigen; Zahlungsbetrag gegen offenen Rechnungsbetrag prüfen (Teil-/Überzahlung behandeln).
-- [ ] **Kunden-Salden korrigieren** — `gesamt_bezahlt` nur aus bestätigten Zuordnungen; `offener_betrag` zieht Teilzahlungen ab; **Kundenübersicht und Dashboard angleichen** (eine Quelle der Wahrheit).
+### Phase 1 — Geld-Richtigkeit (Buchhaltung + Kunden) · höchste Priorität ✅ erledigt
+- [x] **Bankimport-Duplikatschutz** — `externe_id` setzen bzw. Duplikat-Check / Unique-Constraint, damit erneuter Import keine Doppelbuchungen erzeugt.
+- [x] **Zahlungszuordnung begrenzen** — bei manueller Zuordnung (und Bestätigung) prüfen, dass der Betrag den noch verfügbaren Rest der Zahlung nicht überschreitet.
+- [x] **Auto-Zuordnung: Betragsabgleich** — bei nur numerischer Übereinstimmung nicht automatisch bestätigen; Zahlungsbetrag gegen offenen Rechnungsbetrag prüfen (Teil-/Überzahlung behandeln).
+- [x] **Kunden-Salden korrigieren** — `gesamt_bezahlt` nur aus bestätigten Zuordnungen; `offener_betrag` zieht Teilzahlungen ab; **Kundenübersicht und Dashboard angleichen** (eine Quelle der Wahrheit).
 
-### Phase 2 — Zeit-/Rechnungs-Richtigkeit
-- [ ] **Doppelabrechnung Arbeitszeiten schützen** — abgerechnete `zeit_eintrag`-Zeilen kennzeichnen (oder pro Rechnung nachverfolgen), damit dieselben Stunden nicht in zwei Rechnungen landen.
-- [ ] **Feld.tsx: `ust_satz`-Einstellung** statt fest 19 % nutzen.
+### Phase 2 — Zeit-/Rechnungs-Richtigkeit ✅ erledigt
+- [x] **Doppelabrechnung Arbeitszeiten schützen** — abgerechnete `zeit_eintrag`-Zeilen kennzeichnen (oder pro Rechnung nachverfolgen), damit dieselben Stunden nicht in zwei Rechnungen landen.
+- [x] **Feld.tsx: `ust_satz`-Einstellung** statt fest 19 % nutzen.
 
-### Phase 3 — Steuer & Export · **Steuerberater zuerst** (siehe §5)
-- [ ] **USt-Logik vereinheitlichen** — korrekte Steuerkategorie-Codes je Satz (S/Z/E, ermäßigt), korrekte Kleinunternehmer-(§19-UStG-)Behandlung; Steuernummer vs. USt-IdNr in ZUGFeRD trennen.
-- [ ] **DATEV-fähiger Export, den der Steuerberaternutzer wirklich gebrauchen kann** — echte Buchungssatz-Datei oder sauber importierbare CSV (deutsche Formate, Kontenzuordnung).
-- [ ] **ZUGFeRD / E-REchnung** — PDF/A-3 mit eingebettetem XML (Compliance für B2B-Eingangsrechnungen).
-- [ ] **EÜR-fähige Daten** — Einnahmen/Ausgaben-Trennung, monatlicher Überschuss, Gewinnermittlung (für Kleinunternehmer/EÜR).
+### Phase 3 — Steuer & Export · **Steuerberater zuerst** (siehe §5) ✅ erledigt
+- [x] **USt-Logik vereinheitlichen** — korrekte Steuerkategorie-Codes je Satz (S/Z/E, ermäßigt), korrekte Kleinunternehmer-(§19-UStG-)Behandlung; Steuernummer vs. USt-IdNr in ZUGFeRD trennen.
+- [x] **DATEV-fähiger Export, den der Steuerberaternutzer wirklich gebrauchen kann** — echte Buchungssatz-Datei oder sauber importierbare CSV (deutsche Formate, Kontenzuordnung).
+- [x] **ZUGFeRD / E-REchnung** — PDF/A-3 mit eingebettetem XML (Compliance für B2B-Eingangsrechnungen).
+- [x] **EÜR-fähige Daten** — Einnahmen/Ausgaben-Trennung, monatlicher Überschuss, Gewinnermittlung (für Kleinunternehmer/EÜR).
 
 ### Phase 4 — Kalender & Sync
 - [ ] **Bidirektionalen CalDAV-Sync vervollständigen** — Änderungen bestehender Termine aufs NAS pushen, NAS-Änderungen übernehmen.

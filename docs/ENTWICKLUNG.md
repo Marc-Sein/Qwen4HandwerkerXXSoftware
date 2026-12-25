@@ -287,7 +287,8 @@ Vor dem produktiven Einsatz auf dem NAS: `docker compose up` + Smoke-Test
 - Kein CSRF-Schutz über SameSite hinaus, kein Rate-Limiting, kein 2FA
   (Plan Kap. 4.8 „optional später").
 - Sitzungen ohne Expiration-Verlängerung (fest 7 Tage).
-- Kein PWA-Frontend (nur REST-API); UI folgt in späteren Phasen.
+- PWA-Frontend existiert (Shell offline per Service Worker), aber ohne
+  Offline-Schreibbetrieb — API-Aufrufe brauchen Verbindung.
 - Rechnungsnummern tragen einen UNIQUE-Constraint (seit Phase 3); der
   Nummern-Service vergibt Nummern transaktionssicher mit Zeilen-Sperre
   (`FOR UPDATE` auf PostgreSQL, `BEGIN IMMEDIATE` auf SQLite).
