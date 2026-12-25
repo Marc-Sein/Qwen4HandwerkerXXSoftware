@@ -4,9 +4,23 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an „Keep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
-## [Unreleased]
+## [0.17.0] - 2026-12-25
 
 ### Hinzugefügt
+- **REVIEW-MEMO-0.16.0 Phase 4 — Kalender & Sync**: bidirektionaler
+  CalDAV-Sync (Push lokaler Änderungen aufs NAS, Pull vom NAS mit
+  „Remote gewinnt"-Konfliktregel, Soft-Storno bei Remote-Löschung, neues
+  `DELETE /api/termine/:id` inkl. Mitlöschen von Zeiten/Notizen/
+  Rechnungs-Verknüpfungen + best-effort NAS-Löschung); Zeiterfassung an
+  Mitarbeiter gekoppelt (`zeit_eintrag.mitarbeiter`, Migration 0006 mit
+  Backfill aus `erstellt_von`; Start/manueller Eintrag schreiben den
+  Mitarbeiter, die Feld-Anzeige zeigt „von {mitarbeiter}").
+- **REVIEW-MEMO-0.16.0 Phase 5 — E-Mail & KI-Politur**: E-Mail-Entwürfe sind
+  editierbar (`PUT /api/email/sendungen/:id`, nur vor Versand) und aus der
+  UI versendbar; das KI-Tool `terminAnlegen` legt nicht mehr direkt an,
+  sondern liefert einen Vorschlag, der im UI per Bestätigungskarte angelegt
+  oder verworfen wird (dann echter `/api/termine`-Endpoint mit normaler
+  Validierung + Audit durch den Menschen).
 - **REVIEW-MEMO-0.16.0 Phase 3 — Steuer- & Export-ausbau** (Steuerberater als
   Qualitätsgate):
   - `GET /api/export/datev` — DATEV-fähiger Export: Buchungssätze je
@@ -42,6 +56,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   danach Dubletten zusammengeführt (5804 → 1764 Kunden) via `migration/dedup.mjs`.
 
 ### Geändert
+- **CalDAV-Sync bidirektional** (Phase 4): `PUT /api/termine/:id` markiert
+  synchrone Termine als „dirty" (`caldav_synced_am = NULL`, Migration 0005);
+  der Sync-Endpoint liefert jetzt `{importiert, exportiert, aktualisiert,
+  uebertragen, storniert, ohneKundeZurueckgewiesen, client}`.
+- **KI `terminAnlegen` validiert wie der Kalender-Endpoint** (Phase 5):
+  ISO-Datumsprüfung, `ende > beginn`, existierender Kunde — bei Verletzung
+  deutsche Fehlermeldung statt Blind-Insert; der System-Prompt weist den
+  Assistenten an, den Vorschlag zur Bestätigung anzubieten.
 - **ZUGFeRD/Factur-X (REVIEW-MEMO-0.16.0 Phase 3)**: USt-IdNr (`schemeID="VA"`)
   und Steuernummer (`schemeID="0202"`) werden getrennt ausgewiesen statt
   vereinheitlicht; CategoryCode je Satz ("Z" bei 0 %, "S" bei Regelsätzen —
@@ -70,6 +92,11 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   zusammen gesucht. Sortierung nach Name/Straße/Ort. Ersetzt die Ein-Feld-Suche.
 
 ### Behoben
+- **Kalender-Sync-Button im Frontend** (Phase 4): rief bisher
+  `/api/termine/sync` (existierte nicht → 404); jetzt `/api/kalender/sync`
+  mit Anzeige aller Sync-Zähler.
+- **„Re: Re:"-Präfix in der E-Mail-Listenansicht** (Phase 5): Antwort-Entwürfe
+  wurden doppelt präfixiert; das hartcodierte Präfix ist entfernt.
 - **Kundensuche durchsucht die gesamte Datenbank**: Das Backend durchsucht jetzt alle
   Kunden statt nur der ersten 200 Einträge (Fix: „Lauder"/„Niemann" fanden sonst keine
   Treffer außerhalb der Top-200).

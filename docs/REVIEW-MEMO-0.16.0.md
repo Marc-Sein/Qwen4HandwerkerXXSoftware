@@ -2,7 +2,7 @@
 
 **Datum:** 2026-12-23
 **Anlass:** Externes Review (statische Quellcode-Prüfung) + eigene Verifikation gegen den Code
-**Status:** Umsetzung läuft — **Phase 1–3 erledigt** (2026-12-25), Phase 4–5 in Arbeit. Dieses Dokument bleibt die Grundlage für die Remaining-Arbeit.
+**Status:** Abgeschlossen — **Phase 1–5 erledigt** (2026-12-25, Auslieferung als 0.17.0). Dieses Dokument bleibt die Grundlage für die Remaining-Arbeit.
 
 ---
 
@@ -79,13 +79,13 @@ muss zuverlässig durchgehend funktionieren. Integrations-Richtigkeit vor neuen 
 - [x] **ZUGFeRD / E-REchnung** — PDF/A-3 mit eingebettetem XML (Compliance für B2B-Eingangsrechnungen).
 - [x] **EÜR-fähige Daten** — Einnahmen/Ausgaben-Trennung, monatlicher Überschuss, Gewinnermittlung (für Kleinunternehmer/EÜR).
 
-### Phase 4 — Kalender & Sync
-- [ ] **Bidirektionalen CalDAV-Sync vervollständigen** — Änderungen bestehender Termine aufs NAS pushen, NAS-Änderungen übernehmen.
-- [ ] **Zeiterfassung an Mitarbeiter (Mitarbeiter) koppeln** — gleichzeitige Erfassung mehrerer Monteure sauber abbilden.
+### Phase 4 — Kalender & Sync ✅ erledigt
+- [x] **Bidirektionalen CalDAV-Sync vervollständigen** — Änderungen bestehender Termine aufs NAS pushen, NAS-Änderungen übernehmen.
+- [x] **Zeiterfassung an Mitarbeiter (Mitarbeiter) koppeln** — gleichzeitige Erfassung mehrerer Monteure sauber abbilden.
 
-### Phase 5 — E-Mail & KI-Politur
-- [ ] **E-Mail-Oberfläche fertigstellen** — Bearbeitungs-/Versandfläche für Antwortentwürfe (nicht nur fest Textbausteine).
-- [ ] **KI `terminAnlegen`: Vorschau + Bestätigung** — Preview vor dem Anlegen, gleiche Validierung wie der Kalender-Endpoint.
+### Phase 5 — E-Mail & KI-Politur ✅ erledigt
+- [x] **E-Mail-Oberfläche fertigstellen** — Bearbeitungs-/Versandfläche für Antwortentwürfe (nicht nur fest Textbausteine).
+- [x] **KI `terminAnlegen`: Vorschau + Bestätigung** — Preview vor dem Anlegen, gleiche Validierung wie der Kalender-Endpoint.
 
 ---
 
