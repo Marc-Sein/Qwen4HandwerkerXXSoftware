@@ -41,6 +41,7 @@ import {
   storniereKassenVorgang,
   type Zahlungsart,
 } from "./kasse-service.js";
+import { baueDsfinvExport } from "./dsfinv.js";
 
 const ZAHUNGSARTEN = ["BAR", "EC", "UEBERWEISUNG", "SONSTIG"] as const;
 
@@ -301,6 +302,23 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
   // ist (Ausfall-Folge) — dokumentierbar fuer das Finanzamt.
   app.get("/api/kasse/ausfall", async () => {
     return holeAusfallReport(db);
+  });
+
+  // ---- DSFinV-K-Export (Phase 4.1) ----
+  // XLSX-Download fuer den Zeitraum [von, bis] (Default: heute).
+  app.get<{ Querystring: { von?: string; bis?: string } }>("/api/kasse/dsfinvk", async (req, reply) => {
+    const datumRe = /^\d{4}-\d{2}-\d{2}$/;
+    const heute = nowIso().slice(0, 10);
+    const von = req.query.von && datumRe.test(req.query.von) ? req.query.von : heute;
+    const bis = req.query.bis && datumRe.test(req.query.bis) ? req.query.bis : heute;
+    if (von > bis) {
+      return reply.code(400).send({ fehler: "von darf nicht nach bis liegen" });
+    }
+    const buffer = await baueDsfinvExport(db, { von, bis });
+    return reply
+      .header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+      .header("content-disposition", `attachment; filename="dsfinv-kasse-${von}-${bis}.xlsx"`)
+      .send(buffer);
   });
 }
 

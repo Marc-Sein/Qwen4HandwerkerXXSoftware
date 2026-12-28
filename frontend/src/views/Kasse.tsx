@@ -4,6 +4,7 @@ import {
   Banknote,
   BarChart3,
   CreditCard,
+  Download,
   Landmark,
   Plus,
   Printer,
@@ -345,6 +346,13 @@ export default function KasseView({ admin }: AnsichtProps) {
     }
   }
 
+  function dsfinvExport() {
+    const jetzt = new Date();
+    const von = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-01`;
+    const bis = jetzt.toISOString().slice(0, 10);
+    window.open(`/api/kasse/dsfinvk?von=${von}&bis=${bis}`, "_blank");
+  }
+
   const tseOffen = tse && (!tse.erreichbar || !tse.zertifiziert);
 
   return (
@@ -605,6 +613,11 @@ export default function KasseView({ admin }: AnsichtProps) {
               Storniert: {tagesabschluss.storniert} ({money(tagesabschluss.storniertSumme)})
             </p>
           )}
+          <div className="mt-3">
+            <Button icon={Download} onClick={dsfinvExport} variante="sekundaer">
+              DSFinV-K-Export (Monat)
+            </Button>
+          </div>
         </Karte>
       )}
 

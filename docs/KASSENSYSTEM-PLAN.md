@@ -241,10 +241,26 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
 
 - 4.1 DSFinV-K-Export (aktuelle Version, an offizieller Spezifikation
   validiert, kein frei erfundenes Format).
+  — **ERLEDIGT (erster Schliff, Rev. 4):** `src/modules/kasse/dsfinv.ts`
+  (`baueDsfinvExport`) erzeugt eine XLSX-Datei (exceljs) mit den
+  DSFinV-K-Blaettern nach der offiziellen BZSt-Spezifikation (v2.3/2.4,
+  gueltig fuer Aufzeichnungen bis Jahresende 2028): Bonkopf, Bonkopf_USt,
+  Bonkopf_Zahlarten, Bon_Referenzen, Bonpos, Bonpos_USt,
+  TSE_Transaktionen, Stamm_Kassen/TSE/Orte/USt, Z_Zahlart/Z_GV_Typ/
+  Z_Waehrungen — alle mit den exakten Spaltennamen (Z_KASSE_ID,
+  Z_ERSTELLUNG, Z_NR, BON_ID, BON_TYP, BON_STORNO, UST_SCHLUESSEL, …).
+  Route `GET /api/kasse/dsfinvk?von=&bis=` (XLSX-Download). UI:
+  "DSFinV-K-Export (Monat)"-Button in der Kassenmaske. Die offizielle
+  Spezifikation (BZSt-Download) wurde als Struktur-Referenz dekodiert;
+  freie Erfindung entfaellt. Tests in `test/kasse.test.ts`.
 - 4.2 Exportdialog: Zeitraum, Datenbestand prüfen, Export, Protokoll.
+  — **TEILWEISE ERLEDIGT (Rev. 4):** Der Export-Button nutzt den
+  aktuellen Monat als Zeitraum; ein vollwertiger Dialog (benutzerdef.
+  Zeitraum + Datenbestand-Pruefung + Protokoll) ist eine Ausbaustufe.
 - 4.3 ELSTER-Meldedaten (§ 146a Abs. 4 AO): Systemart, Anzahl Systeme,
   Seriennummern, TSE-Art, Anschaffung/Außerbetriebnahme — als Datblatt,
   keine automatische Übermittlung.
+  — **OFFEN (naechster Schritt).**
 
 ## Phase 5 — Härtung & Produktivsetzung
 

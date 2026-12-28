@@ -814,4 +814,47 @@ describe("Kasse (Stub-TSE)", () => {
     expect(betroffen).toBeDefined();
     expect(betroffen.tseStatus).toBe("FEHLER");
   });
+
+  // ---- DSFinV-K-Export (Phase 4.1) ----
+
+  it("DSFinV-K-Export => XLSX mit Vorgängen", async () => {
+    const heute = new Date().toISOString().slice(0, 10);
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "DSFinV-Test", menge: 1, einzelpreis: 10, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 11.9 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    await events.dispatchPending(db);
+
+    const export1 = await app.inject({
+      method: "GET",
+      url: `/api/kasse/dsfinvk?von=${heute}&bis=${heute}`,
+      headers: { cookie },
+    });
+    expect(export1.statusCode).toBe(200);
+    expect(String(export1.headers["content-type"])).toContain("spreadsheetml");
+    expect(export1.rawPayload.length).toBeGreaterThan(1000);
+    // XLSX beginnt mit ZIP-Magie (PK).
+    expect(export1.rawPayload.subarray(0, 2).toString()).toBe("PK");
+  });
+
+  it("DSFinV-K-Export => von > bis liefert 400", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/kasse/dsfinvk?von=2026-12-31&bis=2026-01-01",
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(400);
+  });
 });

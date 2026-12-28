@@ -117,6 +117,15 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Vorgaenge, deren TSE-Transaktion nicht abgeschlossen ist (Status FEHLER
   oder GESTARTET — keine Signatur), plus den aktuellen TSE-Status. Route
   `GET /api/kasse/ausfall`. Tests +1. Gesamtsuite: 211 Tests.
+- **DSFinV-K-Export (Phase 4.1):** `src/modules/kasse/dsfinv.ts`
+  (`baueDsfinvExport`, exceljs) erzeugt eine XLSX-Datei mit den
+  DSFinV-K-Blaettern nach der offiziellen BZSt-Spezifikation (v2.3/2.4):
+  Bonkopf/Bonkopf_USt/Bonkopf_Zahlarten/Bon_Referenzen/Bonpos/Bonpos_USt/
+  TSE_Transaktionen + Stammdaten (Kassen/TSE/Orte/USt) + Schluesselwerte
+  (Zahlart/GV-Typ/Waehrungen) — exakte Spaltennamen aus der dekodierten
+  Spezifikation. Route `GET /api/kasse/dsfinvk?von=&bis=`. UI:
+  Export-Button (Monat) in der Kassenmaske. Tests +2. Gesamtsuite:
+  213 Tests.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und
