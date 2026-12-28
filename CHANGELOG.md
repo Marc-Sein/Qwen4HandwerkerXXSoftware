@@ -106,6 +106,13 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   `holeKassenstand`/`legeKassensturzAn`/`listeKassenstuerze` + Routen
   `GET/POST /api/kasse/kassensturz`. UI: Storno-Button + Kassensturz-
   Karte in der Kassenmaske. Tests +4. Gesamtsuite: 210 Tests.
+- **Beleg-TSE-Felder (Plan 2.4, § 6 KassenSichV):** `baueKassenbelegPdf`
+  liest die TSE-Daten aus `kasse_tse_transaktion` (Transaktionsnummer,
+  Signaturzähler, Signatur gekürzt, TSE-Seriennummer, Anbieter) +
+  `kasse_seriennummer`-Einstellung und druckt sie als
+  "Technische Sicherheitseinrichtung"-Block auf den Kassenbeleg. Stub-TSE
+  deterministisch (nicht zertifiziert, honest ausgewiesen); echte
+  Hardware-TSE liefert die echte Signatur.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und

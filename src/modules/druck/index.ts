@@ -14,7 +14,7 @@ import manifest from "./module.json" with { type: "json" };
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { Db } from "../../kernel/db/driver.js";
 import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
-import { holeFirmendaten } from "../../kernel/settings/service.js";
+import { holeFirmendaten, holeEinstellung } from "../../kernel/settings/service.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -518,10 +518,11 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
 }
 
 /**
- * Kassenbeleg als PDF (Plan 1.8) — einfacher Beleg fuer einen
- * abgeschlossenen Kassen-Vorgang. Bewusst OHNE TSE-Rohdaten (Signatur-
- * Details folgen in Phase 2.4, wenn die DSFinV-K-Pruefung steht); nur
- * Firmenkopf, Beleg-Daten, Positionen, Summen und Zahlungsart.
+ * Kassenbeleg als PDF (Plan 1.8 + 2.4) — Beleg fuer einen abgeschlossenen
+ * Kassen-Vorgang mit TSE-Feldern nach § 6 KassenSichV (Transaktionsnummer,
+ * Signaturzaehler, Signatur, TSE-/System-Seriennummer). Bei der Stub-TSE
+ * ist die Signatur deterministisch (nicht zertifiziert); bei echter
+ * Hardware-TSE steht die echte Signatur.
  */
 export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buffer | null> {
   const vorgang = await db.one<{
@@ -659,9 +660,46 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
     );
   }
 
-  // Fuszeile (ohne TSE-Rohdaten — nur Hinweis).
+  // TSE-Felder nach § 6 KassenSichV (Plan 2.4): Transaktionsnummer,
+  // Signaturzaehler, Signatur, TSE-/System-Seriennummer. Bei der Stub-TSE
+  // ist die Signatur deterministisch (nicht zertifiziert) — der Beleg
+  // weist das honest aus; bei echter Hardware-TSE steht die echte Signatur.
+  const tse = await db.one<{
+    transaktionsnummer: string;
+    signatur_zahler: string;
+    signatur: string;
+    tse_seriennummer: string;
+    tse_anbieter: string;
+  }>(
+    `SELECT transaktionsnummer, signatur_zahler, signatur, tse_seriennummer, tse_anbieter
+       FROM kasse_tse_transaktion WHERE vorgang_id = ${placeholderAt(db.dialect, 1)}
+      ORDER BY id DESC LIMIT 1`,
+    [vorgangId],
+  );
+  const kassenSeriennummer = (await holeEinstellung(db, "kasse_seriennummer")).trim();
+
+  doc.moveDown(1);
+  doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
+  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, doc.y, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  doc.font("Helvetica").fillColor("#333333");
+  const tseZeilen = [
+    tse?.transaktionsnummer
+      ? `Transaktionsnummer: ${tse.transaktionsnummer}`
+      : "Transaktionsnummer: (offen)",
+    tse?.signatur_zahler ? `Signaturzähler: ${tse.signatur_zahler}` : "",
+    tse?.signatur ? `Signatur: ${tse.signatur.slice(0, 32)}…` : "Signatur: (ausstehend)",
+    tse?.tse_seriennummer ? `TSE-Seriennummer: ${tse.tse_seriennummer}` : "",
+    kassenSeriennummer ? `Kassensystem-Seriennummer: ${kassenSeriennummer}` : "",
+    tse?.tse_anbieter ? `TSE: ${tse.tse_anbieter}` : "",
+  ].filter((z) => z.length > 0);
+  doc.text(tseZeilen.join("\n"), 0, doc.y, { width: SEITE_BREITE, align: "center" });
+
+  // Fuszeile.
   doc.fontSize(8).fillColor("#666666").text(
-    `${String(firma.name ?? "")} — Kassenbeleg mit HandwerksPro (TSE-signiert)`,
+    `${String(firma.name ?? "")} — Kassenbeleg mit HandwerksPro`,
     0,
     268 * mm,
     { width: SEITE_BREITE, align: "center" },

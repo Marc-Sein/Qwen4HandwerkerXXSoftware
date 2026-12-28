@@ -194,6 +194,12 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   abgeschlossene Zahlung (Tests in `test/kasse.test.ts`).
 - 2.4 Beleg-TSE-Felder nach § 6 KassenSichV (Transaktionsnummer,
   Prüfwert, Signaturzähler, System-/TSE-Seriennummern).
+  — **ERLEDIGT (Rev. 4):** `baueKassenbelegPdf` liest die TSE-Daten aus
+  `kasse_tse_transaktion` (Transaktionsnummer, Signaturzähler, Signatur
+  gekuerzt, TSE-Seriennummer, Anbieter) + `kasse_seriennummer`-Einstellung
+  und druckt sie als "Technische Sicherheitseinrichtung"-Block auf den
+  Beleg. Bei der Stub-TSE deterministisch (nicht zertifiziert, honest
+  ausgewiesen); bei echter Hardware-TSE die echte Signatur.
 - 2.5 Ausfallbetrieb: Ausfallbeginn/-ende + betroffene Vorgänge
   dokumentieren (BMF-Vorgaben).
 - 2.6 Serverumzug (DGX Spark): USB-TSE-Gerät mitziehen bzw. neu
