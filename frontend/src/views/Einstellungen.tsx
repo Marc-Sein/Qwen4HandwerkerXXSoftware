@@ -1,8 +1,19 @@
 /** Einstellungen — Firmendaten, Druck/NAS, E-Mail, KI, Erinnerung + Hinweise + Design. */
 import { useEffect, useState } from "react";
-import { Check, RefreshCw } from "lucide-react";
+import { Check, FileText, RefreshCw, WifiOff } from "lucide-react";
 import { api } from "../api";
-import { Button, Feld, Skeleton, StatusPill, cx, eingabeKlasse, Segmented, useToast } from "../ui";
+import { datum, zeit } from "../format";
+import {
+  Button,
+  Dialog,
+  Feld,
+  Skeleton,
+  StatusPill,
+  cx,
+  eingabeKlasse,
+  Segmented,
+  useToast,
+} from "../ui";
 import type { AnsichtProps } from "./types";
 
 const downloadLinkKlasse =
@@ -25,6 +36,29 @@ interface Hinweis {
   code: string;
   text: string;
   dringlichkeit: string;
+}
+
+interface ElsterMeldedaten {
+  systemart: string;
+  anzahlSysteme: number;
+  kassenSeriennummer: string;
+  tseAnbieter: string;
+  tseSeriennummer: string;
+  tseZertifiziert: boolean;
+  anschaffungDatum: string;
+  ausserbetriebnahmeDatum: string;
+  hinweis: string;
+}
+
+interface AusfallZeitraum {
+  id: number;
+  ausfallBeginn: string;
+  ausfallEnde: string | null;
+  grund: string;
+  meldung: string;
+  anzahlBetroffeneVorgaenge: number;
+  manuell: boolean;
+  offen: boolean;
 }
 
 export default function Einstellungen({ admin }: AnsichtProps) {
@@ -77,6 +111,32 @@ export default function Einstellungen({ admin }: AnsichtProps) {
     } finally {
       setSpeichernLaeuft(false);
     }
+  };
+
+  // ELSTER-Meldedaten + TSE-Ausfall-Zeiträume: Mini-Knöpfe im TSE-Feld, Daten bei Bedarf.
+  const [elsterOffen, setElsterOffen] = useState(false);
+  const [elster, setElster] = useState<ElsterMeldedaten | null>(null);
+  const [elsterLade, setElsterLade] = useState(false);
+  const [ausfallOffen, setAusfallOffen] = useState(false);
+  const [ausfallZeiträume, setAusfallZeiträume] = useState<AusfallZeitraum[]>([]);
+  const [ausfallLade, setAusfallLade] = useState(false);
+
+  const oeffneElsterDialog = () => {
+    setElsterOffen(true);
+    setElsterLade(true);
+    api<ElsterMeldedaten>("/api/kasse/elster-meldedaten")
+      .then(setElster)
+      .catch((e) => toast(e instanceof Error ? e.message : "ELSTER-Meldedaten fehlgeschlagen.", true))
+      .finally(() => setElsterLade(false));
+  };
+
+  const oeffneAusfallDialog = () => {
+    setAusfallOffen(true);
+    setAusfallLade(true);
+    api<AusfallZeitraum[]>("/api/kasse/ausfall/zeiträume")
+      .then(setAusfallZeiträume)
+      .catch((e) => toast(e instanceof Error ? e.message : "Ausfall-Zeiträume fehlgeschlagen.", true))
+      .finally(() => setAusfallLade(false));
   };
 
   if (laden || !firma) {
@@ -161,6 +221,14 @@ export default function Einstellungen({ admin }: AnsichtProps) {
 
       {/* Kasse & TSE (KassenSichV) */}
       <Abschnitt titel="Kasse & TSE (KassenSichV)">
+        <div className="mb-3 flex flex-wrap gap-2">
+          <Button icon={FileText} onClick={oeffneElsterDialog} variante="sekundaer">
+            ELSTER-Meldedaten
+          </Button>
+          <Button icon={WifiOff} onClick={oeffneAusfallDialog} variante="sekundaer">
+            TSE-Ausfall-Zeiträume
+          </Button>
+        </div>
         <BulkForm
           admin={admin}
           laeuft={speichernLaeuft}
@@ -318,6 +386,85 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           )}
         </div>
       </Abschnitt>
+
+      {/* ELSTER-Meldedaten (§ 146a Abs. 4 AO) — Mini-Knopf im TSE-Feld */}
+      <Dialog offen={elsterOffen} onSchliessen={() => setElsterOffen(false)} titel="ELSTER-Meldedaten">
+        {elsterLade ? (
+          <Skeleton anzahl={2} hoehe="h-12" />
+        ) : elster ? (
+          <>
+            <dl className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
+              <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+                <dt className="text-[11px] text-muted">Systemart</dt>
+                <dd className="text-ink">{elster.systemart}</dd>
+              </div>
+              <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+                <dt className="text-[11px] text-muted">Anzahl Systeme</dt>
+                <dd className="text-ink tabular-nums">{elster.anzahlSysteme}</dd>
+              </div>
+              <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+                <dt className="text-[11px] text-muted">Kassen-Seriennummer</dt>
+                <dd className="text-ink">{elster.kassenSeriennummer}</dd>
+              </div>
+              <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+                <dt className="text-[11px] text-muted">TSE</dt>
+                <dd className="text-ink">
+                  {elster.tseAnbieter}
+                  {elster.tseZertifiziert ? " (zertifiziert)" : " (nicht zertifiziert)"}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-line bg-surface-soft px-3 py-2 sm:col-span-2">
+                <dt className="text-[11px] text-muted">TSE-Seriennummer</dt>
+                <dd className="text-ink">{elster.tseSeriennummer}</dd>
+              </div>
+              <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+                <dt className="text-[11px] text-muted">Anschaffung</dt>
+                <dd className="text-ink">{elster.anschaffungDatum}</dd>
+              </div>
+              <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+                <dt className="text-[11px] text-muted">Außerbetriebnahme</dt>
+                <dd className="text-ink">{elster.ausserbetriebnahmeDatum}</dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-[12px] text-muted">{elster.hinweis}</p>
+          </>
+        ) : (
+          <p className="text-[13px] text-muted">Keine Meldedaten vorhanden.</p>
+        )}
+      </Dialog>
+
+      {/* TSE-Ausfall-Zeiträume (BMF-Vorgaben) — Mini-Knopf im TSE-Feld */}
+      <Dialog offen={ausfallOffen} onSchliessen={() => setAusfallOffen(false)} titel="TSE-Ausfall-Zeiträume">
+        {ausfallLade ? (
+          <Skeleton anzahl={2} hoehe="h-12" />
+        ) : ausfallZeiträume.length === 0 ? (
+          <p className="text-[13px] text-muted">Keine Ausfall-Zeiträume dokumentiert.</p>
+        ) : (
+          <>
+            <p className="text-[13px] text-muted">
+              Zeiträume, in denen die TSE nicht erreichbar war — dokumentiert nach BMF-Vorgaben
+              (GoBD: kein Löschen).
+            </p>
+            <ul className="mt-3 space-y-2">
+              {ausfallZeiträume.map((z) => (
+                <li key={z.id} className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] text-ink tabular-nums">
+                      {datum(z.ausfallBeginn)} {zeit(z.ausfallBeginn)}
+                      {z.offen ? " — laufend" : ` bis ${datum(z.ausfallEnde)} ${zeit(z.ausfallEnde)}`}
+                    </span>
+                    <StatusPill status={z.offen ? "OFFEN" : "ABGESCHLOSSEN"} />
+                  </div>
+                  <p className="mt-1 text-[12px] text-muted">
+                    {z.anzahlBetroffeneVorgaenge} betroffene Vorgänge
+                    {z.meldung ? ` — ${z.meldung}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Dialog>
     </div>
   );
 }

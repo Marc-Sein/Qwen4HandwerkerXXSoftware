@@ -1,11 +1,8 @@
-/** Kasse (Kassenmaske) — Verkauf mit TSE-Absicherung (KassenSichV). */
+/** Kasse — aktive Vorgänge: Verkauf mit TSE, Kassen-Einträge, Kassensturz. */
 import { useCallback, useEffect, useState } from "react";
 import {
   Banknote,
-  BarChart3,
   CreditCard,
-  Download,
-  FileText,
   Landmark,
   Plus,
   Printer,
@@ -14,15 +11,13 @@ import {
   Search,
   ShoppingCart,
   Trash2,
-  WifiOff,
   X,
 } from "lucide-react";
 import { api } from "../api";
-import { datum, money, zeit } from "../format";
+import { datum, money } from "../format";
 import {
   Button,
   Dialog,
-  Feld,
   Karte,
   Leerzustand,
   Segmented,
@@ -85,22 +80,10 @@ interface KundeOpt {
 interface RechnungOpt {
   id: number;
   nummer: string;
-  brutto: number;
-  zahlungsstatus: string;
-}
-
-interface Tagesabschluss {
-  von: string;
-  bis: string;
-  vorgaenge: number;
   netto: number;
   ust: number;
   brutto: number;
-  jeZahlungsart: Array<{ art: string; anzahl: number; summe: number }>;
-  abgebrochen: number;
-  abgebrochenSumme: number;
-  storniert: number;
-  storniertSumme: number;
+  zahlungsstatus: string;
 }
 
 interface KassensturzStatus {
@@ -118,52 +101,11 @@ interface KassensturzStatus {
   }>;
 }
 
-interface ElsterMeldedaten {
-  systemart: string;
-  anzahlSysteme: number;
-  kassenSeriennummer: string;
-  tseAnbieter: string;
-  tseSeriennummer: string;
-  tseZertifiziert: boolean;
-  anschaffungDatum: string;
-  ausserbetriebnahmeDatum: string;
-  hinweis: string;
-}
-
-interface DsfinvBestand {
-  von: string;
-  bis: string;
-  anzahlVorgaenge: number;
-  summeBrutto: number;
-  anzahlTseAbgeschlossen: number;
-  anzahlAusfall: number;
-  anzahlStorniert: number;
-  tseVollstaendig: boolean;
-}
-
-interface AusfallZeitraum {
-  id: number;
-  ausfallBeginn: string;
-  ausfallEnde: string | null;
-  grund: string;
-  meldung: string;
-  anzahlBetroffeneVorgaenge: number;
-  manuell: boolean;
-  offen: boolean;
-}
-
 const ZAHLUNGSART_OPTIONEN = [
   { wert: "BAR", titel: "Bar" },
   { wert: "EC", titel: "EC" },
   { wert: "UEBERWEISUNG", titel: "Überweisung" },
 ];
-
-const ZAHUNGSART_TITEL: Record<string, string> = {
-  BAR: "Bar",
-  EC: "EC",
-  UEBERWEISUNG: "Überweisung",
-  SONSTIG: "Sonstige",
-};
 
 const ZAHLUNGSART_ICON: Record<string, typeof Banknote> = {
   BAR: Banknote,
@@ -186,36 +128,29 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   const [tse, setTse] = useState<TseStatus | null>(null);
   const [vorgaenge, setVorgaenge] = useState<KassenVorgang[]>([]);
-  const [tagesabschluss, setTagesabschluss] = useState<Tagesabschluss | null>(null);
   const [kassensturz, setKassensturz] = useState<KassensturzStatus | null>(null);
-  const [elster, setElster] = useState<ElsterMeldedaten | null>(null);
-  const [ausfallZeiträume, setAusfallZeiträume] = useState<AusfallZeitraum[]>([]);
+  const [kassensturzOffen, setKassensturzOffen] = useState(false);
   const [gezaehlt, setGezaehlt] = useState("");
   const [lade, setLade] = useState(false);
 
-  const [dsfinvOffen, setDsfinvOffen] = useState(false);
-  const [dsfinvVon, setDsfinvVon] = useState("");
-  const [dsfinvBis, setDsfinvBis] = useState("");
-  const [dsfinvBestand, setDsfinvBestand] = useState<DsfinvBestand | null>(null);
-  const [dsfinvBestandLade, setDsfinvBestandLade] = useState(false);
+  // Eintrags-Maske (aus dem Kassenbuch mergen): Einnahmen/Ausgaben direkt an der Kasse.
+  const [eintragDatum, setEintragDatum] = useState(() => new Date().toISOString().slice(0, 10));
+  const [eintragBetrag, setEintragBetrag] = useState("");
+  const [eintragEmpfaenger, setEintragEmpfaenger] = useState("");
+  const [eintragZweck, setEintragZweck] = useState("");
+  const [eintragLaeuft, setEintragLaeuft] = useState(false);
 
   const laden = useCallback(() => {
     Promise.all([
       api<TseStatus>("/api/kasse/tse/status"),
       api<KassenVorgang[]>("/api/kasse/vorgang"),
       api<Array<Record<string, unknown>>>("/api/kunden"),
-      api<Tagesabschluss>("/api/kasse/tagesabschluss"),
       api<KassensturzStatus>("/api/kasse/kassensturz"),
-      api<ElsterMeldedaten>("/api/kasse/elster-meldedaten"),
-      api<AusfallZeitraum[]>("/api/kasse/ausfall/zeiträume"),
     ])
-      .then(([t, v, k, ta, ks, el, az]) => {
+      .then(([t, v, k, ks]) => {
         setTse(t);
         setVorgaenge(v);
-        setTagesabschluss(ta);
         setKassensturz(ks);
-        setElster(el);
-        setAusfallZeiträume(az);
         setKunden(
           k.map((x) => ({
             id: Number(x.id),
@@ -267,6 +202,8 @@ export default function KasseView({ admin }: AnsichtProps) {
           r.map((x) => ({
             id: Number(x.id),
             nummer: String(x.nummer ?? ""),
+            netto: Number(x.netto ?? 0),
+            ust: Number(x.ust ?? 0),
             brutto: Number(x.brutto ?? 0),
             zahlungsstatus: String(x.zahlungsstatus ?? ""),
           })),
@@ -385,6 +322,54 @@ export default function KasseView({ admin }: AnsichtProps) {
     }
   }
 
+  // Eintrags-Maske (aus dem Kassenbuch mergen): Einnahme (plus) / Ausgabe (minus)
+  // direkt an der Kasse buchen — z. B. Kaffee oder Material aus der eigenen Kasse.
+  async function eintragSpeichern(e: React.FormEvent) {
+    e.preventDefault();
+    if (!eintragBetrag.trim()) {
+      toast("Bitte einen Betrag eingeben (Minus = Ausgabe).", true);
+      return;
+    }
+    setEintragLaeuft(true);
+    try {
+      await api("/api/kassenbuch", "POST", {
+        buchungsdatum: eintragDatum,
+        betrag: eintragBetrag,
+        empfaenger: eintragEmpfaenger.trim() || undefined,
+        zweck: eintragZweck.trim() || undefined,
+      });
+      setEintragBetrag("");
+      setEintragEmpfaenger("");
+      setEintragZweck("");
+      laden();
+      toast("Kassen-Eintrag gespeichert — Kassenstand aktualisiert.", false);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Speichern fehlgeschlagen.", true);
+    } finally {
+      setEintragLaeuft(false);
+    }
+  }
+
+  // Rechnung-im-Laden-Bezahlung: offene Rechnung waehlen → als Position vorfuellen,
+  // damit "Kassieren & signieren" genau den Rechnungsbetrag einnimmt.
+  function rechnungWaehle(wert: string) {
+    const id = wert ? Number(wert) : null;
+    setRechnungId(id);
+    if (id === null) return;
+    const r = rechnungen.find((x) => x.id === id);
+    if (!r) return;
+    const ustSatz = r.netto > 0 ? Math.round((r.ust / r.netto) * 10000) / 100 : 0;
+    setPositionen([
+      {
+        artikel_id: null,
+        bezeichnung: `Rechnung ${r.nummer} — Barzahlung im Laden`,
+        menge: 1,
+        einzelpreis: r.netto,
+        ustSatz,
+      },
+    ]);
+  }
+
   async function kassensturzErfassen() {
     const wert = Number(gezaehlt);
     if (!Number.isFinite(wert)) {
@@ -403,47 +388,6 @@ export default function KasseView({ admin }: AnsichtProps) {
     }
   }
 
-  function dsfinvMonatszeitraum(): { von: string; bis: string } {
-    const jetzt = new Date();
-    const von = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-01`;
-    const bis = jetzt.toISOString().slice(0, 10);
-    return { von, bis };
-  }
-
-  function oeffneDsfinvDialog() {
-    const { von, bis } = dsfinvMonatszeitraum();
-    setDsfinvVon(von);
-    setDsfinvBis(bis);
-    setDsfinvBestand(null);
-    setDsfinvOffen(true);
-  }
-
-  async function pruefeDsfinvBestand() {
-    if (!dsfinvVon || !dsfinvBis) {
-      toast("Bitte Zeitraum waehlen.", true);
-      return;
-    }
-    setDsfinvBestandLade(true);
-    try {
-      const b = await api<DsfinvBestand>(
-        `/api/kasse/dsfinvk/bestand?von=${encodeURIComponent(dsfinvVon)}&bis=${encodeURIComponent(dsfinvBis)}`,
-      );
-      setDsfinvBestand(b);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Datenbestand-Pruefung fehlgeschlagen.", true);
-    } finally {
-      setDsfinvBestandLade(false);
-    }
-  }
-
-  function exportiereDsfinv() {
-    const von = dsfinvVon || dsfinvMonatszeitraum().von;
-    const bis = dsfinvBis || dsfinvMonatszeitraum().bis;
-    window.open(`/api/kasse/dsfinvk?von=${von}&bis=${bis}`, "_blank");
-    toast(`DSFinV-K-Export ${von} bis ${bis} gestartet — im Audit-Log protokolliert.`, false);
-    setDsfinvOffen(false);
-  }
-
   const tseOffen = tse && (!tse.erreichbar || !tse.zertifiziert);
 
   return (
@@ -455,24 +399,31 @@ export default function KasseView({ admin }: AnsichtProps) {
             Verkauf mit TSE-Absicherung — jede Zahlung wird signiert, bevor sie gilt.
           </p>
         </div>
-        {tse && (
-          <div
-            className={cx(
-              "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px]",
-              tseOffen
-                ? "border-warning/40 bg-warning-soft text-warning"
-                : "border-success/40 bg-success-soft text-success",
-            )}
-          >
-            <span className="font-semibold">TSE:</span>
-            <span>{tse.meldung}</span>
-            {!tse.zertifiziert && (
-              <span className="rounded-full bg-surface-soft px-1.5 py-0.5 text-[10.5px] text-muted">
-                nicht zertifiziert
-              </span>
-            )}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {admin && (
+            <Button icon={Landmark} onClick={() => setKassensturzOffen(true)} variante="sekundaer">
+              Kassensturz
+            </Button>
+          )}
+          {tse && (
+            <div
+              className={cx(
+                "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px]",
+                tseOffen
+                  ? "border-warning/40 bg-warning-soft text-warning"
+                  : "border-success/40 bg-success-soft text-success",
+              )}
+            >
+              <span className="font-semibold">TSE:</span>
+              <span>{tse.meldung}</span>
+              {!tse.zertifiziert && (
+                <span className="rounded-full bg-surface-soft px-1.5 py-0.5 text-[10.5px] text-muted">
+                  nicht zertifiziert
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* ---- Neuer Verkauf ---- */}
@@ -627,8 +578,8 @@ export default function KasseView({ admin }: AnsichtProps) {
               <select
                 className={cx(eingabeKlasse, "w-64")}
                 value={rechnungId ?? ""}
-                onChange={(e) => setRechnungId(e.target.value ? Number(e.target.value) : null)}
-                title="Offene Rechnung dieses Kunden zur Kasse tragen"
+                onChange={(e) => rechnungWaehle(e.target.value)}
+                title="Offene Rechnung dieses Kunden zur Kasse tragen — wird als Position eingefuegt"
               >
                 <option value="">Keine Rechnung (Verkauf)</option>
                 {rechnungen.map((r) => (
@@ -652,63 +603,62 @@ export default function KasseView({ admin }: AnsichtProps) {
         </Karte>
       )}
 
-      {/* ---- Tagesabschluss (heute, Plan 1.9) ---- */}
-      {admin && tagesabschluss && (
+      {/* ---- Kassen-Eintrag (Einnahme/Ausgabe) — Eintrags-Maske aus dem Kassenbuch ---- */}
+      {admin && (
         <Karte
           titel={
             <span className="flex items-center gap-2">
-              <BarChart3 size={15} className="text-accent" /> Tagesabschluss (heute)
+              <Banknote size={15} className="text-accent" /> Kassen-Eintrag (Einnahme / Ausgabe)
             </span>
           }
         >
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <div className="text-[11px] text-muted">Vorgänge</div>
-              <div className="text-[18px] font-semibold tabular-nums">{tagesabschluss.vorgaenge}</div>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <div className="text-[11px] text-muted">Netto</div>
-              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.netto)}</div>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <div className="text-[11px] text-muted">USt</div>
-              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.ust)}</div>
-            </div>
-            <div className="rounded-xl border border-accent/30 bg-accent-soft px-3 py-2">
-              <div className="text-[11px] text-muted">Brutto</div>
-              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.brutto)}</div>
-            </div>
-          </div>
-          <table className="mt-3 w-full text-[13px]">
-            <thead>
-              <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
-                <th className="px-2 py-1.5">Zahlungsart</th>
-                <th className="w-20 px-2 py-1.5 text-right">Anzahl</th>
-                <th className="w-28 px-2 py-1.5 text-right">Summe</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tagesabschluss.jeZahlungsart.map((z) => (
-                <tr key={z.art} className="border-b border-white/5 last:border-0">
-                  <td className="px-2 py-1.5">{ZAHUNGSART_TITEL[z.art] ?? z.art}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{z.anzahl}</td>
-                  <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{money(z.summe)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {(tagesabschluss.abgebrochen > 0 || tagesabschluss.storniert > 0) && (
-            <p className="mt-2 text-[12px] text-muted">
-              Abgebrochen: {tagesabschluss.abgebrochen} ({money(tagesabschluss.abgebrochenSumme)})
-              {" · "}
-              Storniert: {tagesabschluss.storniert} ({money(tagesabschluss.storniertSumme)})
-            </p>
-          )}
-          <div className="mt-3">
-            <Button icon={Download} onClick={oeffneDsfinvDialog} variante="sekundaer">
-              DSFinV-K-Export
+          <form className="flex flex-wrap items-end gap-3" onSubmit={eintragSpeichern}>
+            <label className="flex flex-col gap-1 text-[12px] text-muted">
+              Datum
+              <input
+                type="date"
+                className={cx(eingabeKlasse, "w-40")}
+                value={eintragDatum}
+                onChange={(e) => setEintragDatum(e.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-muted">
+              Betrag (€) — Minus = Ausgabe
+              <input
+                type="number"
+                step="0.01"
+                className={cx(eingabeKlasse, "w-40 tabular-nums")}
+                value={eintragBetrag}
+                onChange={(e) => setEintragBetrag(e.target.value)}
+                placeholder="z. B. -25,00"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-muted">
+              Empfänger
+              <input
+                className={cx(eingabeKlasse, "w-44")}
+                value={eintragEmpfaenger}
+                onChange={(e) => setEintragEmpfaenger(e.target.value)}
+                placeholder="z. B. Baumarkt"
+              />
+            </label>
+            <label className="flex flex-1 flex-col gap-1 text-[12px] text-muted">
+              Zweck
+              <input
+                className={cx(eingabeKlasse, "w-full")}
+                value={eintragZweck}
+                onChange={(e) => setEintragZweck(e.target.value)}
+                placeholder="z. B. Kaffee, Material"
+              />
+            </label>
+            <Button type="submit" icon={Plus} lade={eintragLaeuft} variante="sekundaer">
+              Eintrag speichern
             </Button>
-          </div>
+          </form>
+          <p className="mt-2 text-[12px] text-muted">
+            Auslagen und private Entnahmen (Kaffee, Material) direkt an der Kasse buchen:
+            Plus-Betrag = Einnahme, Minus-Betrag = Ausgabe. Der Kassenstand aktualisiert sich sofort.
+          </p>
         </Karte>
       )}
 
@@ -790,209 +740,61 @@ export default function KasseView({ admin }: AnsichtProps) {
         )}
       </Karte>
 
-      {/* ---- Kassensturz (Plan 3.3) ---- */}
-      {admin && kassensturz && (
-        <Karte
-          titel={
-            <span className="flex items-center gap-2">
-              <Landmark size={15} className="text-accent" /> Kassensturz
-            </span>
-          }
-        >
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <div className="text-[11px] text-muted">Rechnerischer Bargeldbestand</div>
-              <div className="text-[20px] font-semibold tabular-nums">{money(kassensturz.rechnerisch)}</div>
-            </div>
-            <div className="flex-1" />
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-muted">Gezähltes Bargeld (€)</span>
-              <input
-                className={cx(eingabeKlasse, "w-36 tabular-nums")}
-                type="number"
-                step="0.01"
-                value={gezaehlt}
-                onChange={(e) => setGezaehlt(e.target.value)}
-                placeholder="0,00"
-              />
-            </label>
-            <Button icon={Landmark} onClick={kassensturzErfassen} variante="sekundaer">
-              Erfassen
-            </Button>
-          </div>
-          {kassensturz.kassenstuerze.length > 0 && (
-            <ul className="mt-3 divide-y divide-line">
-              {kassensturz.kassenstuerze.map((k) => (
-                <li key={k.id} className="flex items-center gap-3 py-2 text-[13px]">
-                  <span className="flex-none tabular-nums text-muted">{datum(k.stichtag)}</span>
-                  <span className="min-w-0 flex-1 truncate text-ink-soft">
-                    Gezählt {money(k.gezaeht)} · rechnerisch {money(k.rechnerisch)}
-                    {k.notiz ? ` · ${k.notiz}` : ""}
-                  </span>
-                  <span
-                    className={cx(
-                      "flex-none font-semibold tabular-nums",
-                      Math.abs(k.differenz) < 0.005
-                        ? "text-success"
-                        : k.differenz > 0
-                          ? "text-amber"
-                          : "text-danger",
-                    )}
-                  >
-                    {k.differenz >= 0 ? "+" : ""}
-                    {money(k.differenz)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Karte>
-      )}
-
-      {/* ---- ELSTER-Meldedaten (Plan 4.3, § 146a Abs. 4 AO) ---- */}
-      {admin && elster && (
-        <Karte
-          titel={
-            <span className="flex items-center gap-2">
-              <FileText size={15} className="text-accent" /> ELSTER-Meldedaten
-            </span>
-          }
-        >
-          <dl className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <dt className="text-[11px] text-muted">Systemart</dt>
-              <dd className="text-ink">{elster.systemart}</dd>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <dt className="text-[11px] text-muted">Anzahl Systeme</dt>
-              <dd className="text-ink tabular-nums">{elster.anzahlSysteme}</dd>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <dt className="text-[11px] text-muted">Kassen-Seriennummer</dt>
-              <dd className="text-ink">{elster.kassenSeriennummer}</dd>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <dt className="text-[11px] text-muted">TSE</dt>
-              <dd className="text-ink">
-                {elster.tseAnbieter}
-                {elster.tseZertifiziert ? " (zertifiziert)" : " (nicht zertifiziert)"}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2 sm:col-span-2">
-              <dt className="text-[11px] text-muted">TSE-Seriennummer</dt>
-              <dd className="text-ink">{elster.tseSeriennummer}</dd>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <dt className="text-[11px] text-muted">Anschaffung</dt>
-              <dd className="text-ink">{elster.anschaffungDatum}</dd>
-            </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <dt className="text-[11px] text-muted">Außerbetriebnahme</dt>
-              <dd className="text-ink">{elster.ausserbetriebnahmeDatum}</dd>
-            </div>
-          </dl>
-          <p className="mt-3 text-[12px] text-muted">{elster.hinweis}</p>
-        </Karte>
-      )}
-
-      {/* ---- Ausfall-Zeiträume (Plan 2.5, BMF-Vorgaben) ---- */}
-      {ausfallZeiträume.length > 0 && (
-        <Karte
-          titel={
-            <span className="flex items-center gap-2">
-              <WifiOff size={15} className="text-amber" /> Ausfall-Zeiträume (TSE)
-            </span>
-          }
-        >
-          <p className="text-[13px] text-muted">
-            Zeiträume, in denen die TSE nicht erreichbar war — dokumentiert
-            nach BMF-Vorgaben (GoBD: kein Löschen).
-          </p>
-          <ul className="mt-3 space-y-2">
-            {ausfallZeiträume.map((z) => (
-              <li key={z.id} className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] text-ink tabular-nums">
-                    {datum(z.ausfallBeginn)} {zeit(z.ausfallBeginn)}
-                    {z.offen ? " — laufend" : ` bis ${datum(z.ausfallEnde)} ${zeit(z.ausfallEnde)}`}
-                  </span>
-                  <StatusPill status={z.offen ? "OFFEN" : "ABGESCHLOSSEN"} />
-                </div>
-                <p className="mt-1 text-[12px] text-muted">
-                  {z.anzahlBetroffeneVorgaenge} betroffene Vorgänge
-                  {z.meldung ? ` — ${z.meldung}` : ""}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Karte>
-      )}
-
-      {/* ---- DSFinV-K Exportdialog (Plan 4.2) ---- */}
-      <Dialog offen={dsfinvOffen} onSchliessen={() => setDsfinvOffen(false)} titel="DSFinV-K-Export">
-        <p className="text-[13px] text-muted">
-          Zeitraum waehlen, Datenbestand pruefen und als XLSX exportieren.
-        </p>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <Feld label="Von">
-            <input
-              type="date"
-              className={eingabeKlasse}
-              value={dsfinvVon}
-              onChange={(e) => setDsfinvVon(e.target.value)}
-            />
-          </Feld>
-          <Feld label="Bis">
-            <input
-              type="date"
-              className={eingabeKlasse}
-              value={dsfinvBis}
-              onChange={(e) => setDsfinvBis(e.target.value)}
-            />
-          </Feld>
-        </div>
-        <div className="mt-3">
-          <Button icon={Search} onClick={pruefeDsfinvBestand} variante="sekundaer" lade={dsfinvBestandLade}>
-            Datenbestand pruefen
-          </Button>
-        </div>
-        {dsfinvBestand && (
-          <div className="mt-4 rounded-xl border border-white/8 bg-surface-soft p-3">
-            <p className="text-[13px] font-semibold text-ink">Datenbestand</p>
-            <dl className="mt-2 grid grid-cols-2 gap-2 text-[13px]">
+      {/* ---- Kassensturz (Plan 3.3) — oeffnet als Dialog ueber den Knopf oben ---- */}
+      <Dialog offen={kassensturzOffen} onSchliessen={() => setKassensturzOffen(false)} titel="Kassensturz">
+        {!kassensturz ? (
+          <p className="text-[13px] text-muted">Kassenstand wird geladen ...</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-end gap-3">
               <div>
-                <dt className="text-[11px] text-muted">Vorgaenge</dt>
-                <dd className="text-ink tabular-nums">{dsfinvBestand.anzahlVorgaenge}</dd>
+                <div className="text-[11px] text-muted">Rechnerischer Bargeldbestand</div>
+                <div className="text-[20px] font-semibold tabular-nums">{money(kassensturz.rechnerisch)}</div>
               </div>
-              <div>
-                <dt className="text-[11px] text-muted">Summe</dt>
-                <dd className="text-ink tabular-nums">{money(dsfinvBestand.summeBrutto)}</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] text-muted">TSE</dt>
-                <dd className="text-ink">
-                  {dsfinvBestand.tseVollstaendig
-                    ? "vollstaendig signiert"
-                    : `${dsfinvBestand.anzahlTseAbgeschlossen}/${dsfinvBestand.anzahlVorgaenge} signiert`}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] text-muted">Ausfall / Storno</dt>
-                <dd className="text-ink tabular-nums">
-                  {dsfinvBestand.anzahlAusfall} / {dsfinvBestand.anzahlStorniert}
-                </dd>
-              </div>
-            </dl>
-          </div>
+              <div className="flex-1" />
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-muted">Gezähltes Bargeld (€)</span>
+                <input
+                  className={cx(eingabeKlasse, "w-36 tabular-nums")}
+                  type="number"
+                  step="0.01"
+                  value={gezaehlt}
+                  onChange={(e) => setGezaehlt(e.target.value)}
+                  placeholder="0,00"
+                />
+              </label>
+              <Button icon={Landmark} onClick={kassensturzErfassen} variante="sekundaer">
+                Erfassen
+              </Button>
+            </div>
+            {kassensturz.kassenstuerze.length > 0 && (
+              <ul className="mt-3 divide-y divide-line">
+                {kassensturz.kassenstuerze.map((k) => (
+                  <li key={k.id} className="flex items-center gap-3 py-2 text-[13px]">
+                    <span className="flex-none tabular-nums text-muted">{datum(k.stichtag)}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-soft">
+                      Gezählt {money(k.gezaeht)} · rechnerisch {money(k.rechnerisch)}
+                      {k.notiz ? ` · ${k.notiz}` : ""}
+                    </span>
+                    <span
+                      className={cx(
+                        "flex-none font-semibold tabular-nums",
+                        Math.abs(k.differenz) < 0.005
+                          ? "text-success"
+                          : k.differenz > 0
+                            ? "text-amber"
+                            : "text-danger",
+                      )}
+                    >
+                      {k.differenz >= 0 ? "+" : ""}
+                      {money(k.differenz)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variante="sekundaer" onClick={() => setDsfinvOffen(false)}>
-            Abbrechen
-          </Button>
-          <Button icon={Download} onClick={exportiereDsfinv} variante="primaer">
-            Exportieren
-          </Button>
-        </div>
       </Dialog>
     </div>
   );

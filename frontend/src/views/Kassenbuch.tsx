@@ -1,9 +1,23 @@
-/** Kassenbuch — Barzahlungen: Einnahmen (plus) und Ausgaben (minus). */
+/**
+ * Kassenbuch — Berichte: Kassen-Journal (Barzahlungen), Tages- und
+ * Monatsabschluss sowie DSFinV-K-Export. Die Eintrags-Maske für aktive
+ * Vorgänge liegt in der Kasse.
+ */
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, Plus, Trash2, Wallet } from "lucide-react";
+import { BarChart3, CalendarDays, Download, Search, Trash2, Wallet } from "lucide-react";
 import { api, ladeBase64 } from "../api";
 import { datum, money } from "../format";
-import { Button, DruckauswahlDialog, Karte, Leerzustand, Skeleton, useToast } from "../ui";
+import {
+  Button,
+  DruckauswahlDialog,
+  Dialog,
+  Feld,
+  Karte,
+  Leerzustand,
+  Skeleton,
+  eingabeKlasse,
+  useToast,
+} from "../ui";
 import type { AnsichtProps } from "./types";
 
 interface KassenEintrag {
@@ -22,6 +36,38 @@ interface KassenAntwort {
   kassenstand: number;
 }
 
+interface Tagesabschluss {
+  von: string;
+  bis: string;
+  vorgaenge: number;
+  netto: number;
+  ust: number;
+  brutto: number;
+  jeZahlungsart: Array<{ art: string; anzahl: number; summe: number }>;
+  abgebrochen: number;
+  abgebrochenSumme: number;
+  storniert: number;
+  storniertSumme: number;
+}
+
+interface DsfinvBestand {
+  von: string;
+  bis: string;
+  anzahlVorgaenge: number;
+  summeBrutto: number;
+  anzahlTseAbgeschlossen: number;
+  anzahlAusfall: number;
+  anzahlStorniert: number;
+  tseVollstaendig: boolean;
+}
+
+const ZAHUNGSART_TITEL: Record<string, string> = {
+  BAR: "Bar",
+  EC: "EC",
+  UEBERWEISUNG: "Überweisung",
+  SONSTIG: "Sonstige",
+};
+
 /** "2026-12" → "Dezember 2026" — für Titel und Betreffzeilen. */
 function monatLabel(monat: string): string {
   const [jahr, m] = monat.split("-").map(Number);
@@ -33,58 +79,36 @@ function monatLabel(monat: string): string {
 
 export default function KassenbuchView({ admin }: AnsichtProps) {
   const [daten, setDaten] = useState<KassenAntwort | null>(null);
+  const [tagesabschluss, setTagesabschluss] = useState<Tagesabschluss | null>(null);
   const toast = useToast();
-
-  const [datumNeu, setDatumNeu] = useState(() => new Date().toISOString().slice(0, 10));
-  const [betragNeu, setBetragNeu] = useState("");
-  const [empfaengerNeu, setEmpfaengerNeu] = useState("");
-  const [zweckNeu, setZweckNeu] = useState("");
-  const [speichert, Speichert] = useState(false);
 
   const [steuerberaterEmail, setSteuerberaterEmail] = useState("");
   const [monatsOffen, setMonatsOffen] = useState(false);
   const [monat, setMonat] = useState(() => new Date().toISOString().slice(0, 7));
   const [versandLade, setVersandLade] = useState(false);
 
+  // DSFinV-K-Export (Monatsabschluss / Finanzamt).
+  const [dsfinvOffen, setDsfinvOffen] = useState(false);
+  const [dsfinvVon, setDsfinvVon] = useState("");
+  const [dsfinvBis, setDsfinvBis] = useState("");
+  const [dsfinvBestand, setDsfinvBestand] = useState<DsfinvBestand | null>(null);
+  const [dsfinvBestandLade, setDsfinvBestandLade] = useState(false);
+
   const laden = useCallback(() => {
     Promise.all([
       api<KassenAntwort>("/api/kassenbuch"),
       api<Record<string, string>>("/api/einstellungen"),
+      api<Tagesabschluss>("/api/kasse/tagesabschluss"),
     ])
-      .then(([kassen, einst]) => {
+      .then(([kassen, einst, ta]) => {
         setDaten(kassen);
         setSteuerberaterEmail(String(einst.steuerberater_email ?? "").trim());
+        setTagesabschluss(ta);
       })
       .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
   }, [toast]);
 
   useEffect(laden, [laden]);
-
-  async function speichern(e: React.FormEvent) {
-    e.preventDefault();
-    if (!betragNeu.trim()) {
-      toast("Bitte einen Betrag eingeben (Minus = Ausgabe).", true);
-      return;
-    }
-    Speichert(true);
-    try {
-      await api("/api/kassenbuch", "POST", {
-        buchungsdatum: datumNeu,
-        betrag: betragNeu,
-        empfaenger: empfaengerNeu.trim() || undefined,
-        zweck: zweckNeu.trim() || undefined,
-      });
-      setBetragNeu("");
-      setEmpfaengerNeu("");
-      setZweckNeu("");
-      laden();
-      toast("Kassen-Eintrag gespeichert.", false);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Speichern fehlgeschlagen.", true);
-    } finally {
-      Speichert(false);
-    }
-  }
 
   async function loeschen(id: number) {
     try {
@@ -141,6 +165,47 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
     }
   }
 
+  function dsfinvMonatszeitraum(): { von: string; bis: string } {
+    const jetzt = new Date();
+    const von = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-01`;
+    const bis = jetzt.toISOString().slice(0, 10);
+    return { von, bis };
+  }
+
+  function oeffneDsfinvDialog() {
+    const { von, bis } = dsfinvMonatszeitraum();
+    setDsfinvVon(von);
+    setDsfinvBis(bis);
+    setDsfinvBestand(null);
+    setDsfinvOffen(true);
+  }
+
+  async function pruefeDsfinvBestand() {
+    if (!dsfinvVon || !dsfinvBis) {
+      toast("Bitte Zeitraum waehlen.", true);
+      return;
+    }
+    setDsfinvBestandLade(true);
+    try {
+      const b = await api<DsfinvBestand>(
+        `/api/kasse/dsfinvk/bestand?von=${encodeURIComponent(dsfinvVon)}&bis=${encodeURIComponent(dsfinvBis)}`,
+      );
+      setDsfinvBestand(b);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Datenbestand-Pruefung fehlgeschlagen.", true);
+    } finally {
+      setDsfinvBestandLade(false);
+    }
+  }
+
+  function exportiereDsfinv() {
+    const von = dsfinvVon || dsfinvMonatszeitraum().von;
+    const bis = dsfinvBis || dsfinvMonatszeitraum().bis;
+    window.open(`/api/kasse/dsfinvk?von=${von}&bis=${bis}`, "_blank");
+    toast(`DSFinV-K-Export ${von} bis ${bis} gestartet — im Audit-Log protokolliert.`, false);
+    setDsfinvOffen(false);
+  }
+
   const s = daten?.zusammenfassung;
 
   return (
@@ -149,26 +214,15 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
         <div>
           <h2 className="text-[22px] font-semibold tracking-tight">Kassenbuch</h2>
           <p className="text-[13px] text-muted">
-            Barzahlungen — Einnahmen und Ausgaben landen in der gemeinsamen Buchhaltung
-            (Dashboard und EÜR sehen sie mit).
+            Berichte — Kassen-Journal, Tages- und Monatsabschluss, DSFinV-K-Export. Einträge
+            machst du in der Kasse (aktive Vorgänge).
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-4">
-          {daten && (
-            <div className="flex gap-4 text-right">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Einnahmen</div>
-              <div className="text-[15px] font-semibold text-success">{money(s?.einnahmen)}</div>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Ausgaben</div>
-              <div className="text-[15px] font-semibold text-danger">{money(s?.ausgaben)}</div>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Kassenstand</div>
-              <div className="text-[15px] font-semibold">{money(daten.kassenstand)}</div>
-            </div>
-            </div>
+        <div className="flex flex-wrap items-end gap-2">
+          {admin && (
+            <Button icon={BarChart3} onClick={oeffneDsfinvDialog} variante="sekundaer">
+              DSFinV-K-Export
+            </Button>
           )}
           <Button icon={CalendarDays} onClick={() => setMonatsOffen(true)}>
             Monatsende
@@ -176,70 +230,65 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
         </div>
       </div>
 
-      {admin && (
+      {/* ---- Tagesabschluss (heute) — aus der Kasse hierher gezogen ---- */}
+      {admin && tagesabschluss && (
         <Karte
           titel={
             <span className="flex items-center gap-2">
-              <Plus size={15} className="text-accent" /> Eintrag anlegen
+              <BarChart3 size={15} className="text-accent" /> Tagesabschluss (heute)
             </span>
           }
         >
-          <form onSubmit={speichern} className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Datum
-              <input
-                type="date"
-                value={datumNeu}
-                onChange={(e) => setDatumNeu(e.target.value)}
-                className="rounded-xl border border-white/10 bg-surface-soft px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Betrag (€)
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="z. B. 178,50 oder -45,00"
-                value={betragNeu}
-                onChange={(e) => setBetragNeu(e.target.value)}
-                className="rounded-xl border border-white/10 bg-surface-soft px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Empfänger / Zahler
-              <input
-                type="text"
-                value={empfaengerNeu}
-                onChange={(e) => setEmpfaengerNeu(e.target.value)}
-                className="rounded-xl border border-white/10 bg-surface-soft px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-muted md:col-span-2">
-              Zweck
-              <input
-                type="text"
-                value={zweckNeu}
-                onChange={(e) => setZweckNeu(e.target.value)}
-                className="rounded-xl border border-white/10 bg-surface-soft px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-              />
-            </label>
-            <div className="flex items-end md:col-span-5">
-              <Button type="submit" icon={Plus} lade={speichert}>
-                Eintrag speichern
-              </Button>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <div className="text-[11px] text-muted">Vorgänge</div>
+              <div className="text-[18px] font-semibold tabular-nums">{tagesabschluss.vorgaenge}</div>
             </div>
-          </form>
-          <p className="mt-2 text-[12px] text-muted">
-            Positiver Betrag = Einnahme (z. B. Barzahlung eines Kunden), negativer Betrag = Ausgabe
-            (z. B. Material bar bezahlt). Zuordenbare Eintraege findet ihr in der Buchhaltung.
-          </p>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <div className="text-[11px] text-muted">Netto</div>
+              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.netto)}</div>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <div className="text-[11px] text-muted">USt</div>
+              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.ust)}</div>
+            </div>
+            <div className="rounded-xl border border-accent/30 bg-accent-soft px-3 py-2">
+              <div className="text-[11px] text-muted">Brutto</div>
+              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.brutto)}</div>
+            </div>
+          </div>
+          <table className="mt-3 w-full text-[13px]">
+            <thead>
+              <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+                <th className="px-2 py-1.5">Zahlungsart</th>
+                <th className="w-20 px-2 py-1.5 text-right">Anzahl</th>
+                <th className="w-28 px-2 py-1.5 text-right">Summe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tagesabschluss.jeZahlungsart.map((z) => (
+                <tr key={z.art} className="border-b border-white/5 last:border-0">
+                  <td className="px-2 py-1.5">{ZAHUNGSART_TITEL[z.art] ?? z.art}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{z.anzahl}</td>
+                  <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{money(z.summe)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(tagesabschluss.abgebrochen > 0 || tagesabschluss.storniert > 0) && (
+            <p className="mt-2 text-[12px] text-muted">
+              Abgebrochen: {tagesabschluss.abgebrochen} ({money(tagesabschluss.abgebrochenSumme)})
+              {" · "}
+              Storniert: {tagesabschluss.storniert} ({money(tagesabschluss.storniertSumme)})
+            </p>
+          )}
         </Karte>
       )}
 
       <Karte
         titel={
           <span className="flex items-center gap-2">
-            <Wallet size={15} className="text-accent" /> Einträge
+            <Wallet size={15} className="text-accent" /> Kassen-Vorgänge (Journal)
           </span>
         }
       >
@@ -322,6 +371,73 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
         onPdfEmail={monatsendePerEmail}
         onPapier={monatsendePapier}
       />
+
+      {/* ---- DSFinV-K Exportdialog (Plan 4.2) — aus der Kasse hierher gezogen ---- */}
+      <Dialog offen={dsfinvOffen} onSchliessen={() => setDsfinvOffen(false)} titel="DSFinV-K-Export">
+        <p className="text-[13px] text-muted">
+          Zeitraum waehlen, Datenbestand pruefen und als XLSX exportieren.
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Feld label="Von">
+            <input
+              type="date"
+              className={eingabeKlasse}
+              value={dsfinvVon}
+              onChange={(e) => setDsfinvVon(e.target.value)}
+            />
+          </Feld>
+          <Feld label="Bis">
+            <input
+              type="date"
+              className={eingabeKlasse}
+              value={dsfinvBis}
+              onChange={(e) => setDsfinvBis(e.target.value)}
+            />
+          </Feld>
+        </div>
+        <div className="mt-3">
+          <Button icon={Search} onClick={pruefeDsfinvBestand} variante="sekundaer" lade={dsfinvBestandLade}>
+            Datenbestand pruefen
+          </Button>
+        </div>
+        {dsfinvBestand && (
+          <div className="mt-4 rounded-xl border border-white/8 bg-surface-soft p-3">
+            <p className="text-[13px] font-semibold text-ink">Datenbestand</p>
+            <dl className="mt-2 grid grid-cols-2 gap-2 text-[13px]">
+              <div>
+                <dt className="text-[11px] text-muted">Vorgaenge</dt>
+                <dd className="text-ink tabular-nums">{dsfinvBestand.anzahlVorgaenge}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">Summe</dt>
+                <dd className="text-ink tabular-nums">{money(dsfinvBestand.summeBrutto)}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">TSE</dt>
+                <dd className="text-ink">
+                  {dsfinvBestand.tseVollstaendig
+                    ? "vollstaendig signiert"
+                    : `${dsfinvBestand.anzahlTseAbgeschlossen}/${dsfinvBestand.anzahlVorgaenge} signiert`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">Ausfall / Storno</dt>
+                <dd className="text-ink tabular-nums">
+                  {dsfinvBestand.anzahlAusfall} / {dsfinvBestand.anzahlStorniert}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variante="sekundaer" onClick={() => setDsfinvOffen(false)}>
+            Abbrechen
+          </Button>
+          <Button icon={Download} onClick={exportiereDsfinv} variante="primaer">
+            Exportieren
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }
