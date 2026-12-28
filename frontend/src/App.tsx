@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BellRing,
+  Boxes,
   CalendarDays,
   Coins,
   FileText,
@@ -39,6 +40,7 @@ import {
 import DashboardView from "./views/Dashboard";
 import KalenderView from "./views/Kalender";
 import KundenView from "./views/Kunden";
+import LagerView from "./views/Lager";
 import RechnungenView from "./views/Rechnungen";
 import BuchhaltungView from "./views/Buchhaltung";
 import KassenbuchView from "./views/Kassenbuch";
@@ -60,6 +62,7 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
     gruppe: "Stammdaten",
     eintraege: [
       { name: "kunden", titel: "Kunden", icon: Users },
+      { name: "lager", titel: "Lager", icon: Boxes },
       { name: "email", titel: "E-Mail", icon: Mail },
     ],
   },
@@ -550,6 +553,8 @@ function Ansichten({
       return <KalenderView {...props} />;
     case "kunden":
       return <KundenView {...props} />;
+    case "lager":
+      return <LagerView {...props} />;
     case "rechnungen":
       return <RechnungenView {...props} />;
     case "buchhaltung":
@@ -602,10 +607,13 @@ function GlobaleSuche({ offen, onSchliessen }: { offen: boolean; onSchliessen: (
         const heute = new Date();
         const von = new Date(heute.getTime() - 90 * 86400000).toISOString().slice(0, 10);
         const bis = new Date(heute.getTime() + 365 * 86400000).toISOString().slice(0, 10);
-        const [kunden, rechnungen, termine] = await Promise.all([
+        const [kunden, rechnungen, termine, artikeln] = await Promise.all([
           api<Array<Record<string, string | number>>>("/api/kunden"),
           api<Array<Record<string, unknown>>>("/api/rechnungen"),
           api<Array<Record<string, unknown>>>(`/api/termine?von=${von}&bis=${bis}`),
+          api<Array<Record<string, unknown>>>(
+            `/api/lager/artikel?suche=${encodeURIComponent(debounced.trim())}`,
+          ),
         ]);
         if (!lebt) return;
         const ergebnisse: Treffer[] = [];
@@ -643,6 +651,18 @@ function GlobaleSuche({ offen, onSchliessen }: { offen: boolean; onSchliessen: (
             });
           }
         }
+        for (const a of artikeln) {
+          const bez = String(a.bezeichnung ?? "");
+          const sku = String(a.sku ?? "");
+          if (bez.toLowerCase().includes(begriff) || sku.toLowerCase().includes(begriff)) {
+            ergebnisse.push({
+              gruppe: "Lager",
+              titel: `${bez} · ${sku}`,
+              untertitel: `Bestand ${Number(a.bestand ?? 0)}`,
+              ziel: `#lager?q=${encodeURIComponent(bez)}`,
+            });
+          }
+        }
         setTreffer(ergebnisse.slice(0, 12));
       } catch {
         /* Suche darf still scheitern */
@@ -658,7 +678,7 @@ function GlobaleSuche({ offen, onSchliessen }: { offen: boolean; onSchliessen: (
       <input
         ref={feld}
         className={eingabeKlasse}
-        placeholder="Kunden, Rechnungen, Termine suchen …"
+        placeholder="Kunden, Rechnungen, Termine, Artikel suchen …"
         value={frage}
         onChange={(e) => setFrage(e.target.value)}
       />

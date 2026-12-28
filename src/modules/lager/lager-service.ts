@@ -33,6 +33,8 @@ export interface ArtikelEingabe {
   kategori?: string;
   verkaufspreis: number;
   ustSatz: number;
+  ekPreis?: number;
+  uvpPreis?: number;
   mindestbestand?: number;
   benutzer: string;
 }
@@ -43,6 +45,8 @@ export interface ArtikelAenderung {
   kategori?: string;
   verkaufspreis?: number;
   ustSatz?: number;
+  ekPreis?: number;
+  uvpPreis?: number;
   mindestbestand?: number;
   aktiv?: 0 | 1;
 }
@@ -52,8 +56,8 @@ export async function legeArtikelAn(db: Db, eingabe: ArtikelEingabe): Promise<{ 
   if (sku.length === 0) throw new LagerFehler("sku darf nicht leer sein");
   const jetzt = nowIso();
   const inserted = await db.one<{ id: number }>(
-    `INSERT INTO artikel (sku, bezeichnung, beschreibung, kategori, verkaufspreis, ust_satz, bestand, mindestbestand, aktiv, erstellt_von, erstellt_am)
-     VALUES (${placeholders(db.dialect, 11)})
+    `INSERT INTO artikel (sku, bezeichnung, beschreibung, kategori, verkaufspreis, ust_satz, ek_preis, uvp_preis, bestand, mindestbestand, aktiv, erstellt_von, erstellt_am)
+     VALUES (${placeholders(db.dialect, 13)})
      RETURNING id`,
     [
       sku,
@@ -62,6 +66,8 @@ export async function legeArtikelAn(db: Db, eingabe: ArtikelEingabe): Promise<{ 
       eingabe.kategori ?? "",
       eingabe.verkaufspreis,
       eingabe.ustSatz,
+      eingabe.ekPreis ?? 0,
+      eingabe.uvpPreis ?? 0,
       0,
       eingabe.mindestbestand ?? 0,
       1,
@@ -97,6 +103,8 @@ export async function aendereArtikel(db: Db, artikelId: number, aenderung: Artik
   if (aenderung.kategori !== undefined) set("kategori", aenderung.kategori);
   if (aenderung.verkaufspreis !== undefined) set("verkaufspreis", aenderung.verkaufspreis);
   if (aenderung.ustSatz !== undefined) set("ust_satz", aenderung.ustSatz);
+  if (aenderung.ekPreis !== undefined) set("ek_preis", aenderung.ekPreis);
+  if (aenderung.uvpPreis !== undefined) set("uvp_preis", aenderung.uvpPreis);
   if (aenderung.mindestbestand !== undefined) set("mindestbestand", aenderung.mindestbestand);
   if (aenderung.aktiv !== undefined) set("aktiv", aenderung.aktiv);
   if (felder.length === 0) return;
@@ -209,6 +217,7 @@ export async function listeArtikeln(
   const where = bedingungen.length > 0 ? `WHERE ${bedingungen.join(" AND ")}` : "";
   return db.all(
     `SELECT id, sku, bezeichnung, beschreibung, kategori, verkaufspreis, ust_satz,
+            ek_preis, uvp_preis,
             bestand, mindestbestand, aktiv, erstellt_am, geaendert_am
      FROM artikel ${where}
      ORDER BY bezeichnung, sku
@@ -220,6 +229,7 @@ export async function listeArtikeln(
 export async function holeArtikel(db: Db, artikelId: number): Promise<Record<string, unknown> | null> {
   return db.one(
     `SELECT id, sku, bezeichnung, beschreibung, kategori, verkaufspreis, ust_satz,
+            ek_preis, uvp_preis,
             bestand, mindestbestand, aktiv, erstellt_von, erstellt_am, geaendert_am
      FROM artikel WHERE id = ${placeholderAt(db.dialect, 1)}`,
     [artikelId],

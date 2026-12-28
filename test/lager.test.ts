@@ -77,6 +77,52 @@ describe("Lager (Artikel + Bestandsfuehrung)", () => {
     expect(res.statusCode).toBe(409);
   });
 
+  it("EK-/UVP-Preise anlegen und aendern", async () => {
+    const angelegt = await app.inject({
+      method: "POST",
+      url: "/api/lager/artikel",
+      headers: { cookie },
+      payload: {
+        sku: "SKU-EK",
+        bezeichnung: "Mit EK/UVP",
+        verkaufspreis: 100,
+        ustSatz: 19,
+        ekPreis: 40,
+        uvpPreis: 120,
+      },
+    });
+    expect(angelegt.statusCode).toBe(201);
+    const id = angelegt.json().id as number;
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/lager/artikel/${id}`,
+      headers: { cookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().ek_preis).toBe(40);
+    expect(detail.json().uvp_preis).toBe(120);
+    const put = await app.inject({
+      method: "PUT",
+      url: `/api/lager/artikel/${id}`,
+      headers: { cookie },
+      payload: { ekPreis: 45 },
+    });
+    expect(put.statusCode).toBe(200);
+    const neu = await app.inject({
+      method: "GET",
+      url: `/api/lager/artikel/${id}`,
+      headers: { cookie },
+    });
+    expect(neu.json().ek_preis).toBe(45);
+    expect(neu.json().uvp_preis).toBe(120);
+    const liste = await app.inject({
+      method: "GET",
+      url: "/api/lager/artikel",
+      headers: { cookie },
+    });
+    expect(liste.json()[0].ek_preis).toBe(45);
+  });
+
   it("Eingang bucht Bestand, Bewegung wird geschrieben + Event", async () => {
     const id = await legeArtikel("SKU-EINGANG");
     const bew = await app.inject({
