@@ -98,10 +98,10 @@ describe("E-Mail-Assistent (Drei-Kategorien-Board)", () => {
     );
   });
 
-  it("synchronisieren: 5 neu, Zahlung wird zur Buchung, Steuerberater-Entwurf entsteht", async () => {
+  it("synchronisieren: 5 neu, Zahlungsmail wird erkannt (ohne Buchung), Steuerberater-Entwurf entsteht", async () => {
     const res = await app.inject({ method: "POST", url: "/api/email/synchronisieren", headers: { cookie } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ neu: 5, zahlungen: 1, steuerEntwuerfe: 1 });
+    expect(res.json()).toMatchObject({ neu: 5, zahlungsMails: 1, steuerEntwuerfe: 1 });
 
     const mails = (await app.inject({ method: "GET", url: "/api/email", headers: { cookie } })).json() as Array<
       Record<string, unknown>
@@ -115,7 +115,9 @@ describe("E-Mail-Assistent (Drei-Kategorien-Board)", () => {
 
     const zahlungen = (await app.inject({ method: "GET", url: "/api/buchhaltung/zahlungen", headers: { cookie } }))
       .json() as Array<Record<string, unknown>>;
-    expect(zahlungen.some((z) => z.empfaenger === "bank@example.de" && Number(z.betrag) === 60)).toBe(true);
+    // Produktentscheidung: E-Mail-Zahlungen werden nicht mehr automatisch
+    // gebucht. Nur Bankauszug-Import und Kassenbuch erzeugen Zahlungen.
+    expect(zahlungen.some((z) => z.empfaenger === "bank@example.de")).toBe(false);
 
     const sendungen = (await app.inject({ method: "GET", url: "/api/email/sendungen", headers: { cookie } }))
       .json() as Array<Record<string, unknown>>;

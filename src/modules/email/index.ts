@@ -153,7 +153,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
     const mails = await quelle.holeUngelesene();
     const kunden = await db.all<Kundenzeile>("SELECT id, vorname, nachname, email FROM kunde");
     let neu = 0;
-    let zahlungen = 0;
+    let zahlungsMails = 0;
     let steuerEntwuerfe = 0;
 
     for (const mail of mails) {
@@ -185,33 +185,18 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
       if (klassifikation === "BUCHHALTUNG") {
         const text = `${mail.betreff}\n${mail.bodyText}`;
         if (ZAHLUNG_MUSTER.test(text)) {
-          const betrag = betragAusText(text);
-          if (betrag !== null && Number.isFinite(betrag)) {
-            await db.run(
-              `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von)
-               VALUES (${placeholders(db.dialect, 8)})`,
-              [
-                `email-${emailId}`,
-                mail.empfangenAm.slice(0, 10),
-                mail.von,
-                mail.betreff,
-                betrag,
-                `email-${emailId}`,
-                nowIso(),
-                "SYSTEM",
-              ],
-            );
-            await db.run(
-              `UPDATE email SET routung = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
-              ["ZAHLUNG_UEBERNAMEN", emailId],
-            );
-            await logAudit({
-              benutzer: "SYSTEM",
-              aktion: "EMAIL_ZAHLUNG_UEBERNAMEN",
-              objekt: `email:${emailId} zahlung:${betrag}`,
-            });
-            zahlungen += 1;
-          }
+          // Produktentscheidung: E-Mails werden nicht mehr automatisch als
+          // Zahlung gebucht. Nur Bankauszug-Import und Kassenbuch erzeugen
+          // Zahlungseintraege (Gutschriften kommen als PDF und gehen zum
+          // Steuerberater oder ins Kassensystem — Sonderfall, ~1x/Jahr). Die
+          // Mail wird weiterhin als zahlungsrelevant gekennzeichnet (Routung),
+          // damit sie in der Buchhaltung fuer die manuelle Zuordnung sichtbar
+          // bleibt — es entsteht aber kein schwimmender Zahlungseintrag mehr.
+          await db.run(
+            `UPDATE email SET routung = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+            ["ZAHLUNG_ERKENNT", emailId],
+          );
+          zahlungsMails += 1;
         } else if (STEUER_MUSTER.test(text)) {
           const body = await baueSteuerberaterBrief(db);
           await db.run(
@@ -236,9 +221,9 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
     await logAudit({
       benutzer: wer,
       aktion: "EMAIL_SYNCHRONISIEREN",
-      objekt: `neu:${neu} zahlungen:${zahlungen} steuer:${steuerEntwuerfe} quelle:${quelle.name}`,
+      objekt: `neu:${neu} zahlungsmails:${zahlungsMails} steuer:${steuerEntwuerfe} quelle:${quelle.name}`,
     });
-    return { neu, zahlungen, steuerEntwuerfe, quelle: quelle.name };
+    return { neu, zahlungsMails, steuerEntwuerfe, quelle: quelle.name };
   });
 
   // ---- Eingehende Mails ----
