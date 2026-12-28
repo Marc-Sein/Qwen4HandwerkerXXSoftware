@@ -63,6 +63,12 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Ergebnis steht im Audit (`RECHNUNG_PDF_ERSTELLT`).
 
 ### Geändert
+- **Kunden: Anrede als Auswahlliste (Nutzer-Wunsch 28.12.2026)**: Das Feld
+  "Anrede" ist in der Such-/Neuanlage-Maske und im Bearbeitungs-Drawer ein
+  Dropdown mit den Optionen Herr/Frau (Standard), Firma, Herr, Frau,
+  Familie, Delfin und Pflanze. Der Standard groundet die Suche nicht —
+  erst eine manuell gewaelte Anrede filtert mit. Abweichende Alt-Anreden
+  bleiben im Drawer als zusaetzliche Option erhalten.
 - **Kunden-Modul: eine Maske fuer Suche UND Neuanlage (Nutzer-Wunsch
   28.12.2026)**: Der eigene Bereich mit dem "Neuer Kunde"-Knopf entfaellt;
   der Knopf sitzt jetzt im Kopfbereich der Suchmaske ("Suche & Neuanlage").

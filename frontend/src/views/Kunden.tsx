@@ -55,9 +55,15 @@ type Suchfelder = {
   vip: string;
 };
 
+/** Anrede-Auswahlliste (Nutzer-Wunsch 28.12.2026): "Herr/Frau" ist der
+ *  Standard. In der Maske filtert die Anrede die Suche erst, wenn sie vom
+ *  Nutzer gewaehlt wurde — der Standard groundet die Suche nicht. */
+const ANREDE_OPTIONEN: string[] = ["Herr/Frau", "Firma", "Herr", "Frau", "Familie", "Delfin", "Pflanze"];
+const ANREDE_STANDARD = "Herr/Frau";
+
 const LEERE_FELDER: Suchfelder = {
   nummer: "",
-  anrede: "",
+  anrede: ANREDE_STANDARD,
   vorname: "",
   name: "",
   strasse: "",
@@ -92,7 +98,7 @@ type FeldDef = {
 const SUCHZEILEN: FeldDef[][] = [
   [
     { key: "nummer", label: "Kundennummer", breite: "w-40" },
-    { key: "anrede", label: "Anrede", breite: "w-32" },
+    { key: "anrede", label: "Anrede", breite: "w-32", optionen: ANREDE_OPTIONEN.map((a) => ({ wert: a, label: a })) },
     {
       key: "vip",
       label: "VIP",
@@ -153,6 +159,9 @@ export default function Kunden({ query }: AnsichtProps) {
   // Startfeld aus ?q= vorbelegen (Globale Suche kann hierher verweisen).
   const [felder, setFelder] = useState<Suchfelder>(() => ({ ...LEERE_FELDER, name: query.get("q") ?? "" }));
   const felderAbgewartet = useDebounced(felder, 300);
+  // True, sobald die Anrede manuell gewaehlt wurde — erst dann filtert die
+  // Suche nach der Anrede (der Standard "Herr/Frau" groundet nicht).
+  const [anredeBeruehrt, setAnredeBeruehrt] = useState(false);
   const [sortierung, setSortierung] = useState<Sortierung>(null);
   const [ergebnisse, setErgebnisse] = useState<Kunde[]>([]);
   const [salden, setSalden] = useState<Map<number, Saldo>>(new Map());
@@ -176,10 +185,12 @@ export default function Kunden({ query }: AnsichtProps) {
     let irgendwasEingegeben = false;
     for (const f of ALLE_FELDER) {
       const wert = felderAbgewartet[f.key].trim();
-      if (wert) {
-        qs.set(f.key, wert);
-        irgendwasEingegeben = true;
-      }
+      if (!wert) continue;
+      // Anrede: der Standard "Herr/Frau" groundet die Suche nicht — erst eine
+      // manuelle Wahl filtert nach der Anrede.
+      if (f.key === "anrede" && !anredeBeruehrt) continue;
+      qs.set(f.key, wert);
+      irgendwasEingegeben = true;
     }
     // Nichts eingegeben => keine Suche und keine Ergebnisliste (0 Treffer).
     if (!irgendwasEingegeben) {
@@ -197,12 +208,25 @@ export default function Kunden({ query }: AnsichtProps) {
       .catch((e) => toast(e instanceof Error ? e.message : "Suche fehlgeschlagen.", true))
       .finally(() => setLaden(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [felderAbgewartet, sortierung, aktualisierung]);
+  }, [felderAbgewartet, sortierung, aktualisierung, anredeBeruehrt]);
 
-  const gesetzt = Object.values(felderAbgewartet).some((v) => v.trim().length > 0);
+  // Ob irgendein Feld eine Suche ausloest: die Anrede zaehlt nur bei manueller
+  // Wahl (der Standard "Herr/Frau" groundet nicht).
+  const gesetzt = Object.entries(felderAbgewartet).some(([k, v]) => {
+    if (!v.trim()) return false;
+    return k !== "anrede" || anredeBeruehrt;
+  });
 
-  const setzen = (key: keyof Suchfelder, wert: string) => setFelder((f) => ({ ...f, [key]: wert }));
-  const zuruecksetzen = () => setFelder(LEERE_FELDER);
+  const setzen = (key: keyof Suchfelder, wert: string) => {
+    // Anrede: jede manuelle Wahl markiert das Feld als benutzt — erst dann
+    // filtert die Suche nach der Anrede (der Standard groundet nicht).
+    if (key === "anrede") setAnredeBeruehrt(true);
+    setFelder((f) => ({ ...f, [key]: wert }));
+  };
+  const zuruecksetzen = () => {
+    setFelder(LEERE_FELDER);
+    setAnredeBeruehrt(false);
+  };
 
   // "Neuer Kunde" ohne Popup (Nutzer-Wunsch 28.12.2026): Der Knopf übernimmt
   // die aktuellen Feldwerte als Eingabe und legt den Kunden direkt an. Pflicht:
@@ -433,7 +457,7 @@ function KundenDrawer({
   useEffect(() => {
     setFehler(null);
     setFelder({
-      anrede: k?.anrede ?? "",
+      anrede: (k?.anrede ?? "") || ANREDE_STANDARD,
       vorname: k?.vorname ?? "",
       nachname: k?.nachname ?? "",
       strasse: k?.strasse ?? "",
@@ -459,6 +483,11 @@ function KundenDrawer({
   }, [auswahl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!k) return null;
+
+  // Anrede-Optionen: bekannte Liste; ein alter freier Wert bleibt als
+  // zusaetzliche Option erhalten, damit nichts verloren geht.
+  const anredeOptionen =
+    k.anrede && !ANREDE_OPTIONEN.includes(k.anrede) ? [k.anrede, ...ANREDE_OPTIONEN] : ANREDE_OPTIONEN;
 
   const setzen = (name: string, wert: string) => setFelder((f) => ({ ...f, [name]: wert }));
 
@@ -497,7 +526,13 @@ function KundenDrawer({
           )}
           <div className="grid grid-cols-2 gap-3">
             <Feld label="Anrede">
-              <input className={eingabeKlasse} value={felder.anrede ?? ""} onChange={(e) => setzen("anrede", e.target.value)} />
+              <select className={eingabeKlasse} value={felder.anrede ?? ""} onChange={(e) => setzen("anrede", e.target.value)}>
+                {anredeOptionen.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
             </Feld>
             <Feld label="VIP">
               <select className={eingabeKlasse} value={vip} onChange={(e) => setVip(Number(e.target.value))}>
