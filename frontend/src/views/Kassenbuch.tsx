@@ -282,17 +282,15 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-end gap-3">
-        <div className="flex flex-wrap items-end gap-2">
-          {admin && (
-            <Button icon={BarChart3} onClick={oeffneDsfinvDialog} variante="sekundaer">
-              DSFinV-K-Export
-            </Button>
-          )}
-          <Button icon={CalendarDays} onClick={() => setMonatsOffen(true)}>
-            Monatsende
+      <div className="flex flex-wrap items-end justify-start gap-2">
+        <Button icon={CalendarDays} onClick={() => setMonatsOffen(true)}>
+          Monatsende
+        </Button>
+        {admin && (
+          <Button icon={BarChart3} onClick={oeffneDsfinvDialog} variante="sekundaer">
+            DSFinV-K-Export
           </Button>
-        </div>
+        )}
       </div>
 
       {/* ---- Tagesabschluss (heute) — aus der Kasse hierher gezogen ---- */}
