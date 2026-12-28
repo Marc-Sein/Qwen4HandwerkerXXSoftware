@@ -4,6 +4,88 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an „Keep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [0.19.0] - 2026-12-28
+
+### Hinzugefügt
+- **Gutschrift-Modul** (Plan Kap. 14; GoBD-Korrektur nach Finalisierung):
+  `POST /api/rechnungen/:id/gutschrift` legt einen Gutschrift-Entwurf an —
+  Art `VOLL` übernimmt alle Positionen (Rechnung wird STORNIERT), Art `TEIL`
+  nimmt nur die korrigierten Positionen an (Rechnung wird KORRIGIERT, Rest
+  bleibt offen). `GET /api/gutschriften`, `GET/PUT/DELETE /api/gutschriften/:id`
+  (Entwurf editierbar, finalisiert schreibgeschützt — 409),
+  `POST /api/gutschriften/:id/finalisieren` vergibt die Nummer mit Prefix
+  `GS` (eigene Einstellung `praefix_gutschrift`, Standard "GS") und setzt
+  den Rechnungsstatus. Neue Tabellen `gutschrift` + `gutschriftspost`
+  (Migration `0004_rechnung_gutschrift`), Events `GutschriftFinalisiert`,
+  Gutschrift-PDF über das Druck-Modul. Die offene-Summe-Logik zieht
+  finalisierte Gutschriften überall ab (Buchhaltung, Mahnwesen, Dashboard,
+  Kunden, Export — eine Quelle der Wahrheit). Frontend: "Gutschrift anlegen"
+  im Rechnungs-Editor mit VOLL/TEIL-Auswahl, Begründung, Notiz und
+  Positionen-Editor für TEIL; Gutschriften-Liste mit PDF-Link.
+  Tests: `test/rechnung.test.ts` (Gutschrift-Flows), `test/gutschrift.test.ts`.
+- **Erstattungs-Edge-Cases** (REVIEW §"Erstattung"): Negative Buchungen mit
+  Rechnungsnummer erzeugen negative Auto-Zuordnungen; echte Erstattungen
+  (Rückgabe nach Zahlung) werden als eigene Buchung mit Verweis auf die
+  Ursprungsrechnung geführt — die Quelle der Wahrheit bleibt konsistent.
+- **CAMT.052/053-Import** (EBA-Financial-Service-Interface): `src/modules/buchhaltung/bank/camt.ts`
+  parst `parseCamt(xml)` zu `BankUmsatz[]`; Endpoint
+  `POST /api/buchhaltung/camt-import` übernimmt Zahlungen in die
+  `zahlung`-Tabelle (Doppel-Import-Schutz über Eindeutigkeit der
+  Transaktions-Referenzen). Damit kommt das Bankkonto ohne FinTS-Direktbank
+  first-class in die Buchhaltung.
+- **E-Rechnungs-Empfang** (XRechnung/ZUGFeRD/Factur-X, Pflicht ab 2025):
+  `src/modules/buchhaltung/eingangsrechnung.ts` erkennt den Belegtyp
+  (`erkenneEingangBeleg`), extrahiert das eingebettete XML aus PDFs
+  (zlib-Stream-Inflation — pdf-lib 1.17.1 kann Anhänge nur schreiben,
+  nicht lesen) und parst EN16931-Standard-XML UND unser eigenes
+  Export-Format (`parseZugferd`). Migration `0003_buchhaltung_eingangsrechnung`
+  speichert das Original unverändert als Base64 (GoBD), geparste Felder sind
+  Vorschläge (Status ERKANNT). Endpoints:
+  `POST /api/buchhaltung/e-rechnung-import` (XML oder PDF),
+  `GET /api/buchhaltung/eingangsrechnungen`. E-Mail-Modul routet eingehende
+  Mails mit E-Rechnung-Anhängen automatisch über das Event
+  `ERechnungEmpfangen` in die Buchhaltung (Quellen-Tracking EMAIL).
+  Frontend: "E-Rechnungen"-Sektion in der Buchhaltung mit Import-Button
+  und Liste. Tests: `test/erechnung.test.ts` (8).
+- **Netzwerkdrucker-Ziel** (echtes Druckziel statt nur Datei):
+  Neue Einstellung `drucker_url`; `src/modules/druck` POSTet fertige PDFs
+  an `httpDruckerZiel(url)` (z. B. IPP-/Cups-Endpoint oder PDF-Server),
+  sonst Datei-Ablage. Frontend: Feld "Netzwerkdrucker" unter
+  "Drucker & NAS". Tests in `test/druck.test.ts`.
+- **Schrift-Einbettung in allen PDFs** (PDF/A-3-Vorstufe): Arial- und
+  Arial-Bold-TTF aus `public/fonts` werden über pdfkit-`registerFont`
+  unter den Standard-Namen registriert — die Ausgabe enthält jetzt echte
+  TrueType-Fonts (metrisch zu Helvetica, Layout unverändert, ~18 KB Subsets).
+  Docker-Runtime kopiert `public/` mit, damit die Fonts im Container
+  verfügbar sind.
+- **KI-Audit-Log + menschliche Kontrolle**: `GET /api/ki/audit` liefert die
+  KI-Audit-Einträge (`KI`-Benutzer bzw. `KI_ANFRAGE`/`KI_TOOL_*`-Aktionen);
+  für `KI_TOOL_ZAHLUNGZUORDNEN` wird die menschliche Bestätigung
+  (`bestaetigt`/`von`/`am`) angehängt. Bestätigung per
+  `PUT /api/buchhaltung/zuordnungen/:id/bestaetigen` (setzt
+  `bestaetigt_von` auf den aktuellen Benutzer). Frontend: ausklappbares
+  KI-Audit-Log im Assistenten mit Bestätigen-Knopf für KI-Zahlungsvorschläge.
+- **KI-Evaluation mit Subagent als Testpartner**: `scripts/ki-evaluation.ts`
+  (Modes: `setup`, `tool`, `score`, Default-Provider-Modus) prüft den
+  Agenten gegen eine Fixture-Datenbank (Kunde, offene Rechnung, Teilzahlung);
+  vier Fälle (Dashboard-Frage, Rechnungsabfrage, Zahlungsvorschlag,
+  Terminvorschlag) — `npm run ki:eval`. Der Subagent dieses Kontexts wurde
+  als LLM-Partner eingeteilt (Provider "subagent-klon") und hat die echte
+  Agent-Schleife gegen die Werkzeug-API gefahren: **4/4 Fälle bestanden**
+  (`docs/ki-evaluation-results.md`).
+
+### Geändert
+- **Dev-Login ohne Passwort** (Nutzer-Entscheidung 28.12.2026: „Passwortsache
+  bei der Entwicklung erstmal raus"): Ausserhalb Produktion/Test akzeptiert
+  `POST /api/auth/login` leere Felder und loggt den ersten ADMIN ein
+  (`loginOhnePasswort` im Auth-Dienst); zusaetzlich `GET /api/auth/dev-login`
+  (nur Dev) fuer Browser-Smoke-Tests ohne Passworteingabe. Das Frontend-Login
+  laesst auf localhost die Pflicht-Checks weg und zeigt einen Hinweis.
+  **Vor dem Release wieder Pflicht machen** (Kommentare in `server.ts` und
+  `App.tsx` markieren die Stelle).
+- **Testbestand**: 26 Dateien, **172 Tests** (vorher 152). `npx tsc --noEmit`
+  und `npx tsc -p frontend/tsconfig.json --noEmit` bleiben sauber.
+
 ## [0.18.0] - 2026-12-28
 
 ### Hinzugefügt

@@ -24,6 +24,17 @@ interface TerminVorschlag {
   ortAdresse: string;
 }
 
+/** KI-Audit-Eintrag (GET /api/ki/audit, 0.19.0). */
+interface KiAuditEintrag {
+  id: number;
+  zeit: string;
+  benutzer: string;
+  aktion: string;
+  objekt: string;
+  detail: string | null;
+  menschlicheBestaetigung?: { bestaetigt: boolean; von: string | null; am: string | null } | null;
+}
+
 /** Liest einen terminAnlegen-Vorschlag aus dem Tool-Ergebnis (null, wenn keiner). */
 function liesTerminVorschlag(ergebnis: unknown): Omit<TerminVorschlag, "id"> | null {
   if (typeof ergebnis !== "object" || ergebnis === null) return null;
@@ -62,14 +73,37 @@ export default function Ki(_props: AnsichtProps) {
   const [lade, setLade] = useState(false);
   const [vorschlaege, setVorschlaege] = useState<TerminVorschlag[]>([]);
   const [bestaetigeId, setBestaetigeId] = useState<number | null>(null);
+  /** KI-Audit-Log (was die KI getan hat + menschliche Kontrolle). */
+  const [auditEintraege, setAuditEintraege] = useState<KiAuditEintrag[]>([]);
+  const [auditOffen, setAuditOffen] = useState(false);
   const vorschlagId = useRef(0);
   const unten = useRef<HTMLDivElement>(null);
+
+  const ladeAudit = () => {
+    api<{ eintraege: KiAuditEintrag[] }>("/api/ki/audit?limit=100")
+      .then((r) => setAuditEintraege(Array.isArray(r.eintraege) ? r.eintraege : []))
+      .catch(() => {});
+  };
 
   useEffect(() => {
     api<{ provider: string }>("/api/ki/tools")
       .then((r) => setProvider(r.provider))
       .catch(() => {});
+    ladeAudit();
   }, []);
+
+  /** Zahlungsvorschlag der KI menschlich bestaetigen. */
+  const bestaetigeZuordnung = async (objekt: string) => {
+    const m = /zuordnung:(\d+)/.exec(objekt);
+    if (!m) return;
+    try {
+      await api(`/api/buchhaltung/zuordnungen/${m[1]}/bestaetigen`, "PUT", {});
+      toast("Zuordnung bestätigt.");
+      ladeAudit();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Bestätigung fehlgeschlagen.", true);
+    }
+  };
 
   useEffect(() => {
     unten.current?.scrollIntoView({ block: "end" });
@@ -101,6 +135,7 @@ export default function Ki(_props: AnsichtProps) {
         if (v) neu.push({ id: ++vorschlagId.current, ...v });
       }
       if (neu.length > 0) setVorschlaege((alt) => [...alt, ...neu]);
+      ladeAudit();
     } catch (e) {
       toast(e instanceof Error ? e.message : "KI-Anfrage fehlgeschlagen.", true);
       setNachrichten((n) => [...n, { rolle: "ki", text: `Fehler: ${e instanceof Error ? e.message : "unbekannt"}` }]);
@@ -143,10 +178,53 @@ export default function Ki(_props: AnsichtProps) {
           {providerLabel(provider)}
         </span>
         <span className="flex-1" />
+        <Button
+          klein
+          variante="sekundaer"
+          onClick={() => {
+            setAuditOffen((o) => !o);
+            ladeAudit();
+          }}
+        >
+          KI-Audit {auditOffen ? "ausblenden" : `(${String(auditEintraege.length)})`}
+        </Button>
         <span className="hidden text-[11.5px] text-muted sm:block">
           Liest Daten und schlägt Aktionen vor — Ausführung erst nach Bestätigung.
         </span>
       </header>
+
+      {auditOffen && (
+        <div className="max-h-56 overflow-y-auto border-b border-line bg-surface-soft px-4 py-2">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Was die KI getan hat — Zahlungsvorschläge hier menschlich bestätigen
+          </p>
+          {auditEintraege.length === 0 ? (
+            <p className="text-[12.5px] text-muted">Keine KI-Einträge.</p>
+          ) : (
+            <ul>
+              {auditEintraege.map((e) => (
+                <li key={e.id} className="flex items-center gap-3 border-b border-line py-1.5 text-[12px] last:border-b-0">
+                  <span className="w-32 flex-none tabular-nums text-muted">
+                    {datum(e.zeit)} {zeit(e.zeit)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="font-medium">{e.aktion}</span>
+                    <span className="text-muted"> · {e.benutzer} · {e.objekt}</span>
+                  </span>
+                  {e.aktion === "KI_TOOL_ZAHLUNGZUORDNEN" && e.menschlicheBestaetigung && !e.menschlicheBestaetigung.bestaetigt && (
+                    <Button klein onClick={() => void bestaetigeZuordnung(e.objekt)}>
+                      Bestätigen
+                    </Button>
+                  )}
+                  {e.aktion === "KI_TOOL_ZAHLUNGZUORDNEN" && e.menschlicheBestaetigung?.bestaetigt === true && (
+                    <span className="text-[11px] text-muted">✓ bestätigt von {e.menschlicheBestaetigung.von ?? "—"}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-4">
         {nachrichten.length === 0 && !lade && (

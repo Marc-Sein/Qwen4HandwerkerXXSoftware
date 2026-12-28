@@ -107,6 +107,7 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           laeuft={speichernLaeuft}
           werte={{
             druck_ordner: "Ausgabeordner (PDF)",
+            drucker_url: "Netzwerkdrucker — PDF-POST an diese URL (leer = PDF-Datei)",
             druck_ziel: "Druckziel-Name",
             rechnung_ordner: "Rechnungsordner (PDF)",
             nas_host: "NAS-Host",

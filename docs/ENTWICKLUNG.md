@@ -150,7 +150,7 @@ Migrations-Token `{{AUTOINCREMENT}}` (SQLite `AUTOINCREMENT` vs. PostgreSQL
   (sonst keine Atomicität). Der Hintergrund-Loop (`startEventLoop`, 5 s) stellt
   zu und markiert `verarbeitet_am`. Tests decken Rollback- und Zustell-Fälle ab.
 
-## 6. API-Überblick (Phase 1–7 + Druck + Frontend)
+## 6. API-Überblick (Phase 1–9 + Druck + Frontend)
 
 `GET /` liefert die PWA-Shell (`public/index.html`), alle Assets statisch
 über den Kernel; unbekannte `/api/`-Pfade antworten mit 404-JSON. Das
@@ -180,6 +180,12 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | GET | `/api/rechnungen/:id` | Details (Positionen, Termine, Snapshots) | angemeldet |
 | PUT | `/api/rechnungen/:id` | Entwurf ändern (finalisiert: 409) | ADMIN |
 | POST | `/api/rechnungen/:id/finalisieren` | Finalisieren (Nummer + Snapshots + Event) | ADMIN |
+| POST | `/api/rechnungen/:id/gutschrift` | Gutschrift-Entwurf anlegen (Art VOLL/TEIL; nur nach Finalisierung) | ADMIN |
+| GET | `/api/gutschriften[?status=]` | Gutschriften-Liste | angemeldet |
+| GET | `/api/gutschriften/:id` | Gutschrift-Details (Positionen, Ursprungsrechnung) | angemeldet |
+| PUT | `/api/gutschriften/:id` | Gutschrift-Entwurf ändern (finalisiert: 409) | ADMIN |
+| DELETE | `/api/gutschriften/:id` | Gutschrift-Entwurf löschen (finalisiert: 409) | ADMIN |
+| POST | `/api/gutschriften/:id/finalisieren` | Finalisieren (Nummer via `praefix_gutschrift`; Rechnung => STORNIERT/KORRIGIERT + Event) | ADMIN |
 | POST | `/api/angebote` | Angebots-Entwurf (gleiches Blatt wie die Rechnung; `zeitUEbernahme` möglich) | ADMIN |
 | GET | `/api/angebote[?status=]` | Angebotsliste | angemeldet |
 | GET | `/api/angebote/:id` | Angebots-Details (Positionen, Termine, Umwandlung) | angemeldet |
@@ -189,6 +195,9 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | POST | `/api/angebote/:id/umwandeln` | In neuen Rechnungsentwurf umwandeln (Angebot => UMGEWANDELT) | ADMIN |
 | GET | `/api/termine/:id/zeit-positionen` | Vorschau: gebuchte Zeiten des Termins als Positionen | angemeldet |
 | POST | `/api/buchhaltung/csv-import` | Kontoauszug-CSV importieren (Abgleich läuft automatisch) | ADMIN |
+| POST | `/api/buchhaltung/camt-import` | CAMT.052/053-XML importieren (EBA-Format, Doppel-Import-Schutz) | ADMIN |
+| POST | `/api/buchhaltung/e-rechnung-import` | E-Rechnung (ZUGFeRD/Factur-X) als XML oder PDF importieren; Original bleibt unverändert (GoBD), geparste Felder = Vorschläge | ADMIN |
+| GET | `/api/buchhaltung/eingangsrechnungen` | erkannte Eingangsbelege listen | angemeldet |
 | GET | `/api/buchhaltung/bank/status` | Ist die Bank-Direktanbindung konfiguriert? | angemeldet |
 | POST | `/api/buchhaltung/bank-import` | Umsätze per FinTS abrufen (Default letzte 30 Tage; PIN/TAN) | ADMIN |
 | GET | `/api/buchhaltung/zahlungen[?von=&bis=]` | Importierte Zahlungen (neueste 200) | angemeldet |
@@ -207,10 +216,12 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | GET | `/api/export/validierung[?rechnungId=]` | § 14 UStG-Prüfung der Pflichtangaben | angemeldet |
 | GET | `/api/druck/rechnung/:id/pdf` | Rechnung als PDF (pdfkit) | angemeldet |
 | GET | `/api/druck/mahnung/:id/pdf` | Mahnung als PDF (Stufe, Frist, eingefrorener Text) | angemeldet |
+| GET | `/api/druck/gutschrift/:id/pdf` | Gutschrift als PDF | angemeldet |
 | POST | `/api/druck/arbeiten` | Druckwarteschlange abarbeiten (Retry bis 3 Versuche, Ziel via `DRUCK_AUSGABE`) | ADMIN |
 | GET | `/api/buchhaltung/zuordnungen` | Zuordnungen listen (Vorschläge zuerst, mit Rechnungs-/Zahlungsbezug) | angemeldet |
 | GET | `/api/ki/tools` | Kernel-Tool-Definitionen + aktiver LLM-Provider | angemeldet |
 | POST | `/api/ki/anfrage` | KI-Agent-Schleife (max. 5 Tool-Runden; Audit mit Akteur KI) | ADMIN |
+| GET | `/api/ki/audit[?limit=]` | KI-Audit-Log; KI-Zahlungsvorschläge mit menschlicher Bestätigung (`bestaetigt`/`von`/`am`) | ADMIN |
 | POST | `/api/email/synchronisieren` | IMAP-Quelle abholen, klassifizieren, routen (Stub ohne Konfiguration) | ADMIN |
 | GET | `/api/email[/:id]` | eingehende Mails listen / Einzel-Mail | angemeldet |
 | GET/POST | `/api/email/sendungen` | ausgehende Sendungen listen / Entwurf anlegen | angemeldet/ADMIN |
@@ -224,7 +235,12 @@ Nummernvergabe), `ZahlungZugeordnet` bei jeder bestätigten Zahlungszuordnung
 (auto oder manuell). Seit Phase 6 sendet der Mahn-Scan `RechnungUeberfaellig`
 (`{ rechnungId }`) für mahnfaellige Rechnungen; das Mahnwesen-Modul abonniert
 `RechnungUeberfaellig` (automatischer Mahnvorschlag) und `ZahlungZugeordnet`
-(Zahlung => Mahnung ERLEDIGT). Weitere Producer-Module andocken ohne Umbau —
+(Zahlung => Mahnung ERLEDIGT). Seit 0.19.0: `GutschriftFinalisiert`
+(`{ gutschriftId, rechnungId, art }`, Producer Rechnung-Modul; Consumer
+Buchhaltung-Modul aktualisiert die offene-Summe-Beziehung) und
+`ERechnungEmpfangen` (`{ emailId, von, dateiname, inhaltB64 }`, Producer
+E-Mail-Modul bei erkanntem E-Rechnung-Anhang; Consumer Buchhaltung-Modul legt
+den Eingangsbeleg an). Weitere Producer-Module andocken ohne Umbau —
 ereignisgesteuert nach Plan Kap. 3.1.
 
 ## 7. Betrieb auf dem Synology NAS

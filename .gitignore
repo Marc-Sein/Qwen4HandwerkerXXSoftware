@@ -9,3 +9,4 @@ rechnungen/
 *.sqlite
 *.sqlite-journal
 *.log
+.tmp/

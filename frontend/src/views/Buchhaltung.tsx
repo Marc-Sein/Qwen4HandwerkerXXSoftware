@@ -54,6 +54,22 @@ interface Saldo {
   ueberfaellig: boolean;
 }
 
+/** Eingangsbeleg (E-Rechnung) — GET /api/buchhaltung/eingangsrechnungen. */
+interface Eingangsrechnung {
+  id: number;
+  lieferant: string;
+  nummer: string;
+  datum: string;
+  netto: number;
+  ust: number;
+  brutto: number;
+  waehrung: string;
+  status: string;
+  quelle: string;
+  format: string;
+  original_dateiname: string | null;
+}
+
 export default function Buchhaltung({ admin }: AnsichtProps) {
   const toast = useToast();
   const [zuordnungen, setZuordnungen] = useState<Zuordnung[]>([]);
@@ -65,7 +81,11 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
   const [dragOver, setDragOver] = useState(false);
   const [bankStatus, setBankStatus] = useState<BankStatus | null>(null);
   const [bankImportLaeuft, setBankImportLaeuft] = useState(false);
+  /** E-Rechnungs-Empfang (0.19.0): Import + erkannte Eingangsbelege. */
+  const [eingangsrechnungen, setEingangsrechnungen] = useState<Eingangsrechnung[]>([]);
+  const [eRechnungLaeuft, setERechnungLaeuft] = useState(false);
   const dateiFeld = useRef<HTMLInputElement>(null);
+  const eRechnungDateiFeld = useRef<HTMLInputElement>(null);
 
   const neuLaden = () => {
     setLaden(true);
@@ -74,12 +94,14 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
       api<Zahlung[]>("/api/buchhaltung/zahlungen"),
       api<Rechnung[]>("/api/rechnungen"),
       api<Saldo[]>("/api/buchhaltung/wer-hat-bezahlt"),
+      api<Eingangsrechnung[]>("/api/buchhaltung/eingangsrechnungen").catch(() => [] as Eingangsrechnung[]),
     ])
-      .then(([z, za, r, s]) => {
+      .then(([z, za, r, s, er]) => {
         setZuordnungen(z);
         setZahlungen(za);
         setOffeneRechnungen(r.filter((x) => x.status !== "ENTWURF" && x.zahlungsstatus !== "BEZAHLT"));
         setSalden(s);
+        setEingangsrechnungen(er);
       })
       .catch((e) => toast(e instanceof Error ? e.message : "Buchhaltung konnte nicht geladen werden.", true))
       .finally(() => setLaden(false));
@@ -106,6 +128,35 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
       toast(e instanceof Error ? e.message : "Import fehlgeschlagen.", true);
     } finally {
       setImportLaeuft(false);
+    }
+  };
+
+  /** E-Rechnung (ZUGFeRD-Factur-X als XML oder PDF) importieren.
+   *  Das Original bleibt unveraendert erhalten (GoBD); die erkannten Felder
+   *  sind Vorschlaege (Status ERKANNT) — es wird nichts automatisch gebucht. */
+  const importiereERechnung = async (datei: File) => {
+    setERechnungLaeuft(true);
+    try {
+      const body: Record<string, unknown> = { dateiname: datei.name };
+      if (datei.name.toLowerCase().endsWith(".pdf")) {
+        const bytes = new Uint8Array(await datei.arrayBuffer());
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        }
+        body.pdfBase64 = btoa(binary);
+      } else {
+        body.xml = await datei.text();
+      }
+      const r = await api<Record<string, unknown>>("/api/buchhaltung/e-rechnung-import", "POST", body);
+      toast(
+        `E-Rechnung erkannt: ${String(r.lieferant ?? "?")} ${String(r.nummer ?? "")} — ${money(Number(r.brutto ?? 0))} (Vorschlag, Status ERKANNT).`,
+      );
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "E-Rechnung-Import fehlgeschlagen.", true);
+    } finally {
+      setERechnungLaeuft(false);
     }
   };
 
@@ -194,6 +245,59 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
           Datei auswählen
         </Button>
       </div>
+
+      {/* E-Rechnungs-Empfang (ZUGFeRD/Factur-X) */}
+      <section className="rounded-2xl border border-line bg-surface shadow-card">
+        <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">E-Rechnungen</h2>
+        <div className="flex flex-wrap items-center gap-3 p-4 pt-3">
+          <p className="min-w-0 flex-1 text-[12.5px] text-muted">
+            ZUGFeRD/Factur-X (XML oder PDF) importieren — das Original bleibt unverändert (GoBD),
+            erkannte Felder sind Vorschläge.
+          </p>
+          <input
+            ref={eRechnungDateiFeld}
+            type="file"
+            accept=".xml,.pdf"
+            className="hidden"
+            onChange={(e) => {
+              const datei = e.target.files?.[0];
+              if (datei) void importiereERechnung(datei);
+              e.target.value = "";
+            }}
+          />
+          <Button
+            variante="sekundaer"
+            klein
+            icon={FileUp}
+            lade={eRechnungLaeuft}
+            onClick={() => eRechnungDateiFeld.current?.click()}
+          >
+            E-Rechnung importieren
+          </Button>
+        </div>
+        <div className="px-4 pb-4">
+          {eingangsrechnungen.length === 0 ? (
+            <p className="text-[13px] text-muted">Noch keine Eingangsbelege erkannt.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {eingangsrechnungen.map((er) => (
+                <li key={er.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium">
+                      {er.lieferant || "—"} · {er.nummer || "—"}
+                    </span>
+                    <span className="block text-[11.5px] text-muted">
+                      {datum(er.datum)} · {er.original_dateiname ?? "—"} · {er.format} via {er.quelle}
+                    </span>
+                  </span>
+                  <StatusPill status={er.status} />
+                  <span className="w-24 flex-none text-right tabular-nums text-[13px]">{money(Number(er.brutto))}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
 
       {/* Vorschläge & Bestätigungen */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">

@@ -9,6 +9,7 @@ import { navigate } from "../router";
 import {
   BestaetigungsDialog,
   Button,
+  Dialog,
   DruckauswahlDialog,
   Feld,
   IconButton,
@@ -131,6 +132,18 @@ interface Position {
   ustSatz: string;
 }
 
+/** Zeile der Gutschriften-Liste (GET /api/gutschriften). */
+interface GutschriftZeile {
+  id: number;
+  nummer: string | null;
+  rechnung_id: number;
+  datum: string;
+  art: string;
+  status: string;
+  begruendung: string | null;
+  brutto: number;
+}
+
 interface Firmenkopf {
   name?: string;
   strasse?: string;
@@ -224,6 +237,16 @@ function RechnungsEditor({
   const [versandLade, setVersandLade] = useState(false);
   const [versandId, setVersandId] = useState<number | null>(null);
   const [versandNummer, setVersandNummer] = useState<string | null>(null);
+  /** Gutschrift (GoBD-Korrektur nach Finalisierung, 0.19.0). */
+  const [gutschriften, setGutschriften] = useState<GutschriftZeile[]>([]);
+  const [gutschriftOffen, setGutschriftOffen] = useState(false);
+  const [gutschriftLade, setGutschriftLade] = useState(false);
+  const [gutschriftArt, setGutschriftArt] = useState<"VOLL" | "TEIL">("TEIL");
+  const [gutschriftBegruendung, setGutschriftBegruendung] = useState("");
+  const [gutschriftNotiz, setGutschriftNotiz] = useState("");
+  const [gutschriftPositionen, setGutschriftPositionen] = useState<Position[]>([]);
+  /** Erhoehen => Dokument + Gutschriften neu laden. */
+  const [reloadZaehler, setReloadZaehler] = useState(0);
   const briefRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -272,7 +295,18 @@ function RechnungsEditor({
       setPositionen([{ beschreibung: titel, menge: "1", einzelpreis: "", ustSatz: "19" }]);
       setGeladen(true);
     }
-  }, [bearbeitungId, art]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bearbeitungId, art, reloadZaehler]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Gutschriften der geöffneten Rechnung (Korrekturen nach Finalisierung).
+  useEffect(() => {
+    if (art !== "RECHNUNG" || bearbeitungId === null || dokumentStatus === "ENTWURF") {
+      setGutschriften([]);
+      return;
+    }
+    api<GutschriftZeile[]>("/api/gutschriften")
+      .then((liste) => setGutschriften(liste.filter((g) => g.rechnung_id === bearbeitungId)))
+      .catch(() => {});
+  }, [bearbeitungId, art, dokumentStatus, reloadZaehler]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Brief-Fläche befüllen, sobald der Inhalt geladen ist — uncontrolled, damit der
   // Cursor beim Tippen springt-frei bleibt.
@@ -453,6 +487,43 @@ function RechnungsEditor({
       toast(e instanceof Error ? e.message : "Umwandlung fehlgeschlagen.", true);
     } finally {
       setLade(false);
+    }
+  };
+
+  /** Gutschrift anlegen und direkt finalisieren (GoBD-Korrektur). */
+  const gutschriftAnlegen = async () => {
+    if (bearbeitungId === null) return;
+    setGutschriftLade(true);
+    try {
+      const body: Record<string, unknown> = {
+        art: gutschriftArt,
+        begruendung: gutschriftBegruendung.trim() || undefined,
+        notiz: gutschriftNotiz.trim() || undefined,
+      };
+      if (gutschriftArt === "TEIL") {
+        const pos = gutschriftPositionen
+          .filter((p) => p.beschreibung.trim().length > 0)
+          .map((p) => ({
+            beschreibung: p.beschreibung.trim(),
+            menge: Number(p.menge),
+            einzelpreis: Number(p.einzelpreis),
+            ustSatz: Number(p.ustSatz),
+          }));
+        if (pos.length === 0) throw new Error("Teil-Gutschrift braucht mindestens eine Position.");
+        body.positionen = pos;
+      }
+      const r = await api<{ id: number }>(`/api/rechnungen/${bearbeitungId}/gutschrift`, "POST", body);
+      await api<{ nummer: string }>(`/api/gutschriften/${r.id}/finalisieren`, "POST", {});
+      toast("Gutschrift finalisiert.");
+      setGutschriftOffen(false);
+      setGutschriftBegruendung("");
+      setGutschriftNotiz("");
+      setGutschriftPositionen([]);
+      setReloadZaehler((z) => z + 1);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Gutschrift fehlgeschlagen.", true);
+    } finally {
+      setGutschriftLade(false);
     }
   };
 
@@ -822,9 +893,48 @@ function RechnungsEditor({
                 ZUGFeRD
               </a>
             )}
+            {art === "RECHNUNG" && dokumentStatus !== "STORNIERT" && (
+              <Button
+                variante="sekundaer"
+                onClick={() => {
+                  setGutschriftPositionen([]);
+                  setGutschriftOffen(true);
+                }}
+              >
+                Gutschrift anlegen
+              </Button>
+            )}
           </>
         )}
       </div>
+
+      {gutschriften.length > 0 && (
+        <section className="rounded-2xl border border-line bg-surface p-3 shadow-card">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Gutschriften</p>
+          <ul className="divide-y divide-line/60">
+            {gutschriften.map((g) => (
+              <li key={g.id} className="flex items-center gap-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-medium text-ink">
+                    {g.nummer ?? "Entwurf"} — {g.art === "VOLL" ? "Voll-Gutschrift" : "Teil-Gutschrift"}
+                  </p>
+                  <p className="text-[11.5px] text-muted">
+                    {String(g.datum).slice(0, 10).split("-").reverse().join(".")} · {money(Number(g.brutto))}
+                    {g.begruendung ? ` · ${g.begruendung}` : ""}
+                  </p>
+                </div>
+                <StatusPill status={g.status} />
+                <a
+                  href={`/api/druck/gutschrift/${g.id}/pdf`}
+                  className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+                >
+                  PDF
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <BestaetigungsDialog
         offen={gate}
@@ -848,6 +958,112 @@ function RechnungsEditor({
         onPdfEmail={() => void versandPerEmail()}
         onPapier={() => void versandPapier()}
       />
+
+      <Dialog
+        offen={gutschriftOffen}
+        onSchliessen={() => setGutschriftOffen(false)}
+        titel="Gutschrift anlegen"
+        breite="sm:max-w-lg"
+      >
+        <div className="flex flex-col gap-3">
+          <Segmented
+            wert={gutschriftArt}
+            ariaLabel="Art der Gutschrift"
+            optionen={[
+              { wert: "VOLL", titel: "Voll (alles stornieren)" },
+              { wert: "TEIL", titel: "Teil (Korrektur)" },
+            ]}
+            onWaehle={(w) => setGutschriftArt(w === "VOLL" ? "VOLL" : "TEIL")}
+          />
+          <p className="text-[12px] text-muted">
+            {gutschriftArt === "VOLL"
+              ? "Alle Positionen werden übernommen — die Rechnung wird storniert."
+              : "Nur die korrigierten Positionen angeben — die Rechnung bleibt für den Rest offen."}
+          </p>
+          <Feld label="Begründung">
+            <input
+              className={eingabeKlasse}
+              value={gutschriftBegruendung}
+              placeholder="z. B. Rückgabe defektes Teil"
+              onChange={(e) => setGutschriftBegruendung(e.target.value)}
+            />
+          </Feld>
+          {gutschriftArt === "TEIL" && (
+            <div className="flex flex-col gap-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Korrigierte Positionen</p>
+              {gutschriftPositionen.map((p, i) => (
+                <div key={i} className="flex items-center gap-1.5">
+                  <input
+                    className={`${eingabeKlasse} flex-1`}
+                    value={p.beschreibung}
+                    placeholder="Leistung"
+                    onChange={(e) =>
+                      setGutschriftPositionen((ps) => ps.map((x, idx) => (idx === i ? { ...x, beschreibung: e.target.value } : x)))
+                    }
+                  />
+                  <input
+                    className={`${eingabeKlasse} w-14 text-right`}
+                    inputMode="decimal"
+                    value={p.menge}
+                    onChange={(e) =>
+                      setGutschriftPositionen((ps) => ps.map((x, idx) => (idx === i ? { ...x, menge: e.target.value } : x)))
+                    }
+                  />
+                  <input
+                    className={`${eingabeKlasse} w-24 text-right`}
+                    inputMode="decimal"
+                    value={p.einzelpreis}
+                    placeholder="Preis"
+                    onChange={(e) =>
+                      setGutschriftPositionen((ps) => ps.map((x, idx) => (idx === i ? { ...x, einzelpreis: e.target.value } : x)))
+                    }
+                  />
+                  <select
+                    className={`${eingabeKlasse} w-16`}
+                    value={p.ustSatz}
+                    onChange={(e) =>
+                      setGutschriftPositionen((ps) => ps.map((x, idx) => (idx === i ? { ...x, ustSatz: e.target.value } : x)))
+                    }
+                  >
+                    <option value="0">0 %</option>
+                    <option value="7">7 %</option>
+                    <option value="19">19 %</option>
+                  </select>
+                  <IconButton
+                    label="Zeile entfernen"
+                    icon={Trash2}
+                    onClick={() => setGutschriftPositionen((ps) => ps.filter((_, idx) => idx !== i))}
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                className="text-[12px] text-muted transition hover:text-ink"
+                onClick={() =>
+                  setGutschriftPositionen((ps) => [...ps, { beschreibung: "", menge: "1", einzelpreis: "", ustSatz: "19" }])
+                }
+              >
+                + Position
+              </button>
+            </div>
+          )}
+          <Feld label="Notiz">
+            <textarea
+              className={`${eingabeKlasse} min-h-[60px]`}
+              value={gutschriftNotiz}
+              onChange={(e) => setGutschriftNotiz(e.target.value)}
+            />
+          </Feld>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button variante="sekundaer" onClick={() => setGutschriftOffen(false)}>
+              Abbrechen
+            </Button>
+            <Button lade={gutschriftLade} onClick={() => void gutschriftAnlegen()}>
+              Anlegen & finalisieren
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </>
   );
 }

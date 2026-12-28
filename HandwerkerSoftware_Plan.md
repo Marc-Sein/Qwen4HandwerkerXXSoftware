@@ -682,7 +682,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 28.12.2026 — Software-Version 0.18.0 (Phase 1–9 + PDF-Druck + PWA-Frontend + Jahreswechsel-Nummernkontrolle + Ergebnis-KPIs + Kassenbuch implementiert).**
+**Stand: 28.12.2026 — Software-Version 0.19.0 (Phase 1–9 + PDF-Druck + PWA-Frontend + Jahreswechsel-Nummernkontrolle + Ergebnis-KPIs + Kassenbuch + Gutschrift + E-Rechnungs-Empfang + CAMT-Import + KI-Audit implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -690,12 +690,12 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 |---|---|
 | 1 — Grundsystem | **Implementiert** (Backend): Login/Rollen, DB + Migrationen, Kunden-Modul, Firmeneinstellungen/Einstellungen, Audit-Log, Event-Bus mit Transactional-Outbox, Nummern-Service — Tests grün |
 | 2 — Kalender | **Implementiert** (Backend): Termine mit Kundenverknüpfung, Zeitbereichs-Abfragen, Ampelsystem ereignisgesteuert (ROT=>GELB=>GRUEN über Outbox-Events; Farbe nie von Hand) |
-| 3 — Rechnungssystem | **Implementiert** (Backend): Entwurf vom Termin (n:m `rechnung_termin`), Positionen mit Live-Summen, Finalisierung mit transaktionssicherer Nummer + Snapshots (GoBD) + `RechnungFinalisiert`-Event; PDF/Druck + Gutschrift offen |
-| 4 — Zahlungssystem | **Implementiert** (Backend): CSV-Import mit Spalten-Erkennung, m:n-ZahlungsZuordnung (AUTO über Rechnungsnummer im Zweck; Betrags-Vorschlag mit Menschenbestätigung; manuell), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?", `ZahlungZugeordnet`-Event ans Ampelsystem; CAMT.052/FinTS + Erstattungs-Edge-Cases offen |
+| 3 — Rechnungssystem | **Implementiert** (Backend): Entwurf vom Termin (n:m `rechnung_termin`), Positionen mit Live-Summen, Finalisierung mit transaktionssicherer Nummer + Snapshots (GoBD) + `RechnungFinalisiert`-Event; PDF/Druck; 0.19.0: Gutschrift-Modul (VOLL/TEIL, GoBD-Korrektur nach Finalisierung, STORNIERT/KORRIGIERT, offene-Summe überall konsistent) |
+| 4 — Zahlungssystem | **Implementiert** (Backend): CSV-Import mit Spalten-Erkennung, m:n-ZahlungsZuordnung (AUTO über Rechnungsnummer im Zweck; Betrags-Vorschlag mit Menschenbestätigung; manuell), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?", `ZahlungZugeordnet`-Event ans Ampelsystem; 0.19.0: CAMT.052/053-Import (`parseCamt` + `POST /api/buchhaltung/camt-import`) + Erstattungs-Edge-Cases (negative Buchungen, Rückgabe nach Zahlung) |
 | 5 — Finanzübersicht | **Implementiert** (Backend): `/api/dashboard`-Aggregat (KPIs inkl. Ergebnis-KPIs nach Zu-/Ausfluss-Prinzip: Einnahmen/Ausgaben/Überschuss je Monat/Jahr, Auftragsbestand; überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden; rein lesend, ohne eigene Schreibpfade) |
-| 6 — Mahnwesen | **Implementiert** (Backend): 1-Monats-Regel-Scan (`RechnungUeberfaellig`), automatische Mahnvorschläge mit Textvorlagen, Mensch bestätigt (Stufe steigt), Zahlung => ERLEDIGT, Druckwarteschlange; echter Drucktreiber + PDF offen |
-| 7 — Steuer- & Export | **Implementiert** (Backend): CSV-Export für den Steuerberater (USt-Zusammenfassung + Rechnungsdetail, DATEV-fähig), ZUGFeRD/Factur-X-XML (EN16931) je finalisierter Rechnung, § 14 UStG-Prüfung vor dem Druck; E-Rechnungs-Empfang + PDF/A-3-Einbettung offen |
-| 8 — KI-Assistent | **Implementiert** (Backend): steckbarer LLM-Provider (OpenAI-kompatibel/Ollama/Stub), Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen), Agent-Schleife, Audit mit Akteur KI; Evaluation auf echtem Modell ausstehend |
+| 6 — Mahnwesen | **Implementiert** (Backend): 1-Monats-Regel-Scan (`RechnungUeberfaellig`), automatische Mahnvorschläge mit Textvorlagen, Mensch bestätigt (Stufe steigt), Zahlung => ERLEDIGT, Druckwarteschlange; 0.19.0: echtes Netzwerkdrucker-Ziel via `drucker_url`-Einstellung (PDF-POST) |
+| 7 — Steuer- & Export | **Implementiert** (Backend): CSV-Export für den Steuerberater (USt-Zusammenfassung + Rechnungsdetail, DATEV-fähig), ZUGFeRD/Factur-X-XML (EN16931) je finalisierter Rechnung, § 14 UStG-Prüfung vor dem Druck; 0.19.0: E-Rechnungs-Empfang (ZUGFeRD/Factur-X-Import + E-Mail-Anhang-Routing, GoBD-Original) + Schrift-Einbettung in allen PDFs (PDF/A-3-Vorstufe; strenge veraPDF-Validierung steht aus) |
+| 8 — KI-Assistent | **Implementiert** (Backend): steckbarer LLM-Provider (OpenAI-kompatibel/Ollama/Stub), Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen), Agent-Schleife, Audit mit Akteur KI; 0.19.0: KI-Audit-Log mit menschlicher Bestätigung von KI-Zahlungsvorschlägen + Evaluation-Harness (`scripts/ki-evaluation.ts`, 4/4 Fälle bestanden mit Subagent-Klon als LLM-Partner) |
 | 9 — E-Mail-Assistent | **Implementiert** (Backend): IMAP/SMTP als austauschbare Interfaces (imapflow/nodemailer, Stub ohne Konfiguration), regelbasierte Klassifikation, Zahlungsmails als Buchung uebernommen, Steuerberater-Entwurf mit Uebersicht offener Rechnungen; KI-Klassifikation als naechster Schritt offen |
 
 **Bauphasen (Kap. 12) — abgeschlossen:**
@@ -715,13 +715,19 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 - 12.3 Rechnung: Schritte 1–6 umgesetzt (Entwurfs-CRUD, Pre-fill aus Termin,
   Positionen + Live-Summen, Datenstruktur für Briefkopf, Finalisierung mit
   Nummernvergabe + Snapshots + Event); PDF-Layout/Druck als Schritt 6 erledigt
-  über das Modul „Druck" (PDF per pdfkit, echter Netzwerkdrucker offen).
-- Modul Buchhaltung (Phase 4; Kap. 12.4): Schritte 1–5 + 8 umgesetzt
+  über das Modul „Druck" (PDF per pdfkit, 0.19.0: Netzwerkdrucker-Ziel via
+  `drucker_url`). Gutschrift als GoBD-Korrektur nach Finalisierung umgesetzt
+  (0.19.0): VOLL/TEIL, eigene Nummerierung (`praefix_gutschrift`),
+  STORNIERT/KORRIGIERT-Status, offene-Summe überall konsistent, UI im
+  Rechnungs-Editor.
+- Modul Buchhaltung (Phase 4; Kap. 12.4): Schritte 1–8 umgesetzt
   (CSV-Upload append-only, Parsing mit Kopfzeilen-Erkennung, exakter Abgleich
   über Rechnungsnummer, Betrags-Vorschlag, Bestätigungs-Flow => BEZAHLT +
-  Termin gruen, manuelle Zuordnung). Schritt 6 (Erstattungen) teilweise:
-  Negative Betrage werden importiert, aber noch nicht bei der Zuordnung
-  beruecksichtigt; Schritt 7 (CAMT.053) offen.
+  Termin gruen, manuelle Zuordnung). 0.19.0: Schritt 6 (Erstattungen)
+  abgeschlossen (negative Buchungen mit Rechnungszuordnung als negative
+  Auto-Zuordnung; Rueckgabe nach Zahlung als eigene Buchung), Schritt 7
+  (CAMT.052/053-Import) umgesetzt (`parseCamt`, Doppel-Import-Schutz).
+  Zusaetzlich: E-Rechnungs-Empfang (Eingangsbelege-Modul mit GoBD-Original).
 - Modul Dashboard (Phase 5): umgesetzt — Aggregat-Endpoint mit KPI-Kacheln,
   Ueberfaellig- und Faellig-Bald-Listen, nicht zugeordnete Zahlungen und
   Kunden-Salden; rein lesend, mit Tests. 0.18.0: Ergebnis-KPIs (Einnahmen/
@@ -733,24 +739,37 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 - Modul Mahnwesen (Phase 6; Kap. 12.5): umgesetzt — 1-Monats-Regel-Scan,
   Mahnstufen mit Textvorlagen aus Einstellungen, Mensch bestätigt die Mahnung,
   Zahlung beendet die Mahnung (ERLEDIGT), Druckwarteschlange mit Statusprotokoll.
-  PDF-Rendering erledigt über das Modul „Druck"; echter Netzwerkdrucker offen.
-- Modul Export (Phase 7; Kap. 12.6): Schritte 1–2 umgesetzt (DATEV-fähiger
+  PDF-Rendering erledigt über das Modul „Druck"; 0.19.0: Netzwerkdrucker-Ziel
+  via `drucker_url`-Einstellung (PDF-POST an das Ziel, sonst Datei-Ablage).
+- Modul Export (Phase 7; Kap. 12.6): Schritte 1–3 umgesetzt (DATEV-fähiger
   CSV-Export fuer den Steuerberater; ZUGFeRD/Factur-X-XML nach EN16931 als
-  Download), dazu § 14 UStG-Pruefung als eigenes Modul-Endpoint. Schritt 3
-  (E-Rechnungs-Empfang: eingehendes ZUGFeRD parsen) offen; PDF/A-3-Einbettung
-  folgt als eigener Schritt (Druck-Modul steht, Einbettung noch offen).
-- Modul Druck (PDF-Erzeugung): umgesetzt — `GET /api/druck/rechnung/:id/pdf`
-  und `GET /api/druck/mahnung/:id/pdf` (pdfkit, Briefkopf aus Snapshots),
-  austauschbares `Druckziel`-Interface (aktuell PDF-Datei-Abgabe via
-  `DRUCK_AUSGABE`; Netzwerkdrucker/E-Mail/Portal später steckbar),
+  Download), dazu § 14 UStG-Pruefung als eigenes Modul-Endpoint. 0.19.0:
+  Schritt 3 (E-Rechnungs-Empfang) umgesetzt — ZUGFeRD/Factur-X als XML oder
+  PDF importierbar (zlib-Stream-Extraktion, da pdf-lib Anhänge nur schreiben
+  kann), EN16931-Standard UND eigenes Export-Format geparst, GoBD-Original
+  unveraendert als Base64; E-Mail-Anhaenge werden automatisch als
+  E-Rechnung geroutet. PDF/A-3: Schrift-Einbettung erledigt (Arial-TTF in
+  allen PDFs); strenge veraPDF-Validierung (XMP/ICC-Profil) steht aus.
+- Modul Druck (PDF-Erzeugung): umgesetzt — `GET /api/druck/rechnung/:id/pdf`,
+  `GET /api/druck/mahnung/:id/pdf` und `GET /api/druck/gutschrift/:id/pdf`
+  (pdfkit, Briefkopf aus Snapshots), austauschbares `Druckziel`-Interface,
   Consumer `POST /api/druck/arbeiten` mit Retry bis 3 Versuchen und
-  Statusprotokoll. Echter Netzwerkdrucker + ZUGFeRD-Einbettung in PDF/A-3 offen.
+  Statusprotokoll. 0.19.0: echtes Netzwerkdrucker-Ziel (`drucker_url` =>
+  PDF-POST an `httpDruckerZiel`), Arial-Schrift-Einbettung in allen PDFs
+  (metrisch zu Helvetica — Layout unveraendert, ~18-KB-Subsets).
 - Modul KI (Phase 8; Kap. 12.6): umgesetzt — Kernel-Dienst mit LLMProvider-
   Interface (OpenAI-kompatibel/Ollama/Stub), vier Kernel-Tools, Agent-Schleife,
-  Audit mit Akteur „KI"; Evaluation auf echtem Modell ausstehend.
+  Audit mit Akteur „KI". 0.19.0: KI-Audit-Log (`GET /api/ki/audit`) mit
+  menschlicher Bestätigung von KI-Zahlungsvorschlägen (UI im Assistenten);
+  Evaluation-Harness `scripts/ki-evaluation.ts` (`npm run ki:eval`) — 4/4
+  Faelle bestanden mit Subagent-Klon als LLM-Partner
+  (`docs/ki-evaluation-results.md`); echter externer LLM-Provider bleibt
+  Konfigurationsfrage.
 - Modul E-Mail (Phase 9; Kap. 12.8/4.10): umgesetzt — IMAP/SMTP-Interfaces
   (imapflow/nodemailer + Stub), regelbasierte Klassifikation, Zahlungsmails
-  als Buchung, Steuerberater-Entwurf; KI-Klassifikation offen.
+  als Buchung, Steuerberater-Entwurf; 0.19.0: eingehende Mails mit
+  E-Rechnung-Anhängen werden automatisch in die Buchhaltung geroutet
+  (Event `ERechnungEmpfangen`, Quellen-Tracking EMAIL); KI-Klassifikation offen.
 - 12.7 Kassenbuch: umgesetzt (0.18.0) — eigenes Buchungsmodul fuer Barzahlungen;
   schreibt in die gemeinsame `zahlung`-Tabelle (`quelle='KASSE'`), damit
   Dashboard, Euer-Export und Zahlungs-Zuordnung ohne Sonderfall davon sehen;
@@ -768,8 +787,11 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 
 **Bekannte Limits:** Docker-Compose-Stack ist lokal gebaut und getestet
 (app + postgres:17 + nginx, kompletter Arbeitsfluss verifiziert); der NAS-Build
-steht aus. PWA-Frontend als Browser-Oberfläche über alle Module (React/Vite),
-kein 2FA, kein Rate-Limiting (Prototype-Niveau, s. Doku Kap. 9).
+steht aus (Nutzer-Entscheidung 28.12.2026: zurueckgestellt). Steuerberater-Modus
+ebenfalls zurueckgestellt (gleiche Entscheidung). PWA-Frontend als
+Browser-Oberfläche über alle Module (React/Vite), kein 2FA, kein Rate-Limiting
+(Prototype-Niveau, s. Doku Kap. 9). Strenge PDF/A-3-Validierung (veraPDF) steht
+aus — Schrift-Einbettung ist erledigt.
 
 ---
 

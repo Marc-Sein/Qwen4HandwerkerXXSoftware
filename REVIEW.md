@@ -3,8 +3,9 @@
 Selbst gehostete Handwerker-Software: modularer Monolith (Kernel + austauschbare
 Module), Node ≥ 22.5 / TypeScript (ESM) / Fastify 5, PWA-Frontend via Vite,
 SQLite (Entwicklung/Test) bzw. PostgreSQL (NAS), Docker-Deployment.
-Stand: Version 0.18.0, Phasen 1–9 + Jahreswechsel-Nummernkontrolle +
-Ergebnis-KPIs + Kassenbuch implementiert (28.12.2026).
+Stand: Version 0.19.0, Phasen 1–9 + Jahreswechsel-Nummernkontrolle +
+Ergebnis-KPIs + Kassenbuch + Gutschrift + E-Rechnungs-Empfang + CAMT-Import +
+KI-Audit-Log implementiert (28.12.2026).
 
 ## Kernidee (Domäne)
 

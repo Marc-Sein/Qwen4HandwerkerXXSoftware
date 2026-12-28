@@ -168,6 +168,11 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
   const urlParams = new URLSearchParams(window.location.search);
   const [name, setName] = useState(urlParams.get("name") ?? "");
   const [passwort, setPasswort] = useState(urlParams.get("passwort") ?? "");
+  // Dev-Modus (Nutzer-Entscheidung 28.12.2026): Passwort voruebergehend
+  // entfallen — leere Anmeldung loggt den ersten ADMIN ein. Vor dem
+  // Release Pflicht-Checks wieder aktivieren (Server: devOhnePasswort).
+  const devOhnePasswort =
+    window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
   const [fehler, setFehler] = useState<string | null>(null);
   const [lade, setLade] = useState(false);
 
@@ -226,7 +231,7 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
             <input
               className={eingabeKlasse}
               autoComplete="username"
-              required
+              required={!devOhnePasswort}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -236,11 +241,17 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
               className={eingabeKlasse}
               type="password"
               autoComplete="current-password"
-              required
+              required={!devOhnePasswort}
               value={passwort}
               onChange={(e) => setPasswort(e.target.value)}
             />
           </Feld>
+          {devOhnePasswort && (
+            <p className="text-[11.5px] text-muted">
+              Entwicklungsmodus: Anmeldung ohne Passwort moeglich — leer lassen und auf
+              „Anmelden" klicken.
+            </p>
+          )}
           <Button type="submit" lade={lade}>
             Anmelden
           </Button>
