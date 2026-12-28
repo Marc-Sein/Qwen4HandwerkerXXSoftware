@@ -4,6 +4,64 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an „Keep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [0.18.0] - 2026-12-28
+
+### Hinzugefügt
+- **Jahreswechsel-Nummernkontrolle** (Plan Kap. 14, jährliche Wiederkehr):
+  `GET /api/nummern/kontrolle` (`src/kernel/numbering/kontrolle.ts`) prüft
+  das Jahres-Kontingent (neuer Zähler ab 01.01.), das Nummernformat, den
+  Jahresbezug (Nummer vs. `jahr`-Feld vs. Dokumentdatum) und Doppel-Nummern
+  quer durch Rechnung und Angebot. Ändert ein Dokument sein Datum in ein
+  anderes Jahr, wird die Nummer im neuen Jahr neu ausgegeben — bei Rechnung
+  und Angebot per PUT sowie als Sicherheitsnetz bei der Finalisierung
+  (altgemalte Nummern alter Jahre werden dann neu numeriert). Tests:
+  `test/jahreswechsel.test.ts` (Rollover der Kontingente, Re-Issue bei
+  Datumsänderung, Finalisierungs-Sicherheitsnetz, Befunde-Sortierung).
+- **Dashboard-Ergebnis-KPIs** (REVIEW-MEMO-0.16.0 §5 „Umsatz != Ergebnis"):
+  `/api/dashboard` liefert jetzt Einnahmen/Ausgaben/Überschuss je Monat und
+  Jahr nach Zu-/Ausfluss-Prinzip — dieselbe Quelle wie der EÜR-Export
+  (Tabelle `zahlung`; positive Buchungen = Einnahmen, negative = Ausgaben) —
+  sowie den Auftragsbestand (angenommene Angebote, noch nicht umgewandelt:
+  Anzahl + Summe). Frontend: entsprechende KPI-Kacheln auf dem Dashboard.
+  Bewusste Ehrlichkeit: ohne Bank-/Kassenbuch-Daten sind die Ergebnis-KPIs
+  leer — sie spiegeln Ist-Zuflüsse, nicht Rechnungs-Umsätze.
+- **Kassenbuch-Modul** (Plan Kap. 14): `GET/POST/DELETE /api/kassenbuch` —
+  Barzahlungen als eigenes Buchungsmodul. Entwurflich KEINE neue Tabelle:
+  Einträge schreiben in die gemeinsame `zahlung`-Tabelle
+  (`quelle='KASSE'`), damit Dashboard-Ergebnis-KPIs, EÜR-Export und
+  Zahlungs-Zuordnung („Wer hat bezahlt?") sie ohne Sonderfall sehen —
+  eine Quelle der Wahrheit (REVIEW-MEMO §6.5 „keine neuen Module" ist damit
+  im Geist erfüllt: keine eigene Tabelle, keine eigenen Events, nur eine
+  dünne API auf bestehender Infrastruktur). Betrag akzeptiert Zahl oder
+  deutschen String („178,50"); Minus = Ausgabe. Loeschen nur ohne
+  bestaetigte Zuordnung (409), Audit-Spur über
+  `KASSE_EINTRAG_ANGELEGT`/`KASSE_EINTRAG_GELOESCHT`. Frontend-Ansicht
+  „Kassenbuch" unter Finanzen (Einnahmen/Ausgaben/Kassenstand, Anlegen für
+  ADMIN). Tests: `test/kassenbuch.test.ts` (6).
+- **Integrations-Ketten-Test** (REVIEW-MEMO §6.1 „Integration vor Funktionen"):
+  `test/kette.test.ts` prüft die komplette Kette Kalender → Zeiterfassung →
+  Rechnung → Zahlung → Mahnwesen → Kundenakte → Dashboard in einem Test —
+  inkl. Ampel-Farben (ROT→GELB→GRUEN), Teilzahlung, CSV-Zahlung mit
+  Auto-Zuordnung, Restzahlung, Mahnstufen inkl. Audit, Doppel-Import-Schutz,
+  Kunden-Saldo-Konsistenz und Nummern-Kontrolle am Ende.
+
+### Geändert
+- **Mahnwesen**: Der Audit-Eintrag eines Mahnvorschlags passiert jetzt in
+  `createVorschlagFuerRechnung` (nicht mehr nur im HTTP-Route) — auch der
+  automatische Scan hinterlässt damit eine Audit-Spur
+  (`MAHNUNG_VORGESCHLAGEN`).
+- **Dashboard-Tests** verwenden jetzt Datums relativ zum heutigen Tag
+  (überleben den Jahreswechsel); der Bank-Test („unerreichbare Bank => 502")
+  bekommt ein explizites 20s-Timeout — DNS-Auflösung von `fints.invalid`
+  kann unter Parallel-Last die 5s-Defaultmarke sprengen (Flake-Härtung).
+
+### Known
+- Bei TEILBEZAHLT setzt das Ampelsystem den Termin trotzdem GRUEN
+  (bestehendes Verhalten, in `buchhaltung.test.ts`/`kalender.test.ts`
+  verankert): `ZahlungZugeordnet` färbt unconditional GRUEN. Beobachtung
+  für den Nutzer — Umstellung auf „GRUEN erst bei BEZAHLT" wäre eine
+  bewusste Verhaltensänderung.
+
 ## [0.17.0] - 2026-12-25
 
 ### Hinzugefügt

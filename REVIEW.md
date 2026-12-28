@@ -3,7 +3,8 @@
 Selbst gehostete Handwerker-Software: modularer Monolith (Kernel + austauschbare
 Module), Node ≥ 22.5 / TypeScript (ESM) / Fastify 5, PWA-Frontend via Vite,
 SQLite (Entwicklung/Test) bzw. PostgreSQL (NAS), Docker-Deployment.
-Stand: Version 0.16.0, Phasen 1–9 implementiert (23.12.2026).
+Stand: Version 0.18.0, Phasen 1–9 + Jahreswechsel-Nummernkontrolle +
+Ergebnis-KPIs + Kassenbuch implementiert (28.12.2026).
 
 ## Kernidee (Domäne)
 
@@ -20,8 +21,8 @@ Rechnungen.
   Rollen (ADMIN / NUR_LESEN), Audit-Log (append-only), Event-Bus mit
   Transactional-Outbox, Nummern-Service, Firmendaten/Einstellungen, CLI (migrate/seed).
 - `src/modules/` — Fachmodule (Kunden, Kalender mit ereignisgesteuertem Ampelsystem
-  ROT→GELB→GRUEN, Rechnung, Buchhaltung, Dashboard, Mahnwesen, Steuer/Export,
-  KI- und E-Mail-Assistent); Modul-Vertrag in `docs/ENTWICKLUNG.md`.
+  ROT→GELB→GRUEN, Rechnung, Buchhaltung, Kassenbuch, Dashboard, Mahnwesen,
+  Steuer/Export, KI- und E-Mail-Assistent); Modul-Vertrag in `docs/ENTWICKLUNG.md`.
 - `frontend/` — PWA (Vite), `public/` — Assets/Drucksachen, `migration/` — SQL-
   Migrationen, `deploy/` + `Dockerfile` + `docker-compose.yml` — NAS-Deployment,
   `test/` — Vitest-Suite, `scripts/` — Seed/Hilfen, `backups/` — Sicherungen.

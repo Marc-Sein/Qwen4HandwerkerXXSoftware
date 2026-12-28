@@ -1,4 +1,4 @@
-﻿# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
+# Handwerker-Software — Theoretisches Design, Wartungs- & Erweiterungsplan
 
 **Arbeitsname:** „HandwerksPro" (selbstgebaute Handwerker-Software)
 **Status:** Theoretisches Konzept / Planungsdokument — **Version 2.0 (technisch korrigiert nach externer Review)**
@@ -656,7 +656,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion — fertig: `/api/rechnungen` (Entwurf vom Termin, Kunden-Pre-fill, finale Nummer transaktionssicher via Kernel-Nummern-Service; PDF/Druck fehlt noch)
 - [x] Ampelsystem im Kalender (rot → gelb nach Rechnung, gelb → grün nach Zahlung) — fertig, ereignisgesteuert über die Outbox (`RechnungFinalisiert`, `ZahlungZugeordnet`)
 - [x] Modus „Wer hat bezahlt?" mit Kontoauszug-Abgleich — fertig für CSV (`/api/buchhaltung/*`, Abgleich über Rechnungsnummer im Zweck + Betrags-Vorschlag mit Bestätigung); CAMT.052/FinTS bleibt als steckbare Zahlungsquelle offen
-- [x] Dashboard mit Finanz-KPIs — fertig: `/api/dashboard` (KPI-Kacheln, überfällige + bald fällige Rechnungen, nicht zugeordnete Zahlungen, Kunden-Salden; rein lesend)
+- [x] Dashboard mit Finanz-KPIs — fertig: `/api/dashboard` (KPI-Kacheln, überfällige + bald fällige Rechnungen, nicht zugeordnete Zahlungen, Kunden-Salden; rein lesend). 0.18.0: zusätzlich Ergebnis-KPIs nach Zu-/Ausfluss-Prinzip (Einnahmen/Ausgaben/Überschuss je Monat und Jahr — dieselbe Quelle wie der EÜR-Export) und Auftragsbestand (angenommene Angebote, noch nicht umgewandelt)
 - [x] Mahnwesen-Automatik: 1-Monats-Regel — fertig: Scan meldet mahnfaellige Rechnungen (`RechnungUeberfaellig`), Mahnvorschlag mit Textvorlage, Mensch bestätigt, Zahlung beendet Mahnung; echter Drucktreiber/PDF offen
 - [x] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools — fertig: `src/kernel/ki/` (Provider-Interface + 4 Kernel-Tools) und Modul „KI" mit Agent-Schleife; Stub-Provider ohne Konfiguration, Evaluation auf echtem Ollama/Cloud-Modell ausstehend
 - [ ] Lokales Testmodell: Ollama auf dem NAS installieren, Qwen3.5 4B bewerten (Tempo + Tool-Calls)
@@ -666,7 +666,7 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] PDF-Erzeugung & Drucktest — fertig: `/api/druck/rechnung/:id/pdf` und `/api/druck/mahnung/:id/pdf` (pdfkit), Consumer `POST /api/druck/arbeiten` mit Retry bis 3 Versuchen; echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3 offen
 - [x] Backup-Automatisierung — fertig lokal: `scripts/backup.ps1` (pg_dump/SQLite-Kopie, Aufbewahrung) + `scripts/restore.ps1` (idempotent, Restore-Test via `-ZielDb` verifiziert); NAS-Ziel via `BACKUP_DIR` später einhängen, Hyper Backup/Offsite bleiben NAS-Aufgabe
 - [ ] LAN-Zugriff testen, danach VPN/Internet-Freigabe absichern
-- [ ] Jahreswechsel-Nummernkontrolle einplanen (01.01.)
+- [x] Jahreswechsel-Nummernkontrolle einplanen (01.01.) — fertig: `GET /api/nummern/kontrolle` prüft Kontingente, Nummernformat, Jahresbezug (Datum vs. Nummer vs. Zähler) und Doppel-Nummern über Rechnung/Angebot hinweg; Datumsänderung einer finalisierten Position issued die Nummer im neuen Jahr neu (auch als Sicherheitsnetz bei der Finalisierung); Tests in `test/jahreswechsel.test.ts`
 - [x] ZUGFeRD-Export für E-Rechnung vorbereiten — fertig: `/api/export/zugferd/:id` erzeugt EN16931-XML (Factur-X); PDF/A-3-Einbettung folgt mit dem Druck-Modul, Empfangs-Parsing offen
 - [x] ZahlungsZuordnung (m:n) statt direkter Zahlungsbindung — fertig (`zahlung_zuordnung`, AUTO/MANUELL, Bestätigung)
 - [x] Rechnungs-Snapshot bei Finalisierung (unveränderlich) — fertig (Kunde+Firma als JSON-Snapshots)
@@ -674,13 +674,13 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Druckwarteschlange (DruckAuftrag) — fertig als Tabelle + API (`/api/mahnwesen/:id/druckauftrag`, `/api/mahnwesen/druckauftraege`); echter Drucktreiber folgt mit dem Druck-Modul
 - [x] Rechtliches Validierungsmodul (§ 14 UStG) — fertig: `/api/export/validierung` prüft Pflichtangaben je finalisierter Rechnung (vor dem Druck anzeigbar)
 - [ ] Verfahrensdokumentation + IKS (GoBD)
-- [ ] Kassenbuch als separates Buchungsmodul
+- [x] Kassenbuch als separates Buchungsmodul — fertig: Modul „Kassenbuch" (`GET/POST/DELETE /api/kassenbuch`) schreibt Barzahlungen (positiv = Einnahme, negativ = Ausgabe) in die gemeinsame `zahlung`-Tabelle (`quelle='KASSE'`) — Dashboard-Ergebnis-KPIs, EÜR-Export und Zahlungs-Zuordnung sehen sie ohne Sonderfall (eine Quelle der Wahrheit); Loeschen nur ohne bestaetigte Zuordnung, Audit-Spur; Frontend-Ansicht „Kassenbuch"
 
 ---
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 22.12.2026 — Software-Version 0.11.1 (Phase 1–9 + PDF-Druck + PWA-Frontend implementiert).**
+**Stand: 28.12.2026 — Software-Version 0.18.0 (Phase 1–9 + PDF-Druck + PWA-Frontend + Jahreswechsel-Nummernkontrolle + Ergebnis-KPIs + Kassenbuch implementiert).**
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -690,7 +690,7 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 | 2 — Kalender | **Implementiert** (Backend): Termine mit Kundenverknüpfung, Zeitbereichs-Abfragen, Ampelsystem ereignisgesteuert (ROT=>GELB=>GRUEN über Outbox-Events; Farbe nie von Hand) |
 | 3 — Rechnungssystem | **Implementiert** (Backend): Entwurf vom Termin (n:m `rechnung_termin`), Positionen mit Live-Summen, Finalisierung mit transaktionssicherer Nummer + Snapshots (GoBD) + `RechnungFinalisiert`-Event; PDF/Druck + Gutschrift offen |
 | 4 — Zahlungssystem | **Implementiert** (Backend): CSV-Import mit Spalten-Erkennung, m:n-ZahlungsZuordnung (AUTO über Rechnungsnummer im Zweck; Betrags-Vorschlag mit Menschenbestätigung; manuell), Zahlungsstatus-Pflege, Modus „Wer hat bezahlt?", `ZahlungZugeordnet`-Event ans Ampelsystem; CAMT.052/FinTS + Erstattungs-Edge-Cases offen |
-| 5 — Finanzübersicht | **Implementiert** (Backend): `/api/dashboard`-Aggregat (KPIs, überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden; rein lesend, ohne eigene Schreibpfade) |
+| 5 — Finanzübersicht | **Implementiert** (Backend): `/api/dashboard`-Aggregat (KPIs inkl. Ergebnis-KPIs nach Zu-/Ausfluss-Prinzip: Einnahmen/Ausgaben/Überschuss je Monat/Jahr, Auftragsbestand; überfällige/bald fällige Rechnungen, offene Buchungen, Kunden-Salden; rein lesend, ohne eigene Schreibpfade) |
 | 6 — Mahnwesen | **Implementiert** (Backend): 1-Monats-Regel-Scan (`RechnungUeberfaellig`), automatische Mahnvorschläge mit Textvorlagen, Mensch bestätigt (Stufe steigt), Zahlung => ERLEDIGT, Druckwarteschlange; echter Drucktreiber + PDF offen |
 | 7 — Steuer- & Export | **Implementiert** (Backend): CSV-Export für den Steuerberater (USt-Zusammenfassung + Rechnungsdetail, DATEV-fähig), ZUGFeRD/Factur-X-XML (EN16931) je finalisierter Rechnung, § 14 UStG-Prüfung vor dem Druck; E-Rechnungs-Empfang + PDF/A-3-Einbettung offen |
 | 8 — KI-Assistent | **Implementiert** (Backend): steckbarer LLM-Provider (OpenAI-kompatibel/Ollama/Stub), Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen), Agent-Schleife, Audit mit Akteur KI; Evaluation auf echtem Modell ausstehend |
@@ -702,7 +702,11 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 - 12.2 Nummerierung: Schritte 1, 2, 4, 5 umgesetzt (Tabelle, transaktionssichere
   Vergabe mit Zeilen-Sperre, Jahreswechsel-Test, Audit-Anbindung); Schritt 3
   (UNIQUE auf `rechnung.nummer`) kommt mit Phase 3, Schritt 6 (Lückenlos-Testsuite)
-  teilweise durch den Atomicity-Test abgedeckt.
+  teilweise durch den Atomicity-Test abgedeckt. 0.18.0: Jahreswechsel-Nummernkontrolle
+  nachgereicht — `src/kernel/numbering/kontrolle.ts` + `GET /api/nummern/kontrolle`
+  (Kontingent je Jahr, Nummernformat, Jahresbezug, Doppel-Nummern quer durch
+  Rechnung/Angebot), Re-Issue bei Jahreswechsel der Datumsänderung (Rechnung und
+  Angebot, PUT + Finalisierungs-Sicherheitsnetz), Tests `test/jahreswechsel.test.ts`.
 - Modul Kalender (Phase 2; in Kap. 12 nicht separat aufgeführt): umgesetzt —
   Termine-CRUD, Zeitbereichs-Abfragen, Ampelsystem per Event-Abonnement
   (`RechnungFinalisiert`, `ZahlungZugeordnet`) mit Tests.
@@ -718,7 +722,12 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
   beruecksichtigt; Schritt 7 (CAMT.053) offen.
 - Modul Dashboard (Phase 5): umgesetzt — Aggregat-Endpoint mit KPI-Kacheln,
   Ueberfaellig- und Faellig-Bald-Listen, nicht zugeordnete Zahlungen und
-  Kunden-Salden; rein lesend, mit Tests.
+  Kunden-Salden; rein lesend, mit Tests. 0.18.0: Ergebnis-KPIs (Einnahmen/
+  Ausgaben/Ueberschuss je Monat und Jahr nach Zu-/Ausfluss-Prinzip, gleiche
+  Quelle wie der Euer-Export) und Auftragsbestand (angenommene Angebote,
+  nicht umgewandelt) ergänzend — Anforderung aus REVIEW-MEMO-0.16.0 §5
+  ("Umsatz != Ergebnis"), umgesetzt nachdem Phase 1–2 (Geld-Richtigkeit)
+  erledigt sind.
 - Modul Mahnwesen (Phase 6; Kap. 12.5): umgesetzt — 1-Monats-Regel-Scan,
   Mahnstufen mit Textvorlagen aus Einstellungen, Mensch bestätigt die Mahnung,
   Zahlung beendet die Mahnung (ERLEDIGT), Druckwarteschlange mit Statusprotokoll.
@@ -740,17 +749,25 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 - Modul E-Mail (Phase 9; Kap. 12.8/4.10): umgesetzt — IMAP/SMTP-Interfaces
   (imapflow/nodemailer + Stub), regelbasierte Klassifikation, Zahlungsmails
   als Buchung, Steuerberater-Entwurf; KI-Klassifikation offen.
-- 12.7 (Kassenbuch/Verfahrensdokumentation) offen.
+- 12.7 Kassenbuch: umgesetzt (0.18.0) — eigenes Buchungsmodul fuer Barzahlungen;
+  schreibt in die gemeinsame `zahlung`-Tabelle (`quelle='KASSE'`), damit
+  Dashboard, Euer-Export und Zahlungs-Zuordnung ohne Sonderfall davon sehen;
+  Verfahrensdokumentation bleibt offen.
+- Integration-Kette (Prinzip "Integration vor Funktionen", REVIEW-MEMO §6.1):
+  umgesetzt — `test/kette.test.ts` prueft die komplette Kette
+  Kalender → Zeiterfassung → Rechnung → Zahlung → Mahnwesen → Kundenakte →
+  Dashboard in einem Test, inklusive Ampel-Farben, Teilzahlung, CSV-Zahlung
+  mit Auto-Zuordnung, Mahnstufen und Nummern-Kontrolle am Ende.
 - 12.9 PWA-Frontend: umgesetzt (Public-Ordner `public/`: Login, Dashboard,
   Kunden, Termine mit Ampel, Rechnungen, Buchhaltung, Mahnwesen,
-  Firmendaten; Vanilla-JS mit Hash-Routing statt React — bewusst build-frei
-  gehalten; Service-Worker-Shell + Manifest; visueller Check gegen den
+  Firmendaten; inzwischen React/Vite (`frontend/`, Build nach `public/`),
+  Hash-Routing; Service-Worker-Shell + Manifest; visueller Check gegen den
   laufenden Stack).
 
 **Bekannte Limits:** Docker-Compose-Stack ist lokal gebaut und getestet
 (app + postgres:17 + nginx, kompletter Arbeitsfluss verifiziert); der NAS-Build
-steht aus. PWA-Frontend als Browser-Oberfläche über alle Modulen (Vanilla-JS), kein
-2FA, kein Rate-Limiting (Prototype-Niveau, s. Doku Kap. 9).
+steht aus. PWA-Frontend als Browser-Oberfläche über alle Module (React/Vite),
+kein 2FA, kein Rate-Limiting (Prototype-Niveau, s. Doku Kap. 9).
 
 ---
 

@@ -4,6 +4,18 @@
 **Anlass:** Externes Review (statische Quellcode-Prüfung) + eigene Verifikation gegen den Code
 **Status:** Abgeschlossen — **Phase 1–5 erledigt** (2026-12-25, Auslieferung als 0.17.0). Dieses Dokument bleibt die Grundlage für die Remaining-Arbeit.
 
+**Nachtrag 28.12.2026 (0.18.0):** Die drei offenen Punkte aus diesem Memo sind abgearbeitet:
+§5 "Umsatz != Ergebnis" → Dashboard zeigt jetzt Einnahmen/Ausgaben/Überschuss
+(Monat+Jahr, Zu-/Ausfluss-Prinzip, gleiche Quelle wie der EÜR-Export) und
+Auftragsbestand — umgesetzt, weil Phase 1–2 (Geld-Richtigkeit) erledigt sind.
+§6.1 "Integration vor Funktionen" → `test/kette.test.ts` prüft die komplette
+Kette Kalender → Zeiterfassung → Rechnung → Zahlung → Mahnwesen → Kundenakte →
+Dashboard in einem Test. Dazu die beiden Plan-Punkte Kap. 14:
+Jahreswechsel-Nummernkontrolle (`/api/nummern/kontrolle`, Re-Issue bei
+Datumsänderung, Tests) und das Kassenbuch-Modul (Barzahlungen in die
+gemeinsame `zahlung`-Tabelle, `quelle='KASSE'` — bewusst KEIN neues Domain-Modul
+mit eigener Tabelle/Events, sondern Konsolidierung auf einer Quelle, §6.5).
+
 ---
 
 ## 1. Kurzfazit: Ist das Review relevant?
