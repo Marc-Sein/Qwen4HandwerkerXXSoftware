@@ -24,7 +24,9 @@ import { FeldSheet } from "./Feld";
 
 const START_STUNDE = 6;
 const ENDE_STUNDE = 22;
-const STUNDEN_HOEHE = 56;
+// 96px pro Stunde => 24px pro Viertelstunde. Hoeheres Raster auf Nutzer-Wunsch
+// (28.12.2026): 15-Minuten-Slots werden dadurch klickbar und gut lesbar.
+const STUNDEN_HOEHE = 96;
 
 const WOCHE_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -159,6 +161,20 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
     });
   };
 
+  // Klick auf einen Tag (Monats- und Agenda-Ansicht): Ist der Tag frei, oeffnet
+  // sich direkt der Neue-Termin-Dialog mit diesem Tag (09:00) vorbelegt —
+  // Nutzer-Wunsch 28.12.2026. Sonst zeigt die Tagesliste. In der Zeitansicht
+  // oeffnet der Klick auf einen freien Slot bereits den Dialog (aufFreiKlick).
+  const tagOderNeu = (tag: string) => {
+    const liste = perTag.get(tag) ?? [];
+    if (admin && liste.length === 0) {
+      setVorbelegung({ tag, minute: 9 * 60 });
+      setBearbeitung("neu");
+    } else {
+      setTagDialog(tag);
+    }
+  };
+
   const verschieben = async (id: number, zielTag: string, zielMin: number | null) => {
     const quelle = termine.find((t) => t.id === id);
     if (!quelle) return;
@@ -261,7 +277,7 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
           zeiger={zeiger}
           perTag={perTag}
           admin={admin}
-          aufTagKlick={(tag) => setTagDialog(tag)}
+          aufTagKlick={tagOderNeu}
           aufVerschieben={verschieben}
         />
       ) : mobil ? (
@@ -269,7 +285,7 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
           tage={ansicht === "woche" ? [addTage(zeiger, -((zeiger.getDay() + 6) % 7)), ...Array.from({ length: 6 }, (_, i) => addTage(zeiger, -((zeiger.getDay() + 6) % 7) + i + 1))] : [zeiger]}
           perTag={perTag}
           admin={admin}
-          aufTagKlick={(tag) => setTagDialog(tag)}
+          aufTagKlick={tagOderNeu}
           aufTerminKlick={(t) => setFeldTermin(t)}
           aufVerschieben={verschieben}
         />
@@ -309,6 +325,14 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
             termin: String(t.id),
             titel: t.titel,
           });
+        }}
+        aufNeu={() => {
+          const tag = tagDialog;
+          setTagDialog(null);
+          if (tag) {
+            setVorbelegung({ tag, minute: 9 * 60 });
+            setBearbeitung("neu");
+          }
         }}
         onGeaendert={neuLaden}
       />
@@ -527,23 +551,27 @@ function ZeitAnsicht({
                 if (!id) return;
                 const minute =
                   START_STUNDE * 60 +
-                  Math.max(0, Math.min(21 * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 30) * 30));
+                  Math.max(0, Math.min(21 * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 15) * 15));
                 aufVerschieben(id, key, minute);
               }}
               onClick={(e) => {
                 if (e.target !== e.currentTarget || !admin) return;
                 const minute =
                   START_STUNDE * 60 +
-                  Math.max(0, Math.min(21 * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 30) * 30));
+                  Math.max(0, Math.min(21 * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 15) * 15));
                 aufFreiKlick(key, minute);
               }}
             >
-              {/* Stundenlinien */}
-              {Array.from({ length: ENDE_STUNDE - START_STUNDE }).map((_, i) => (
+              {/* Linien im 15-Minuten-Takt (Nutzer-Wunsch 28.12.2026); die
+                  Stundenlinie bleibt dunkler, die Viertelstunden hell. */}
+              {Array.from({ length: (ENDE_STUNDE - START_STUNDE) * 4 }).map((_, i) => (
                 <div
                   key={i}
-                  className="pointer-events-none absolute inset-x-0 border-t border-line/60"
-                  style={{ top: i * STUNDEN_HOEHE }}
+                  className={cx(
+                    "pointer-events-none absolute inset-x-0 border-t",
+                    i % 4 === 0 ? "border-line/60" : "border-line/25",
+                  )}
+                  style={{ top: (i * STUNDEN_HOEHE) / 4 }}
                 />
               ))}
               {key === heute && jetztMin >= START_STUNDE * 60 && jetztMin <= ENDE_STUNDE * 60 && (
@@ -669,6 +697,7 @@ function TagDialog({
   aufBearbeiten,
   aufAbsage,
   aufRechnung,
+  aufNeu,
   onGeaendert,
 }: {
   tag: string | null;
@@ -678,6 +707,7 @@ function TagDialog({
   aufBearbeiten: (t: Termin) => void;
   aufAbsage: (id: number) => void;
   aufRechnung: (t: Termin) => void;
+  aufNeu: () => void;
   onGeaendert: () => void;
 }) {
   const toast = useToast();
@@ -699,7 +729,14 @@ function TagDialog({
   return (
     <Dialog offen onSchliessen={onSchliessen} titel={`Termine am ${tag.slice(8, 10)}.${tag.slice(5, 7)}.${tag.slice(0, 4)}`}>
       {termine.length === 0 ? (
-        <p className="py-4 text-sm text-muted">Keine Termine an diesem Tag.</p>
+        <div className="flex flex-col items-center gap-3 py-4">
+          <p className="text-sm text-muted">Keine Termine an diesem Tag.</p>
+          {admin && (
+            <Button icon={Plus} onClick={aufNeu}>
+              Neuen Termin anlegen
+            </Button>
+          )}
+        </div>
       ) : (
         <ul className="flex flex-col gap-3">
           {termine.map((t) => (

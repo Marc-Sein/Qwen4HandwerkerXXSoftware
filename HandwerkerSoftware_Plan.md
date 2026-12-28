@@ -127,8 +127,8 @@ Jedes Modul ist ein eigenständiges Paket mit:
 
 Der Kalender ist die Startseite nach dem Login.
 
-- **Ansichten:** Monats-, Wochen-, Tagesansicht (Umschalter).
-- **Termin anlegen:** Kunde (aus Stammdaten oder Schnellanlage), Betreff, Adresse, Beschreibung, Dauer, Ort/Adresse des Einsatzorts.
+- **Ansichten:** Monats-, Wochen-, Tagesansicht (Umschalter). Das Zeitachsenraster der Wochen-/Tagesansicht läuft im **15-Minuten-Takt** (96 px pro Stunde — hohes, gut klickbares Raster, Nutzer-Entscheidung 28.12.2026); Klicks und Drag-&-Drop snappen auf 15 Minuten.
+- **Termin anlegen:** Kunde (aus Stammdaten oder Schnellanlage), Betreff, Adresse, Beschreibung, Dauer, Ort/Adresse des Einsatzorts. **Klick auf einen freien Slot** (Wochen-/Tagesansicht) bzw. **freien Tag** (Monats-/Agenda-Ansicht) öffnet direkt den Neuen-Termin-Dialog — Tag und Uhrzeit sind vorbelegt (Nutzer-Entscheidung 28.12.2026).
 - **Ampelsystem (Farben/Status):**
   - 🔴 **Rot** — Termin offen: noch keine Rechnung geschrieben.
   - 🟡 **Gelb** — Rechnung finalisiert/geschrieben: Zahlung noch nicht bestätigt.

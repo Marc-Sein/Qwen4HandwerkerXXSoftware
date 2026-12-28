@@ -64,6 +64,19 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   (überleben den Jahreswechsel); der Bank-Test („unerreichbare Bank => 502")
   bekommt ein explizites 20s-Timeout — DNS-Auflösung von `fints.invalid`
   kann unter Parallel-Last die 5s-Defaultmarke sprengen (Flake-Härtung).
+- **Terminkalender (Nutzer-Wunsch 28.12.2026)**: Die Wochen-/Tagesansicht
+  bekommt ein höheres, feineres Zeitachsenraster — 96 px pro Stunde (zuvor
+  56 px), Linien im 15-Minuten-Takt (Stundenlinie dunkler, Viertelstunden
+  hell), und Klicks sowie Drag-&-Drop snapen jetzt auf 15 Minuten (zuvor
+  30 Minuten). Ein Klick auf einen freien Slot öffnet den Neuen-Termin-Dialog
+  mit Tag und Uhrzeit vorbelegt; in der Monats- und der mobilen
+  Agenda-Ansicht öffnet ein Klick auf einen freien Tag direkt denselben
+  Dialog (zuvor: eine leere Tagesliste). Der leere Tages-Dialog bekommt
+  zusätzlich einen „Neuen Termin anlegen"-Button. Der Service-Worker-Cache
+  wurde auf v39 angehoben, damit das neue Frontend sofort ausgeliefert wird.
+- **Server-Fehler-Handler**: ehrliche Statuscodes — Fastify-Werfer (z. B.
+  kaputtes JSON => 400) behalten ihren Statuscode; nur echte interne Fehler
+  bleiben 500 (zuvor verdeckte der Handler alle Fehler mit 500).
 
 ## [0.17.0] - 2026-12-25
 
