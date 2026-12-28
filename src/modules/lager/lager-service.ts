@@ -37,6 +37,7 @@ export interface ArtikelEingabe {
   ekPreis?: number;
   uvpPreis?: number;
   mindestbestand?: number;
+  bestand?: number;
   benutzer: string;
 }
 
@@ -50,6 +51,7 @@ export interface ArtikelAenderung {
   ekPreis?: number;
   uvpPreis?: number;
   mindestbestand?: number;
+  bestand?: number;
   aktiv?: 0 | 1;
 }
 
@@ -71,7 +73,7 @@ export async function legeArtikelAn(db: Db, eingabe: ArtikelEingabe): Promise<{ 
       eingabe.ustSatz,
       eingabe.ekPreis ?? 0,
       eingabe.uvpPreis ?? 0,
-      0,
+      eingabe.bestand ?? 0,
       eingabe.mindestbestand ?? 0,
       1,
       eingabe.benutzer,
@@ -110,6 +112,7 @@ export async function aendereArtikel(db: Db, artikelId: number, aenderung: Artik
   if (aenderung.ekPreis !== undefined) set("ek_preis", aenderung.ekPreis);
   if (aenderung.uvpPreis !== undefined) set("uvp_preis", aenderung.uvpPreis);
   if (aenderung.mindestbestand !== undefined) set("mindestbestand", aenderung.mindestbestand);
+  if (aenderung.bestand !== undefined) set("bestand", aenderung.bestand);
   if (aenderung.aktiv !== undefined) set("aktiv", aenderung.aktiv);
   if (felder.length === 0) return;
 
@@ -224,6 +227,8 @@ export async function listeArtikeln(
     uvpBis?: number;
     minVon?: number;
     minBis?: number;
+    istVon?: number;
+    istBis?: number;
     ust?: number;
   } = {},
 ): Promise<Array<Record<string, unknown>>> {
@@ -258,6 +263,7 @@ export async function listeArtikeln(
   bereich("ek_preis", opt.ekVon, opt.ekBis);
   bereich("uvp_preis", opt.uvpVon, opt.uvpBis);
   bereich("mindestbestand", opt.minVon, opt.minBis);
+  bereich("bestand", opt.istVon, opt.istBis);
   if (opt.ust !== undefined && Number.isFinite(opt.ust)) {
     werte.push(opt.ust);
     bedingungen.push(`ust_satz = ${placeholderAt(db.dialect, werte.length)}`);

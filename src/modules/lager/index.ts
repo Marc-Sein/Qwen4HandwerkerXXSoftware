@@ -44,6 +44,7 @@ const ArtikelSchema = z.object({
   ekPreis: z.number().min(0).optional(),
   uvpPreis: z.number().min(0).optional(),
   mindestbestand: z.number().min(0).optional(),
+  bestand: z.number().min(0).optional(),
 });
 
 const AenderungSchema = z.object({
@@ -56,6 +57,7 @@ const AenderungSchema = z.object({
   ekPreis: z.number().min(0).optional(),
   uvpPreis: z.number().min(0).optional(),
   mindestbestand: z.number().min(0).optional(),
+  bestand: z.number().min(0).optional(),
   aktiv: z.union([z.literal(0), z.literal(1)]).optional(),
 });
 
@@ -134,6 +136,8 @@ export function registerLagerModul(app: FastifyInstance, ctx: ModulKontext): voi
       uvpBis: zahl(query.uvpBis),
       minVon: zahl(query.minVon),
       minBis: zahl(query.minBis),
+      istVon: zahl(query.istVon),
+      istBis: zahl(query.istBis),
       ust: query.ust !== undefined && query.ust !== "" ? zahl(query.ust) : undefined,
     });
   });

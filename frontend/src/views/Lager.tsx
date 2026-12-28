@@ -87,6 +87,7 @@ type Suchfelder = {
   ek: string;
   uvp: string;
   ust: string;
+  ist: string;
   min: string;
   lieferant: string;
   beschreibung: string;
@@ -100,6 +101,7 @@ const LEERE_FELDER: Suchfelder = {
   ek: "",
   uvp: "",
   ust: "19",
+  ist: "",
   min: "",
   lieferant: "",
   beschreibung: "",
@@ -133,8 +135,9 @@ const SUCHZEILEN: FeldDef[][] = [
   ],
   [
     { key: "ust", label: "USt-Satz (fest)", breite: "w-28" },
-    { key: "min", label: "Mindestbestand", inputMode: "numeric", breite: "w-28" },
-    { key: "lieferant", label: "Lieferant", maxLaenge: 200, breite: "flex-1" },
+    { key: "ist", label: "IST Bestand", inputMode: "numeric", breite: "w-28" },
+    { key: "min", label: "Sollbestand", inputMode: "numeric", breite: "w-28" },
+    { key: "lieferant", label: "Lieferant", maxLaenge: 200, breite: "flex-1 min-w-40" },
   ],
   [{ key: "beschreibung", label: "Beschreibung", maxLaenge: 1000, multiline: true, breite: "w-full" }],
 ];
@@ -187,6 +190,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
       else if (f.key === "ek") qs.set("ekVon", String(zahl(wert)));
       else if (f.key === "uvp") qs.set("uvpVon", String(zahl(wert)));
       else if (f.key === "min") qs.set("minVon", String(zahl(wert)));
+      else if (f.key === "ist") qs.set("istVon", String(zahl(wert)));
       else if (f.key === "ust") continue;
       else qs.set(f.key, wert);
     }
@@ -232,6 +236,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
       ek: a.ek_preis > 0 ? String(a.ek_preis) : "",
       uvp: a.uvp_preis > 0 ? String(a.uvp_preis) : "",
       ust: String(a.ust_satz),
+      ist: a.bestand > 0 ? String(a.bestand) : "",
       min: a.mindestbestand > 0 ? String(a.mindestbestand) : "",
       lieferant: a.lieferant ?? "",
       beschreibung: a.beschreibung ?? "",
@@ -250,6 +255,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
     ekPreis: zahl(felder.ek),
     uvpPreis: zahl(felder.uvp),
     mindestbestand: zahl(felder.min),
+    bestand: zahl(felder.ist),
   });
 
   /** "Neuer Artikel" ohne Popup: legt den Artikel direkt aus den Feldern an. */
@@ -292,6 +298,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
         ek_preis: d.ekPreis,
         uvp_preis: d.uvpPreis,
         mindestbestand: d.mindestbestand,
+        bestand: d.bestand,
       };
       setAuswahl((a) => (a && a.id === auswahl.id ? { ...a, ...merged } : a));
       setArtikeln((liste) => (liste ? liste.map((x) => (x.id === auswahl.id ? { ...x, ...merged } : x)) : liste));
@@ -397,7 +404,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
             </div>
             <p className="mt-2 text-[12.5px] text-muted">
               Jedes ausgefüllte Feld filtert die gesamte Datenbank (UND-Verknüpfung;
-              Preise und Mindestbestand filtern als Untergrenze). Klick auf einen
+              Preise, Bestände und Sollbestand filtern als Untergrenze). Klick auf einen
               Treffer rechts füllt die Felder zum Bearbeiten. "Neuer Artikel" legt
               direkt aus diesen Feldern an — Pflicht: SKU, Bezeichnung, Verkaufspreis.
             </p>
