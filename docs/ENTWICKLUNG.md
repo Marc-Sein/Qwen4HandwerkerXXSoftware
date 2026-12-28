@@ -192,6 +192,14 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | POST | `/api/kasse/vorgang/:id/abschliessen` | TSE-Flow (Start => Abschluss => Signatur festreiben); TSE-Fehler = 502, Zahlung gilt als NICHT abgeschlossen | ADMIN |
 | POST | `/api/kasse/vorgang/:id/abbrechen` | Vorgang abbrechen (OFFEN/TSE_GESTARTET => ABGEBROCHEN) | ADMIN |
 | GET | `/api/kasse/tse/status` | TSE-Status + Meldedaten (§ 146a Abs. 4 AO) | angemeldet |
+| GET | `/api/lager/artikel[?suche=&nurAktive=0]` | Artikel listen (Suche per SKU/Bezeichnung) | angemeldet |
+| POST | `/api/lager/artikel` | Artikel anlegen (SKU unique, doppeltes SKU = 409) | ADMIN |
+| GET | `/api/lager/artikel/:id` | Artikel-Details | angemeldet |
+| PUT | `/api/lager/artikel/:id` | Artikel ändern (aktiv=0 = archivieren, kein Löschen) | ADMIN |
+| GET | `/api/lager/artikel/:id/bewegungen` | Bestandsbewegungen eines Artikels | angemeldet |
+| POST | `/api/lager/bewegung` | Bewegung buchen (EINGANG/AUSGANG/KORREKTUR; kein Minusstand; Belegbezug Kasse/Rechnung möglich) | ADMIN |
+| GET | `/api/lager/bewegungen[?artikelId=]` | Bewegungen listen | angemeldet |
+| GET | `/api/lager/niedrig` | Artikel mit Bestand <= Mindestbestand | angemeldet |
 | POST | `/api/angebote` | Angebots-Entwurf (gleiches Blatt wie die Rechnung; `zeitUEbernahme` möglich) | ADMIN |
 | GET | `/api/angebote[?status=]` | Angebotsliste | angemeldet |
 | GET | `/api/angebote/:id` | Angebots-Details (Positionen, Termine, Umwandlung) | angemeldet |
@@ -248,7 +256,10 @@ Buchhaltung-Modul aktualisiert die offene-Summe-Beziehung) und
 E-Mail-Modul bei erkanntem E-Rechnung-Anhang; Consumer Buchhaltung-Modul legt
 den Eingangsbeleg an). Seit 0.20.0: `KassenVorgangAbgeschlossen`
 (`{ vorgangId, uuid, brutto }`, Producer Kasse-Modul bei erfolgreichem
-TSE-Abschluss; Consumer folgen in späteren Phasen z. B. Kassenbuch/Dedup).
+TSE-Abschluss; Consumer folgen in späteren Phasen z. B. Kassenbuch/Dedup) und
+`LagerBewegungGebucht` (`{ bewegungId, artikelId, typ, menge, bestand,
+referenzTyp, referenzId }`, Producer Lager-Modul bei jeder Buchung; Consumer
+z. B. Kasse fuer automatischen Abbuch bei Verkauf).
 Weitere Producer-Module andocken ohne Umbau —
 ereignisgesteuert nach Plan Kap. 3.1.
 

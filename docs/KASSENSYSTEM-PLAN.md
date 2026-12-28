@@ -82,13 +82,23 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   `lager_bewegung`), Events, CRUD für den Artikelstamm (Bezeichnung,
   Beschreibung, Verkaufspreis, USt-Satz, Bestand, Mindestbestand,
   optional Barcode). Dienstleistungen bleiben Positions-Texte ohne
-  Bestand.
+  Bestand. — **ERLEDIGT (Stand Rev. 3):** Modul `src/modules/lager`
+  (Migration `0001_lager`, Event `LagerBewegungGebucht`, Routes
+  `/api/lager/*`, Tests `test/lager.test.ts`). Barcode bleibt offen
+  (Positionen-Texte ohne Bestand wie geplant).
 - 1.2 **Lager-Bewegungen:** Wareneingang (manuell), Warenausgang,
   Bestandsabgleich + Unterbestand-Warnung. Kassen-Verkauf bucht den
   Bestand ab (Event aus Phase 2), Storno/Rückerstattung bucht ihn zurück.
+  — **TEILWEISE (Rev. 3):** manuelle Bewegungen (Eingang/Ausgang/
+  Korrektur mit Begruendung + Referenz Kasse/Rechnung), Minusstand-
+  Sperre, `/api/lager/niedrig` (Unterbestand-Warnung), Archivierung
+  (aktiv=0). Offen: Kassen-Verkauf bucht automatisch ab (Phase 1.5),
+  Storno/Rückerstattung bucht zurueck (Phase 3).
 - 1.3 Kasse-Modul-Gerüst: Migrationen (`kasse_vorgang`,
   `kasse_position`, `kasse_zahlung`, `kasse_tagesabschluss`), Events
-  (KassenVorgangAbgeschlossen), Stub-TSE.
+  (KassenVorgangAbgeschlossen), Stub-TSE. — **ERLEDIGT (Rev. 3):**
+  alle genannten Tabellen bis auf `kasse_tagesabschluss` (kommt mit
+  Phase 1.9), Events + Stub-TSE vorhanden; siehe CHANGELOG 0.20.0.
 - 1.4 Kassenmaske: Artikel aus dem Lager wählen, Positionen, Summe,
   Zahlungsart, Kunde/anonym.
 - 1.5 Rechnungszahlung über die Kasse: Verknüpfung mit `rechnung` +

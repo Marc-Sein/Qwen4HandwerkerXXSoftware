@@ -17,6 +17,7 @@ import { kiModul } from "../../modules/ki/index.js";
 import { emailModul } from "../../modules/email/index.js";
 import { dashboardModul } from "../../modules/dashboard/index.js";
 import { kasseModul } from "../../modules/kasse/index.js";
+import { lagerModul } from "../../modules/lager/index.js";
 
 const db = await createDb({
   databaseUrl: process.env.DATABASE_URL,
@@ -38,6 +39,7 @@ const migrationen = [
   ...emailModul.migrationen,
   ...dashboardModul.migrationen,
   ...kasseModul.migrationen,
+  ...lagerModul.migrationen,
 ];
 
 const angewendet = await runMigrations(db, migrationen);

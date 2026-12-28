@@ -1,0 +1,249 @@
+/**
+ * Lager-Service: Artikel-Verwaltung + Bestandsfuehrung.
+ *
+ * Grundregel: Der Bestand in `artikel` ist der kumulierte Stand aller
+ * `lager_bewegung`-Eintraege — Bewegungen sind append-only (GoBD),
+ * der Artikel wird nie geloescht (aktiv=0 = archiviert).
+ *
+ * Bewegungstypen:
+ *   EINGANG   — Bestand + menge (z. B. Einkauf, Retoure)
+ *   AUSGANG   — Bestand - menge (z. B. Verkauf ueber Kasse/Rechnung)
+ *   KORREKTUR — Bestand += menge (menge darf negativ sein; Inventur)
+ */
+import type { Db } from "../../kernel/db/driver.js";
+import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { logAudit } from "../../kernel/audit/audit.js";
+import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
+
+export type BewegungTyp = "EINGANG" | "AUSGANG" | "KORREKTUR";
+export type ReferenzTyp = "" | "KASSE" | "RECHNUNG" | "MANUELL";
+
+/** Fachlicher Fehler (Bestand zu niedrig, Artikel nicht aktiv, ...). */
+export class LagerFehler extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LagerFehler";
+  }
+}
+
+export interface ArtikelEingabe {
+  sku: string;
+  bezeichnung: string;
+  beschreibung?: string;
+  kategori?: string;
+  verkaufspreis: number;
+  ustSatz: number;
+  mindestbestand?: number;
+  benutzer: string;
+}
+
+export interface ArtikelAenderung {
+  bezeichnung?: string;
+  beschreibung?: string;
+  kategori?: string;
+  verkaufspreis?: number;
+  ustSatz?: number;
+  mindestbestand?: number;
+  aktiv?: 0 | 1;
+}
+
+export async function legeArtikelAn(db: Db, eingabe: ArtikelEingabe): Promise<{ id: number; sku: string }> {
+  const sku = eingabe.sku.trim();
+  if (sku.length === 0) throw new LagerFehler("sku darf nicht leer sein");
+  const jetzt = nowIso();
+  const inserted = await db.one<{ id: number }>(
+    `INSERT INTO artikel (sku, bezeichnung, beschreibung, kategori, verkaufspreis, ust_satz, bestand, mindestbestand, aktiv, erstellt_von, erstellt_am)
+     VALUES (${placeholders(db.dialect, 11)})
+     RETURNING id`,
+    [
+      sku,
+      eingabe.bezeichnung.trim(),
+      eingabe.beschreibung ?? "",
+      eingabe.kategori ?? "",
+      eingabe.verkaufspreis,
+      eingabe.ustSatz,
+      0,
+      eingabe.mindestbestand ?? 0,
+      1,
+      eingabe.benutzer,
+      jetzt,
+    ],
+  );
+  const id = inserted?.id ?? 0;
+  await logAudit(db, {
+    benutzer: eingabe.benutzer,
+    aktion: "ARTIKEL_ANGELEGT",
+    objekt: `artikel:${id}`,
+    detail: { sku, bezeichnung: eingabe.bezeichnung, verkaufspreis: eingabe.verkaufspreis },
+  });
+  return { id, sku };
+}
+
+export async function aendereArtikel(db: Db, artikelId: number, aenderung: ArtikelAenderung, wer: string): Promise<void> {
+  const existiert = await db.one<{ id: number; aktiv: number }>(
+    `SELECT id, aktiv FROM artikel WHERE id = ${placeholderAt(db.dialect, 1)}`,
+    [artikelId],
+  );
+  if (!existiert) throw new LagerFehler("Artikel nicht gefunden");
+
+  const felder: string[] = [];
+  const werte: unknown[] = [];
+  const set = (spalte: string, wert: unknown) => {
+    felder.push(`${spalte} = ${placeholderAt(db.dialect, werte.length + 1)}`);
+    werte.push(wert);
+  };
+  if (aenderung.bezeichnung !== undefined) set("bezeichnung", aenderung.bezeichnung.trim());
+  if (aenderung.beschreibung !== undefined) set("beschreibung", aenderung.beschreibung);
+  if (aenderung.kategori !== undefined) set("kategori", aenderung.kategori);
+  if (aenderung.verkaufspreis !== undefined) set("verkaufspreis", aenderung.verkaufspreis);
+  if (aenderung.ustSatz !== undefined) set("ust_satz", aenderung.ustSatz);
+  if (aenderung.mindestbestand !== undefined) set("mindestbestand", aenderung.mindestbestand);
+  if (aenderung.aktiv !== undefined) set("aktiv", aenderung.aktiv);
+  if (felder.length === 0) return;
+
+  felder.push(`geaendert_am = ${placeholderAt(db.dialect, werte.length + 1)}`);
+  werte.push(nowIso(), artikelId);
+  await db.run(`UPDATE artikel SET ${felder.join(", ")} WHERE id = ${placeholderAt(db.dialect, werte.length)}`, werte);
+  await logAudit(db, {
+    benutzer: wer,
+    aktion: "ARTIKEL_GEANDERT",
+    objekt: `artikel:${artikelId}`,
+    detail: aenderung,
+  });
+}
+
+/**
+ * Lager-Bewegung buchen: bewegt den Bestand und schreibt die Bewegung
+ * (append-only). AUSGANG mit zu wenig Bestand => Fehler (kein Minusstand).
+ * KORREKTUR darf negativ sein (Inventur).
+ */
+export async function bucheLagerBewegung(
+  db: Db,
+  eingabe: {
+    artikelId: number;
+    typ: BewegungTyp;
+    menge: number;
+    grund?: string;
+    referenzTyp?: ReferenzTyp;
+    referenzId?: number | null;
+    notiz?: string;
+    benutzer: string;
+  },
+): Promise<{ id: number; bestand: number }> {
+  const artikel = await db.one<{ id: number; aktiv: number; bestand: number | string; bezeichnung: string }>(
+    `SELECT id, aktiv, bestand, bezeichnung FROM artikel WHERE id = ${placeholderAt(db.dialect, 1)}`,
+    [eingabe.artikelId],
+  );
+  if (!artikel) throw new LagerFehler("Artikel nicht gefunden");
+  if (!artikel.aktiv) throw new LagerFehler(`Artikel "${artikel.bezeichnung}" ist archiviert`);
+
+  const menge = eingabe.menge;
+  if (eingabe.typ !== "KORREKTUR" && menge <= 0) {
+    throw new LagerFehler("menge muss positive sein (Eingang/Ausgang)");
+  }
+  if (eingabe.typ === "KORREKTUR" && menge === 0) {
+    throw new LagerFehler("Korrektur braucht eine Menge != 0");
+  }
+
+  const delta = eingabe.typ === "AUSGANG" ? -menge : menge;
+  const alterBestand = Number(artikel.bestand);
+  const neuerBestand = alterBestand + delta;
+  if (neuerBestand < 0) {
+    throw new LagerFehler(`Bestand reicht nicht: ${alterBestand} - ${menge} waere ${neuerBestand}`);
+  }
+
+  const jetzt = nowIso();
+  return db.transaction(async (tx) => {
+    const inserted = await tx.one<{ id: number }>(
+      `INSERT INTO lager_bewegung (artikel_id, typ, menge, grund, referenz_typ, referenz_id, notiz, benutzer, erstellt_am)
+       VALUES (${placeholders(tx.dialect, 9)})
+       RETURNING id`,
+      [
+        eingabe.artikelId,
+        eingabe.typ,
+        menge,
+        eingabe.grund ?? "",
+        eingabe.referenzTyp ?? "",
+        eingabe.referenzId ?? null,
+        eingabe.notiz ?? "",
+        eingabe.benutzer,
+        jetzt,
+      ],
+    );
+    await tx.run(
+      `UPDATE artikel SET bestand = ${placeholderAt(tx.dialect, 1)}, geaendert_am = ${placeholderAt(tx.dialect, 2)} WHERE id = ${placeholderAt(tx.dialect, 3)}`,
+      [neuerBestand, jetzt, eingabe.artikelId],
+    );
+    await enqueueEvent(tx, EVENTS.LAGER_BEWEGUNG_GEBUCHT, {
+      bewegungId: inserted?.id ?? 0,
+      artikelId: eingabe.artikelId,
+      typ: eingabe.typ,
+      menge,
+      bestand: neuerBestand,
+      referenzTyp: eingabe.referenzTyp ?? "",
+      referenzId: eingabe.referenzId ?? null,
+    });
+    await logAudit(tx, {
+      benutzer: eingabe.benutzer,
+      aktion: `LAGER_${eingabe.typ}_GEBUCHT`,
+      objekt: `artikel:${eingabe.artikelId}`,
+      detail: { menge, grund: eingabe.grund ?? "", bestand: neuerBestand },
+    });
+    return { id: inserted?.id ?? 0, bestand: neuerBestand };
+  });
+}
+
+export async function listeArtikeln(
+  db: Db,
+  opt: { suche?: string; nurAktive?: boolean } = {},
+): Promise<Array<Record<string, unknown>>> {
+  const bedingungen: string[] = [];
+  const werte: unknown[] = [];
+  if (opt.nurAktive !== false) bedingungen.push("aktiv = 1");
+  if (opt.suche && opt.suche.trim().length > 0) {
+    const escaped = opt.suche.trim().replace(/[\\%_]/g, (m) => `\\${m}`);
+    werte.push(`%${escaped}%`);
+    bedingungen.push(`(sku LIKE ${placeholderAt(db.dialect, 1)} ESCAPE '\\' OR bezeichnung LIKE ${placeholderAt(db.dialect, 2)} ESCAPE '\\')`);
+    werte.push(`%${escaped}%`);
+  }
+  const where = bedingungen.length > 0 ? `WHERE ${bedingungen.join(" AND ")}` : "";
+  return db.all(
+    `SELECT id, sku, bezeichnung, beschreibung, kategori, verkaufspreis, ust_satz,
+            bestand, mindestbestand, aktiv, erstellt_am, geaendert_am
+     FROM artikel ${where}
+     ORDER BY bezeichnung, sku
+     LIMIT 500`,
+    werte,
+  );
+}
+
+export async function holeArtikel(db: Db, artikelId: number): Promise<Record<string, unknown> | null> {
+  return db.one(
+    `SELECT id, sku, bezeichnung, beschreibung, kategori, verkaufspreis, ust_satz,
+            bestand, mindestbestand, aktiv, erstellt_von, erstellt_am, geaendert_am
+     FROM artikel WHERE id = ${placeholderAt(db.dialect, 1)}`,
+    [artikelId],
+  );
+}
+
+export async function holeBewegungen(
+  db: Db,
+  artikelId: number,
+): Promise<Array<Record<string, unknown>>> {
+  return db.all(
+    `SELECT id, artikel_id, typ, menge, grund, referenz_typ, referenz_id, notiz, benutzer, erstellt_am
+     FROM lager_bewegung WHERE artikel_id = ${placeholderAt(db.dialect, 1)}
+     ORDER BY id DESC LIMIT 500`,
+    [artikelId],
+  );
+}
+
+/** Artikel mit Bestand <= Mindestbestand (nur aktive). */
+export async function holeNiedrigerBestand(db: Db): Promise<Array<Record<string, unknown>>> {
+  return db.all(
+    `SELECT id, sku, bezeichnung, verkaufspreis, bestand, mindestbestand
+     FROM artikel WHERE aktiv = 1 AND bestand <= mindestbestand
+     ORDER BY (bestand - mindestbestand), bezeichnung
+     LIMIT 200`,
+  );
+}

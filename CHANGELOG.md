@@ -33,6 +33,18 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Tests: `test/kasse.test.ts` (10 Tests: Flow, Idempotenz 409, Summen-Check,
   Abbruch, TSE-Fehlerpfad, Wiederherstellung, ProcessData-Format,
   Swissbit-Protokoll-Helfer, Status-Endpunkt). Gesamtsuite: 186 Tests.
+- **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
+  `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
+  Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und
+  `lager_bewegung` (append-only: EINGANG/AUSGANG/KORREKTUR mit Begruendung,
+  optional Belegbezug Kasse/Rechnung, Benutzer). Grundregel: Bestand ist der
+  kumulierte Stand der Bewegungen; Artikel werden nie geloescht
+  (aktiv=0 = archiviert); kein Minusstand bei Ausgang. Event
+  `LagerBewegungGebucht`. Routes: GET/POST `/api/lager/artikel`,
+  GET/PUT `/api/lager/artikel/:id`, GET `/api/lager/artikel/:id/bewegungen`,
+  POST `/api/lager/bewegung`, GET `/api/lager/bewegungen`,
+  GET `/api/lager/niedrig` (Unterbestand-Warnung). Tests:
+  `test/lager.test.ts` (9 Tests). Gesamtsuite: 195 Tests.
 
 ## [0.19.0] - 2026-12-28
 

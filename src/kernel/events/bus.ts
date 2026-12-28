@@ -18,6 +18,8 @@ export const EVENTS = {
   E_RECHNUNG_EMPFANGEN: "ERechnungEmpfangen",
   /** Kassen-Vorgang finalisiert (Kasse-Modul): TSE-transaktion abgeschlossen. */
   KASSEN_VORGANG_ABGESCHLOSSEN: "KassenVorgangAbgeschlossen",
+  /** Lager-Buchung gebucht (Lager-Modul): Bestand eines Artikels geaendert. */
+  LAGER_BEWEGUNG_GEBUCHT: "LagerBewegungGebucht",
 } as const;
 
 export type EventTyp = (typeof EVENTS)[keyof typeof EVENTS];

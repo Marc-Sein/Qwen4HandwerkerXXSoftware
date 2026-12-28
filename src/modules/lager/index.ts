@@ -1,0 +1,181 @@
+/**
+ * Modul "Lager" — Routen um den Lager-Service.
+ *
+ * - GET    /api/lager/artikel[?suche=&nurAktive=0]  — Artikel listen
+ * - POST   /api/lager/artikel                       — Artikel anlegen
+ * - GET    /api/lager/artikel/:id                   — Artikel-Details
+ * - PUT    /api/lager/artikel/:id                   — Artikel ändern (aktiv=0 = archivieren)
+ * - GET    /api/lager/artikel/:id/bewegungen        — Bestandsbewegungen
+ * - POST   /api/lager/bewegung                      — Bewegung buchen (Eingang/Ausgang/Korrektur)
+ * - GET    /api/lager/bewegungen[?artikelId=]       — Bewegungen listen
+ * - GET    /api/lager/niedrig                       — Artikel unter Mindestbestand
+ */
+import { z } from "zod";
+import type { FastifyInstance } from "fastify";
+import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
+import manifest from "./module.json" with { type: "json" };
+import * as m0001 from "./migrations/0001_lager.js";
+import {
+  LagerFehler,
+  aendereArtikel,
+  bucheLagerBewegung,
+  holeArtikel,
+  holeBewegungen,
+  holeNiedrigerBestand,
+  legeArtikelAn,
+  listeArtikeln,
+  type BewegungTyp,
+  type ReferenzTyp,
+} from "./lager-service.js";
+
+const UstSatzSchema = z.union([z.literal(0), z.literal(5), z.literal(7), z.literal(19)]);
+
+const ArtikelSchema = z.object({
+  sku: z.string().min(1).max(100),
+  bezeichnung: z.string().min(1).max(200),
+  beschreibung: z.string().max(2000).optional(),
+  kategori: z.string().max(100).optional(),
+  verkaufspreis: z.number().min(0),
+  ustSatz: UstSatzSchema,
+  mindestbestand: z.number().min(0).optional(),
+});
+
+const AenderungSchema = z.object({
+  bezeichnung: z.string().min(1).max(200).optional(),
+  beschreibung: z.string().max(2000).optional(),
+  kategori: z.string().max(100).optional(),
+  verkaufspreis: z.number().min(0).optional(),
+  ustSatz: UstSatzSchema.optional(),
+  mindestbestand: z.number().min(0).optional(),
+  aktiv: z.union([z.literal(0), z.literal(1)]).optional(),
+});
+
+const BewegungSchema = z.object({
+  artikel_id: z.number().int().positive(),
+  typ: z.enum(["EINGANG", "AUSGANG", "KORREKTUR"]),
+  menge: z.number(),
+  grund: z.string().max(200).optional(),
+  referenz_typ: z.enum(["", "KASSE", "RECHNUNG", "MANUELL"]).optional(),
+  referenz_id: z.number().int().positive().nullable().optional(),
+  notiz: z.string().max(2000).optional(),
+});
+
+export function registerLagerModul(app: FastifyInstance, ctx: ModulKontext): void {
+  const { db } = ctx;
+
+  app.get("/api/lager/artikel", async (req) => {
+    const query = req.query as { suche?: string; nurAktive?: string };
+    return listeArtikeln(db, {
+      suche: typeof query.suche === "string" ? query.suche : undefined,
+      nurAktive: query.nurAktive !== "0",
+    });
+  });
+
+  app.post("/api/lager/artikel", async (req, reply) => {
+    const parsed = ArtikelSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "sku, bezeichnung, verkaufspreis, ustSatz erforderlich" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+    try {
+      return reply.code(201).send(await legeArtikelAn(db, { ...parsed.data, benutzer: wer }));
+    } catch (err) {
+      if (err instanceof LagerFehler) return reply.code(400).send({ fehler: err.message });
+      // Unique-Constraint (SKU doppelt)
+      if (err instanceof Error && /unique/i.test(err.message)) {
+        return reply.code(409).send({ fehler: `SKU "${parsed.data.sku}" existiert bereits` });
+      }
+      throw err;
+    }
+  });
+
+  app.get<{ Params: { id: string } }>("/api/lager/artikel/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const artikel = await holeArtikel(db, id);
+    if (!artikel) return reply.code(404).send({ fehler: "Artikel nicht gefunden" });
+    return artikel;
+  });
+
+  app.put<{ Params: { id: string } }>("/api/lager/artikel/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const parsed = AenderungSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "mindestens ein Feld zum Aendern erforderlich" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+    try {
+      await aendereArtikel(db, id, parsed.data, wer);
+      return { geaendert: true, id };
+    } catch (err) {
+      if (err instanceof LagerFehler) return reply.code(404).send({ fehler: err.message });
+      throw err;
+    }
+  });
+
+  app.get<{ Params: { id: string } }>("/api/lager/artikel/:id/bewegungen", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const artikel = await holeArtikel(db, id);
+    if (!artikel) return reply.code(404).send({ fehler: "Artikel nicht gefunden" });
+    return holeBewegungen(db, id);
+  });
+
+  app.post("/api/lager/bewegung", async (req, reply) => {
+    const parsed = BewegungSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "artikel_id, typ (EINGANG/AUSGANG/KORREKTUR) und menge erforderlich" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+    try {
+      return reply.code(201).send(
+        await bucheLagerBewegung(db, {
+          artikelId: parsed.data.artikel_id,
+          typ: parsed.data.typ as BewegungTyp,
+          menge: parsed.data.menge,
+          grund: parsed.data.grund,
+          referenzTyp: (parsed.data.referenz_typ ?? "") as ReferenzTyp,
+          referenzId: parsed.data.referenz_id ?? null,
+          notiz: parsed.data.notiz,
+          benutzer: wer,
+        }),
+      );
+    } catch (err) {
+      if (err instanceof LagerFehler) return reply.code(409).send({ fehler: err.message });
+      throw err;
+    }
+  });
+
+  app.get("/api/lager/bewegungen", async (req) => {
+    const query = req.query as { artikelId?: string };
+    const artikelId = Number(query.artikelId);
+    if (Number.isInteger(artikelId) && artikelId > 0) {
+      return holeBewegungen(db, artikelId);
+    }
+    return db.all(
+      `SELECT b.id, b.artikel_id, a.bezeichnung, b.typ, b.menge, b.grund,
+              b.referenz_typ, b.referenz_id, b.notiz, b.benutzer, b.erstellt_am
+       FROM lager_bewegung b
+       JOIN artikel a ON a.id = b.artikel_id
+       ORDER BY b.id DESC
+       LIMIT 500`,
+    );
+  });
+
+  app.get("/api/lager/niedrig", async () => {
+    return holeNiedrigerBestand(db);
+  });
+}
+
+export const lagerModul: HandwerkerModul = {
+  manifest: manifest as unknown as HandwerkerModul["manifest"],
+  migrationen: [{ name: m0001.name, sql: m0001.sql }],
+  register: registerLagerModul,
+};
