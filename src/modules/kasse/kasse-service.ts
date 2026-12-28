@@ -339,6 +339,7 @@ export async function finalisiereKassenVorgang(
       `UPDATE kasse_vorgang SET status = 'TSE_GESTARTET' WHERE id = ${placeholderAt(db.dialect, 1)}`,
       [vorgangId],
     );
+    await oeffneTseAusfall(db, wer, `TSE-Start fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
     throw new TseFehler(err instanceof Error ? err.message : String(err));
   }
 
@@ -362,6 +363,7 @@ export async function finalisiereKassenVorgang(
       `UPDATE kasse_tse_transaktion SET status = 'FEHLER' WHERE vorgang_id = ${placeholderAt(db.dialect, 1)} AND status = 'GESTARTET'`,
       [vorgangId],
     );
+    await oeffneTseAusfall(db, wer, `TSE-Abschluss fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
     throw new TseFehler(err instanceof Error ? err.message : String(err));
   }
 
@@ -436,6 +438,9 @@ export async function finalisiereKassenVorgang(
       detail: { transaktionsnummer: signatur.transaktionsnummer, signaturZaehler: signatur.signaturZaehler },
     });
   });
+
+  // TSE wieder erreichbar — offenen Ausfall-Zeitraum schliessen (Plan 2.5).
+  await schliesseTseAusfall(db);
 
   return { status: "ABGESCHLOSSEN", transaktionsnummer: signatur.transaktionsnummer, signatur: signatur.signatur };
 }
@@ -585,7 +590,11 @@ export async function storniereKassenVorgang(
   }
   const prozessdaten = baueKassenbelegProcessData(stornoBrutto, ustSummen, stornoZahlungen);
 
-  return db.transaction(async (tx) => {
+  // TSE-Fehler => Ausfall-Zeitraum oeffnen (Plan 2.5). Das passiert AUSSERHALB
+  // der Transaktion, damit der Eintrag erhalten bleibt, obwohl der Storno
+  // zurueckgerollt wird (der Storno gilt erst mit Signatur als gebucht).
+  try {
+    const resultat = await db.transaction(async (tx) => {
     const inserted = await tx.one<{ id: number }>(
       `INSERT INTO kasse_vorgang
          (uuid, benutzer_id, kunde_id, rechnung_id, storniert_von_vorgang_id, status,
@@ -728,8 +737,16 @@ export async function storniereKassenVorgang(
         hinweis: teil ? "USt-Anteil ueber 19% genaehert" : undefined,
       },
     });
-    return { id: stornoId, uuid, stornoBrutto, teil, tseTransaktionsnummer: tseStart.transaktionsnummer };
-  });
+      return { id: stornoId, uuid, stornoBrutto, teil, tseTransaktionsnummer: tseStart.transaktionsnummer };
+    });
+    await schliesseTseAusfall(db);
+    return resultat;
+  } catch (err) {
+    if (err instanceof TseFehler) {
+      await oeffneTseAusfall(db, wer, err.message);
+    }
+    throw err;
+  }
 }
 
 // ---- Kassensturz (Plan 3.3) ----
@@ -1117,6 +1134,83 @@ export async function holeAusfallReport(db: Db): Promise<AusfallReport> {
     })),
     anzahl: vorgaenge.length,
   };
+}
+
+// ---- Ausfall-Zeiträume (Plan 2.5, BMF-Vorgaben) ----
+
+export interface AusfallZeitraum {
+  id: number;
+  ausfallBeginn: string;
+  ausfallEnde: string | null;
+  grund: string;
+  meldung: string;
+  anzahlBetroffeneVorgaenge: number;
+  manuell: boolean;
+  offen: boolean;
+}
+
+/**
+ * Oeffnet einen Ausfall-Zeitraum (TSE nicht erreichbar), falls noch keiner
+ * offen ist. Wird beim TSE-Fehler (Verkauf-Finalisierung / Storno) aufgerufen.
+ * GoBD: der Zeitraum bleibt erhalten (kein Ueberschreiben/Loeschen).
+ */
+export async function oeffneTseAusfall(db: Db, wer: string, meldung: string): Promise<void> {
+  const offen = await db.one<{ id: number }>(
+    "SELECT id FROM kasse_ausfall WHERE ausfall_ende IS NULL ORDER BY id DESC LIMIT 1",
+  );
+  if (offen) return;
+  await db.run(
+    `INSERT INTO kasse_ausfall (ausfall_beginn, grund, meldung, erstellt_von, erstellt_am)
+     VALUES (${placeholders(db.dialect, 5)})`,
+    [nowIso(), "tse-ausfall", meldung.slice(0, 500), wer, nowIso()],
+  );
+}
+
+/**
+ * Schliesst einen offenen Ausfall-Zeitraum (TSE wieder erreichbar) und zaehlt
+ * die im Zeitraum erstellten Vorgaenge. Wird nach erfolgreichem TSE-Abschluss
+ * aufgerufen.
+ */
+export async function schliesseTseAusfall(db: Db): Promise<void> {
+  const offen = await db.one<{ id: number; ausfall_beginn: string }>(
+    "SELECT id, ausfall_beginn FROM kasse_ausfall WHERE ausfall_ende IS NULL ORDER BY id DESC LIMIT 1",
+  );
+  if (!offen) return;
+  const betroffen = await db.one<{ n: number | string }>(
+    `SELECT COUNT(*) AS n FROM kasse_vorgang
+      WHERE erstellt_am >= ${placeholderAt(db.dialect, 1)} AND erstellt_am <= ${placeholderAt(db.dialect, 2)}`,
+    [offen.ausfall_beginn, nowIso()],
+  );
+  await db.run(
+    `UPDATE kasse_ausfall SET ausfall_ende = ${placeholderAt(db.dialect, 1)}, anzahl_betroffene_vorgaenge = ${placeholderAt(db.dialect, 2)}
+     WHERE id = ${placeholderAt(db.dialect, 3)}`,
+    [nowIso(), Number(betroffen?.n ?? 0), offen.id],
+  );
+}
+
+/** Listet alle Ausfall-Zeiträume (neueste zuerst). */
+export async function holeAusfallZeiträume(db: Db): Promise<AusfallZeitraum[]> {
+  const zeilen = await db.all<{
+    id: number;
+    ausfall_beginn: string;
+    ausfall_ende: string | null;
+    grund: string;
+    meldung: string;
+    anzahl_betroffene_vorgaenge: number | string;
+    manuell: number | string;
+  }>(
+    "SELECT id, ausfall_beginn, ausfall_ende, grund, meldung, anzahl_betroffene_vorgaenge, manuell FROM kasse_ausfall ORDER BY id DESC LIMIT 200",
+  );
+  return zeilen.map((z) => ({
+    id: z.id,
+    ausfallBeginn: z.ausfall_beginn,
+    ausfallEnde: z.ausfall_ende,
+    grund: z.grund,
+    meldung: z.meldung,
+    anzahlBetroffeneVorgaenge: Number(z.anzahl_betroffene_vorgaenge ?? 0),
+    manuell: Number(z.manuell ?? 0) === 1,
+    offen: z.ausfall_ende === null,
+  }));
 }
 
 // ---- ELSTER-Meldedaten (Plan 4.3, § 146a Abs. 4 AO) ----

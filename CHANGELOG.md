@@ -151,6 +151,12 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   ProcessData `Beleg^<negativ>...`). Strikte KassenSichV: der Storno gilt erst
   mit Signatur als gebucht — ein TSE-Fehler rollt die gesamte Storno-Transaktion
   zurueck (Endpunkt liefert 502). Gesamtsuite: 217 Tests.
+- **Ausfall-Zeiträume** (KASSENSYSTEM-PLAN Phase 2.5, BMF-Vorgaben): neue
+  Tabelle `kasse_ausfall` dokumentiert Zeiträume, in denen die TSE nicht
+  erreichbar war (Ausfallbeginn/-ende + betroffene Vorgänge). Automatische
+  Erfassung: TSE-Fehler oeffnet einen Zeitraum, der naechste erfolgreiche
+  TSE-Vorgang schliesst ihn wieder. Route `GET /api/kasse/ausfall/zeiträume`
+  + Anzeige in der Kassenmaske. SW-Cache v80. Gesamtsuite: 218 Tests.
 
 ### Behoben
 - **Service-Worker-Updates propagierten nicht zuverlässig**: der Cache-First-

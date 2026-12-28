@@ -14,10 +14,11 @@ import {
   Search,
   ShoppingCart,
   Trash2,
+  WifiOff,
   X,
 } from "lucide-react";
 import { api } from "../api";
-import { datum, money } from "../format";
+import { datum, money, zeit } from "../format";
 import {
   Button,
   Dialog,
@@ -138,6 +139,17 @@ interface DsfinvBestand {
   tseVollstaendig: boolean;
 }
 
+interface AusfallZeitraum {
+  id: number;
+  ausfallBeginn: string;
+  ausfallEnde: string | null;
+  grund: string;
+  meldung: string;
+  anzahlBetroffeneVorgaenge: number;
+  manuell: boolean;
+  offen: boolean;
+}
+
 const ZAHLUNGSART_OPTIONEN = [
   { wert: "BAR", titel: "Bar" },
   { wert: "EC", titel: "EC" },
@@ -175,6 +187,7 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [tagesabschluss, setTagesabschluss] = useState<Tagesabschluss | null>(null);
   const [kassensturz, setKassensturz] = useState<KassensturzStatus | null>(null);
   const [elster, setElster] = useState<ElsterMeldedaten | null>(null);
+  const [ausfallZeiträume, setAusfallZeiträume] = useState<AusfallZeitraum[]>([]);
   const [gezaehlt, setGezaehlt] = useState("");
   const [lade, setLade] = useState(false);
 
@@ -192,13 +205,15 @@ export default function KasseView({ admin }: AnsichtProps) {
       api<Tagesabschluss>("/api/kasse/tagesabschluss"),
       api<KassensturzStatus>("/api/kasse/kassensturz"),
       api<ElsterMeldedaten>("/api/kasse/elster-meldedaten"),
+      api<AusfallZeitraum[]>("/api/kasse/ausfall/zeiträume"),
     ])
-      .then(([t, v, k, ta, ks, el]) => {
+      .then(([t, v, k, ta, ks, el, az]) => {
         setTse(t);
         setVorgaenge(v);
         setTagesabschluss(ta);
         setKassensturz(ks);
         setElster(el);
+        setAusfallZeiträume(az);
         setKunden(
           k.map((x) => ({
             id: Number(x.id),
@@ -867,6 +882,39 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
           </dl>
           <p className="mt-3 text-[12px] text-muted">{elster.hinweis}</p>
+        </Karte>
+      )}
+
+      {/* ---- Ausfall-Zeiträume (Plan 2.5, BMF-Vorgaben) ---- */}
+      {ausfallZeiträume.length > 0 && (
+        <Karte
+          titel={
+            <span className="flex items-center gap-2">
+              <WifiOff size={15} className="text-amber" /> Ausfall-Zeiträume (TSE)
+            </span>
+          }
+        >
+          <p className="text-[13px] text-muted">
+            Zeiträume, in denen die TSE nicht erreichbar war — dokumentiert
+            nach BMF-Vorgaben (GoBD: kein Löschen).
+          </p>
+          <ul className="mt-3 space-y-2">
+            {ausfallZeiträume.map((z) => (
+              <li key={z.id} className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] text-ink tabular-nums">
+                    {datum(z.ausfallBeginn)} {zeit(z.ausfallBeginn)}
+                    {z.offen ? " — laufend" : ` bis ${datum(z.ausfallEnde)} ${zeit(z.ausfallEnde)}`}
+                  </span>
+                  <StatusPill status={z.offen ? "OFFEN" : "ABGESCHLOSSEN"} />
+                </div>
+                <p className="mt-1 text-[12px] text-muted">
+                  {z.anzahlBetroffeneVorgaenge} betroffene Vorgänge
+                  {z.meldung ? ` — ${z.meldung}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
         </Karte>
       )}
 

@@ -20,6 +20,7 @@ import {
   ustSummenAusPositionen,
   finalisiereKassenVorgang,
   holeTseService,
+  holeAusfallZeiträume,
   stelleTseWiederHer,
   legeKassenVorgangAn,
   KasseZustandsFehler,
@@ -854,6 +855,35 @@ describe("Kasse (Stub-TSE)", () => {
     const betroffen = data.betroffeneVorgaenge.find((x: { id: number }) => x.id === id);
     expect(betroffen).toBeDefined();
     expect(betroffen.tseStatus).toBe("FEHLER");
+  });
+
+  it("Ausfall-Zeitraum => TSE-Fehler oeffnet, Erfolg schliesst (Phase 2.5)", async () => {
+    // 1) Vorgang anlegen.
+    const anlage = await legeKassenVorgangAn(db, {
+      benutzerId: 1,
+      benutzerName: "admin",
+      positionen: [{ bezeichnung: "Ausfall-Zeitraum-Test", menge: 1, einzelpreis: 50, ustSatz: 19 }],
+      zahlungen: [{ art: "BAR", betrag: 59.5 }],
+    });
+
+    // 2) TSE-Fehler => Ausfall-Zeitraum wird geoeffnet (offen).
+    const fehlerTse = new StubTseService(async () => 1, true);
+    await expect(finalisiereKassenVorgang(db, fehlerTse, anlage.id, "admin")).rejects.toBeInstanceOf(TseFehler);
+    let zeiträume = await holeAusfallZeiträume(db);
+    expect(zeiträume.length).toBeGreaterThanOrEqual(1);
+    const offen = zeiträume.find((z) => z.offen);
+    expect(offen).toBeTruthy();
+    expect(offen!.grund).toBe("tse-ausfall");
+    expect(offen!.meldung).toBeTruthy();
+
+    // 3) TSE-Erfolg => der offene Ausfall-Zeitraum wird geschlossen.
+    const okTse = await holeTseService(db);
+    await finalisiereKassenVorgang(db, okTse, anlage.id, "admin");
+    zeiträume = await holeAusfallZeiträume(db);
+    const geschlossen = zeiträume.find((z) => z.id === offen!.id);
+    expect(geschlossen).toBeTruthy();
+    expect(geschlossen!.offen).toBe(false);
+    expect(geschlossen!.ausfallEnde).toBeTruthy();
   });
 
   // ---- DSFinV-K-Export (Phase 4.1) ----

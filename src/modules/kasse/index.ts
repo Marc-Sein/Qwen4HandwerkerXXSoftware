@@ -14,6 +14,7 @@
  * - GET    /api/kasse/elster-meldedaten      — ELSTER-Datblatt (Plan 4.3)
  * - GET/POST /api/kasse/kassensturz          — Kassensturz (Plan 3.3)
  * - GET    /api/kasse/ausfall                — Ausfallbetrieb (Plan 2.5)
+ * - GET    /api/kasse/ausfall/zeiträume      — Ausfall-Zeiträume (Plan 2.5)
  *
  * Beim Start: offene TSE-Transaktionen wiederherstellen
  * (`stelleTseWiederHer`) — Handout §15: keine unklare Situation nach
@@ -28,12 +29,14 @@ import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kasse.js";
 import * as m0002 from "./migrations/0002_kasse_rechnung.js";
 import * as m0003 from "./migrations/0003_kasse_kassensturz.js";
+import * as m0004 from "./migrations/0004_kasse_ausfall.js";
 import {
   KasseZustandsFehler,
   TseFehler,
   abbrecheKassenVorgang,
   finalisiereKassenVorgang,
   holeAusfallReport,
+  holeAusfallZeiträume,
   holeDsfinvBestand,
   holeElsterMeldedaten,
   holeKassenstand,
@@ -316,6 +319,12 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
     return holeAusfallReport(db);
   });
 
+  // Ausfall-Zeiträume (Plan 2.5): dokumentierte Zeiträume, in denen die TSE
+  // nicht erreichbar war (Ausfallbeginn/-ende + betroffene Vorgänge).
+  app.get("/api/kasse/ausfall/zeiträume", async () => {
+    return holeAusfallZeiträume(db);
+  });
+
   // ---- DSFinV-K-Export (Phase 4.1) ----
   // XLSX-Download fuer den Zeitraum [von, bis] (Default: heute).
   app.get<{ Querystring: { von?: string; bis?: string } }>("/api/kasse/dsfinvk", async (req, reply) => {
@@ -366,6 +375,7 @@ export const kasseModul: HandwerkerModul = {
     { name: m0001.name, sql: m0001.sql },
     { name: m0002.name, sql: m0002.sql },
     { name: m0003.name, sql: m0003.sql },
+    { name: m0004.name, sql: m0004.sql },
   ],
   register: registerKasseModul,
 };
