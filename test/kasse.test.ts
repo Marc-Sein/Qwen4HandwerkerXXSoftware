@@ -456,4 +456,96 @@ describe("Kasse (Stub-TSE)", () => {
     const vorgang = await db.one<{ status: string }>("SELECT status FROM kasse_vorgang WHERE id = 1");
     expect(vorgang?.status).toBe("ABGESCHLOSSEN");
   });
+
+  // ---- Basis-Tagesabschluss (Plan 1.9) ----
+
+  it("Tagesabschluss => Summen je Zahlungsart + Abbruch-Kennzahl", async () => {
+    const heute = new Date().toISOString().slice(0, 10);
+
+    // Vorgang 1: BAR 23.80, finalisiert.
+    const v1 = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "TA-Bar", menge: 1, einzelpreis: 20, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 23.8 }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${v1.json().id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+
+    // Vorgang 2: EC 59.50, finalisiert.
+    const v2 = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "TA-EC", menge: 1, einzelpreis: 50, ustSatz: 19 }],
+        zahlungen: [{ art: "EC", betrag: 59.5 }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${v2.json().id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+
+    // Vorgang 3: BAR 10.00, abgebrochen (nicht finalisiert). ustSatz 0 => brutto exakt 10.
+    const v3 = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "TA-Abbruch", menge: 1, einzelpreis: 10, ustSatz: 0 }],
+        zahlungen: [{ art: "BAR", betrag: 10 }],
+      },
+    });
+    expect(v3.statusCode).toBe(201);
+    const abbruch = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${v3.json().id}/abbrechen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(abbruch.statusCode).toBe(200);
+
+    const ta = await app.inject({
+      method: "GET",
+      url: `/api/kasse/tagesabschluss?von=${heute}&bis=${heute}`,
+      headers: { cookie },
+    });
+    expect(ta.statusCode).toBe(200);
+    const resultat = ta.json();
+    expect(resultat.vorgaenge).toBe(2);
+    expect(resultat.brutto).toBeCloseTo(83.3, 2);
+    expect(resultat.netto).toBeCloseTo(70, 2);
+    expect(resultat.jeZahlungsart).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ art: "BAR", anzahl: 1, summe: 23.8 }),
+        expect.objectContaining({ art: "EC", anzahl: 1, summe: 59.5 }),
+      ]),
+    );
+    expect(resultat.abgebrochen).toBe(1);
+    expect(resultat.abgebrochenSumme).toBeCloseTo(10, 2);
+    expect(resultat.storniert).toBe(0);
+  });
+
+  it("Tagesabschluss => leerer Zeitraum liefert Nullen", async () => {
+    const ta = await app.inject({
+      method: "GET",
+      url: "/api/kasse/tagesabschluss?von=2020-01-01&bis=2020-01-02",
+      headers: { cookie },
+    });
+    expect(ta.statusCode).toBe(200);
+    const resultat = ta.json();
+    expect(resultat.vorgaenge).toBe(0);
+    expect(resultat.brutto).toBe(0);
+    expect(resultat.jeZahlungsart).toHaveLength(4);
+  });
 });

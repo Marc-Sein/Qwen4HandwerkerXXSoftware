@@ -81,6 +81,12 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Kassenmaske laedt bei Kundenwahl die offenen Rechnungen und verknuepft
   die Zahlung. Tests: `test/kasse.test.ts` +4 (voll/Teil/Entwurf/EC-
   importlauf). Gesamtsuite: 203 Tests.
+- **Basis-Tagesabschluss (Plan 1.9):** `holeTagesabschluss` + Route
+  `GET /api/kasse/tagesabschluss?von=&bis=` (Default heute) liefert
+  Summen je Zahlungsart (Anzahl + Brutto der abgeschlossenen Vorgänge),
+  Gesamt (Netto/USt/Brutto) und Abbruch-/Storno-Kennzahlen. UI:
+  "Tagesabschluss (heute)"-Karte in der Kassenmaske. Tests +2.
+  Gesamtsuite: 205 Tests.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und

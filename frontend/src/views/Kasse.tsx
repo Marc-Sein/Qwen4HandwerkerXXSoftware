@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Banknote,
+  BarChart3,
   CreditCard,
   Landmark,
   Plus,
@@ -81,11 +82,32 @@ interface RechnungOpt {
   zahlungsstatus: string;
 }
 
+interface Tagesabschluss {
+  von: string;
+  bis: string;
+  vorgaenge: number;
+  netto: number;
+  ust: number;
+  brutto: number;
+  jeZahlungsart: Array<{ art: string; anzahl: number; summe: number }>;
+  abgebrochen: number;
+  abgebrochenSumme: number;
+  storniert: number;
+  storniertSumme: number;
+}
+
 const ZAHLUNGSART_OPTIONEN = [
   { wert: "BAR", titel: "Bar" },
   { wert: "EC", titel: "EC" },
   { wert: "UEBERWEISUNG", titel: "Überweisung" },
 ];
+
+const ZAHUNGSART_TITEL: Record<string, string> = {
+  BAR: "Bar",
+  EC: "EC",
+  UEBERWEISUNG: "Überweisung",
+  SONSTIG: "Sonstige",
+};
 
 const ZAHLUNGSART_ICON: Record<string, typeof Banknote> = {
   BAR: Banknote,
@@ -108,6 +130,7 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   const [tse, setTse] = useState<TseStatus | null>(null);
   const [vorgaenge, setVorgaenge] = useState<KassenVorgang[]>([]);
+  const [tagesabschluss, setTagesabschluss] = useState<Tagesabschluss | null>(null);
   const [lade, setLade] = useState(false);
 
   const laden = useCallback(() => {
@@ -115,10 +138,12 @@ export default function KasseView({ admin }: AnsichtProps) {
       api<TseStatus>("/api/kasse/tse/status"),
       api<KassenVorgang[]>("/api/kasse/vorgang"),
       api<Array<Record<string, unknown>>>("/api/kunden"),
+      api<Tagesabschluss>("/api/kasse/tagesabschluss"),
     ])
-      .then(([t, v, k]) => {
+      .then(([t, v, k, ta]) => {
         setTse(t);
         setVorgaenge(v);
+        setTagesabschluss(ta);
         setKunden(
           k.map((x) => ({
             id: Number(x.id),
@@ -474,6 +499,61 @@ export default function KasseView({ admin }: AnsichtProps) {
             <p className="mt-2 text-[12px] text-muted">
               EC: Die Kasse schickt den Betrag an das Zahlungsterminal. Ist das Terminal
               offline, bleibt der Verkauf buchbar (manuelle EC-Erfassung).
+            </p>
+          )}
+        </Karte>
+      )}
+
+      {/* ---- Tagesabschluss (heute, Plan 1.9) ---- */}
+      {admin && tagesabschluss && (
+        <Karte
+          titel={
+            <span className="flex items-center gap-2">
+              <BarChart3 size={15} className="text-accent" /> Tagesabschluss (heute)
+            </span>
+          }
+        >
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <div className="text-[11px] text-muted">Vorgänge</div>
+              <div className="text-[18px] font-semibold tabular-nums">{tagesabschluss.vorgaenge}</div>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <div className="text-[11px] text-muted">Netto</div>
+              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.netto)}</div>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <div className="text-[11px] text-muted">USt</div>
+              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.ust)}</div>
+            </div>
+            <div className="rounded-xl border border-accent/30 bg-accent-soft px-3 py-2">
+              <div className="text-[11px] text-muted">Brutto</div>
+              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.brutto)}</div>
+            </div>
+          </div>
+          <table className="mt-3 w-full text-[13px]">
+            <thead>
+              <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+                <th className="px-2 py-1.5">Zahlungsart</th>
+                <th className="w-20 px-2 py-1.5 text-right">Anzahl</th>
+                <th className="w-28 px-2 py-1.5 text-right">Summe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tagesabschluss.jeZahlungsart.map((z) => (
+                <tr key={z.art} className="border-b border-white/5 last:border-0">
+                  <td className="px-2 py-1.5">{ZAHUNGSART_TITEL[z.art] ?? z.art}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{z.anzahl}</td>
+                  <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{money(z.summe)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(tagesabschluss.abgebrochen > 0 || tagesabschluss.storniert > 0) && (
+            <p className="mt-2 text-[12px] text-muted">
+              Abgebrochen: {tagesabschluss.abgebrochen} ({money(tagesabschluss.abgebrochenSumme)})
+              {" · "}
+              Storniert: {tagesabschluss.storniert} ({money(tagesabschluss.storniertSumme)})
             </p>
           )}
         </Karte>

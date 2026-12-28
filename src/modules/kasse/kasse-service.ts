@@ -535,3 +535,102 @@ export async function holeKassenStatus(db: Db): Promise<{
     kassenSystemSeriennummer: (await holeEinstellung(db, "kasse_seriennummer")).trim(),
   };
 }
+
+// ---- Tagesabschluss (Plan 1.9) ----
+
+export interface TagesabschlussJeArt {
+  art: Zahlungsart;
+  anzahl: number;
+  summe: number;
+}
+
+export interface Tagesabschluss {
+  von: string;
+  bis: string;
+  /** Abgeschlossene Vorgänge im Zeitraum. */
+  vorgaenge: number;
+  netto: number;
+  ust: number;
+  brutto: number;
+  /** Summen je Zahlungsart (nur abgeschlossene Vorgänge). */
+  jeZahlungsart: TagesabschlussJeArt[];
+  /** Abgebrochene Vorgänge im Zeitraum (nach Erstellungsdatum). */
+  abgebrochen: number;
+  abgebrochenSumme: number;
+  /** Stornierte Vorgänge im Zeitraum (nach Storno-Datum). */
+  storniert: number;
+  storniertSumme: number;
+}
+
+/**
+ * Basis-Tagesabschluss: Summen je Zahlungsart + Abbruch-/Storno-Kennzahlen
+ * fuer einen Zeitraum. Abgeschlossen = finalisierte Vorgänge (TSE-Signatur
+ * vorhanden); der Zeitraum wird ueber das Finalisierungs-Datum aufgespannt.
+ */
+export async function holeTagesabschluss(db: Db, von: string, bis: string): Promise<Tagesabschluss> {
+  const jeArtZeilen = await db.all<
+    { zahlungsart: string; anzahl: number | string; summe: number | string }
+  >(
+    `SELECT zahlungsart, COUNT(*) AS anzahl, COALESCE(SUM(brutto), 0) AS summe
+       FROM kasse_vorgang
+      WHERE status = 'ABGESCHLOSSEN'
+        AND substr(finalisiert_am, 1, 10) >= ${placeholderAt(db.dialect, 1)}
+        AND substr(finalisiert_am, 1, 10) <= ${placeholderAt(db.dialect, 2)}
+      GROUP BY zahlungsart`,
+    [von, bis],
+  );
+  const gesamt = await db.one<{
+    netto: number | string;
+    ust: number | string;
+    brutto: number | string;
+    anzahl: number | string;
+  }>(
+    `SELECT COALESCE(SUM(netto), 0) AS netto, COALESCE(SUM(ust), 0) AS ust,
+            COALESCE(SUM(brutto), 0) AS brutto, COUNT(*) AS anzahl
+       FROM kasse_vorgang
+      WHERE status = 'ABGESCHLOSSEN'
+        AND substr(finalisiert_am, 1, 10) >= ${placeholderAt(db.dialect, 1)}
+        AND substr(finalisiert_am, 1, 10) <= ${placeholderAt(db.dialect, 2)}`,
+    [von, bis],
+  );
+  const abbruch = await db.one<{ anzahl: number | string; summe: number | string }>(
+    `SELECT COUNT(*) AS anzahl, COALESCE(SUM(brutto), 0) AS summe
+       FROM kasse_vorgang
+      WHERE status = 'ABGEBROCHEN'
+        AND substr(erstellt_am, 1, 10) >= ${placeholderAt(db.dialect, 1)}
+        AND substr(erstellt_am, 1, 10) <= ${placeholderAt(db.dialect, 2)}`,
+    [von, bis],
+  );
+  const storno = await db.one<{ anzahl: number | string; summe: number | string }>(
+    `SELECT COUNT(*) AS anzahl, COALESCE(SUM(brutto), 0) AS summe
+       FROM kasse_vorgang
+      WHERE status = 'STORNIERT'
+        AND substr(storniert_am, 1, 10) >= ${placeholderAt(db.dialect, 1)}
+        AND substr(storniert_am, 1, 10) <= ${placeholderAt(db.dialect, 2)}`,
+    [von, bis],
+  );
+
+  const reihenfolge: Zahlungsart[] = ["BAR", "EC", "UEBERWEISUNG", "SONSTIG"];
+  const jeZahlungsart: TagesabschlussJeArt[] = reihenfolge.map((art) => {
+    const zeile = jeArtZeilen.find((z) => z.zahlungsart === art);
+    return {
+      art,
+      anzahl: Number(zeile?.anzahl ?? 0),
+      summe: Math.round(Number(zeile?.summe ?? 0) * 100) / 100,
+    };
+  });
+
+  return {
+    von,
+    bis,
+    vorgaenge: Number(gesamt?.anzahl ?? 0),
+    netto: Math.round(Number(gesamt?.netto ?? 0) * 100) / 100,
+    ust: Math.round(Number(gesamt?.ust ?? 0) * 100) / 100,
+    brutto: Math.round(Number(gesamt?.brutto ?? 0) * 100) / 100,
+    jeZahlungsart,
+    abgebrochen: Number(abbruch?.anzahl ?? 0),
+    abgebrochenSumme: Math.round(Number(abbruch?.summe ?? 0) * 100) / 100,
+    storniert: Number(storno?.anzahl ?? 0),
+    storniertSumme: Math.round(Number(storno?.summe ?? 0) * 100) / 100,
+  };
+}

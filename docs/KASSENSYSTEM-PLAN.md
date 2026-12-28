@@ -154,6 +154,13 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
 - 1.8 Beleg-PDF (ohne TSE-Felder) + Druck über das Druck-Modul;
   **E-Rechnung-Option für B2B-Kunden** (nutzt das Export-Modul).
 - 1.9 Basis-Tagesabschluss: Summen je Zahlungsart, Vorgangsliste.
+  — **ERLEDIGT (Rev. 4):** `holeTagesabschluss` (Service) + Route
+  `GET /api/kasse/tagesabschluss?von=&bis=` (Default: heute): Summen je
+  Zahlungsart (BAR/EC/UEBERWEISUNG/SONSTIG — Anzahl + Brutto-Summe
+  der abgeschlossenen Vorgänge), Gesamt (Netto/USt/Brutto/Anzahl) sowie
+  Abbruch-/Storno-Kennzahlen. Zeitraum ueber das Finalisierungs-Datum.
+  UI: "Tagesabschluss (heute)"-Karte in der Kassenmaske. Tests in
+  `test/kasse.test.ts` (+2).
 
 ## Phase 2 — TSE-Integration
 

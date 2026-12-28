@@ -15,7 +15,7 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
-import { placeholderAt } from "../../kernel/db/driver.js";
+import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kasse.js";
 import * as m0002 from "./migrations/0002_kasse_rechnung.js";
@@ -25,6 +25,7 @@ import {
   abbrecheKassenVorgang,
   finalisiereKassenVorgang,
   holeKassenStatus,
+  holeTagesabschluss,
   holeTseService,
   legeKassenVorgangAn,
   stelleTseWiederHer,
@@ -214,6 +215,20 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
 
   app.get("/api/kasse/tse/status", async () => {
     return holeKassenStatus(db);
+  });
+
+  // Basis-Tagesabschluss (Plan 1.9): Summen je Zahlungsart fuer einen
+  // Zeitraum (Default: heute).
+  app.get("/api/kasse/tagesabschluss", async (req, reply) => {
+    const qs = req.query as { von?: string; bis?: string };
+    const nurDatum = /^\d{4}-\d{2}-\d{2}$/;
+    const heute = nowIso().slice(0, 10);
+    const von = qs.von && nurDatum.test(qs.von) ? qs.von : heute;
+    const bis = qs.bis && nurDatum.test(qs.bis) ? qs.bis : heute;
+    if (von > bis) {
+      return reply.code(400).send({ fehler: "von muss vor bis liegen" });
+    }
+    return holeTagesabschluss(db, von, bis);
   });
 }
 
