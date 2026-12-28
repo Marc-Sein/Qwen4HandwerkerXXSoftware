@@ -203,9 +203,28 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
 ## Phase 3 — Storno, Rückerstattung, Kassensturz
 
 - 3.1 Storno + Korrekturbuchung als neue Vorgänge (kein Löschen).
+  — **ERLEDIGT (Rev. 4):** `storniereKassenVorgang` (Vollstorno): neuer
+  STORNIERT-Vorgang mit `storniert_von_vorgang_id`-Bezug + negativen
+  Positionen/Zahlungen/Summen; Ursprung bleibt ABGESCHLOSSEN (GoBD).
+  Umkehrungen: Lager-Consumer bucht bei `storno: true` EINGANG (Bestand
+  zurück), negative kanonische Zahlung mindert den Bargeldbestand,
+  Rechnungsbezug kehrt via negativer Zuordnung um. Route
+  `POST /api/kasse/vorgang/:id/stornieren`. Doppelstorno => 409.
+  Eigene Storno-TSE-Transaktion (strict KassenSichV) ist Ausbaustufe —
+  der Storno bezieht sich auf den TSE-signierten Ursprung.
 - 3.2 Teilrückerstattung.
+  — **ERLEDIGT (Rev. 4):** `POST .../stornieren` mit optionalem `betrag`
+  (< brutto) => Teilrückstattung als eine Position "Teilrückstattung"
+  (ohne Artikelbezug) + negative Zahlung; USt-Anteil über 19% genähert
+  (im Audit vermerkt). Tests in `test/kasse.test.ts`.
 - 3.3 Kassensturz: gezählter Bargeldbestand vs. rechnerischer Bestand,
   Differenz dokumentiert.
+  — **ERLEDIGT (Rev. 4):** Migration `0003_kasse_kassensturz` (Tabelle
+  `kassensturz`); `holeKassenstand` (rechnerischer Stand = Bargeld-
+  Zahlungen `importlauf='KASSE'`), `legeKassensturzAn` (Differenz =
+  gezählt − rechnerisch), `listeKassenstuerze`. Routen
+  `GET/POST /api/kasse/kassensturz`. UI: Kassensturz-Karte in der
+  Kassenmaske (Stand + Erfassen + Historie). Tests in `test/kasse.test.ts`.
 
 ## Phase 4 — Export & Meldedaten
 

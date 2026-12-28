@@ -72,20 +72,22 @@ export function registerLagerModul(app: FastifyInstance, ctx: ModulKontext): voi
     const p = payload as {
       vorgangId?: unknown;
       benutzer?: unknown;
+      storno?: boolean;
       positionen?: Array<{ artikelId?: number | null; bezeichnung?: string; menge?: number }>;
     };
     const vorgangId = Number(p?.vorgangId ?? 0);
+    const istStorno = p?.storno === true;
     for (const pos of p?.positionen ?? []) {
       const artikelId = Number(pos.artikelId ?? 0);
-      const menge = Number(pos.menge ?? 0);
+      const menge = Math.abs(Number(pos.menge ?? 0));
       if (!Number.isFinite(artikelId) || artikelId <= 0) continue;
       if (!Number.isFinite(menge) || menge <= 0) continue;
       try {
         await bucheLagerBewegung(db, {
           artikelId,
-          typ: "AUSGANG",
+          typ: istStorno ? "EINGANG" : "AUSGANG",
           menge,
-          grund: "Kassenverkauf",
+          grund: istStorno ? "Kassen-Storno" : "Kassenverkauf",
           referenzTyp: "KASSE",
           referenzId: Number.isFinite(vorgangId) && vorgangId > 0 ? vorgangId : null,
           notiz: pos.bezeichnung ?? "",
@@ -93,8 +95,8 @@ export function registerLagerModul(app: FastifyInstance, ctx: ModulKontext): voi
         });
       } catch (err) {
         app.log.warn(
-          { err, artikelId, menge },
-          "Lager: Kassen-Verkauf konnte nicht abgebucht werden (Artikel archiviert?)",
+          { err, artikelId, menge, istStorno },
+          "Lager: Kassen-Buchung konnte nicht gebucht werden (Artikel archiviert?)",
         );
       }
     }

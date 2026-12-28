@@ -585,4 +585,201 @@ describe("Kasse (Stub-TSE)", () => {
     });
     expect(fehlt.statusCode).toBe(404);
   });
+
+  // ---- Storno + Teilrueckerstattung (Plan 3.1/3.2) ----
+
+  it("Vollstorno => STORNIERT-Vorgang mit Bezug, Lager umgekehrt, Ursprung bleibt", async () => {
+    // Artikel + Anfangsbestand 10.
+    const art = await app.inject({
+      method: "POST",
+      url: "/api/lager/artikel",
+      headers: { cookie },
+      payload: { sku: "STO-1", bezeichnung: "Storno-Test", verkaufspreis: 10, ustSatz: 19 },
+    });
+    expect(art.statusCode).toBe(201);
+    const artikelId = art.json().id;
+    await app.inject({
+      method: "POST",
+      url: "/api/lager/bewegung",
+      headers: { cookie },
+      payload: { artikel_id: artikelId, typ: "EINGANG", menge: 10, grund: "Anfangsbestand" },
+    });
+
+    // Verkauf 1 Stueck (11.90), finalisiert => Bestand 9.
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ artikel_id: artikelId, bezeichnung: "Storno-Test", menge: 1, einzelpreis: 10, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 11.9 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    await events.dispatchPending(db);
+    let artikel = await db.one<{ bestand: number | string }>("SELECT bestand FROM artikel WHERE id = ?", [artikelId]);
+    expect(Number(artikel!.bestand)).toBe(9);
+
+    // Storno.
+    const st = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/stornieren`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(st.statusCode).toBe(200);
+    const storno = st.json();
+    expect(storno.storniert).toBe(true);
+    expect(storno.teil).toBe(false);
+    expect(storno.stornoBrutto).toBeCloseTo(-11.9, 2);
+    await events.dispatchPending(db);
+
+    // Bestand zurueck 10 (Lager-Umkehrung).
+    artikel = await db.one<{ bestand: number | string }>("SELECT bestand FROM artikel WHERE id = ?", [artikelId]);
+    expect(Number(artikel!.bestand)).toBe(10);
+
+    // Ursprung bleibt ABGESCHLOSSEN (GoBD — kein Loeschen).
+    const origin = await db.one<{ status: string }>("SELECT status FROM kasse_vorgang WHERE id = ?", [id]);
+    expect(origin!.status).toBe("ABGESCHLOSSEN");
+
+    // Storno-Vorgang mit Bezug + negativer Summe.
+    const stornoVorgang = await db.one<{ status: string; storniert_von_vorgang_id: number | null; brutto: number | string }>(
+      "SELECT status, storniert_von_vorgang_id, brutto FROM kasse_vorgang WHERE id = ?",
+      [storno.id],
+    );
+    expect(stornoVorgang!.status).toBe("STORNIERT");
+    expect(Number(stornoVorgang!.storniert_von_vorgang_id)).toBe(id);
+    expect(Number(stornoVorgang!.brutto)).toBeCloseTo(-11.9, 2);
+
+    // Bargeldbestand mindert sich um den Storno (negative KASSE-Zahlung).
+    const kassenstand = await db.one<{ saldo: number | string }>(
+      "SELECT COALESCE(SUM(betrag),0) AS saldo FROM zahlung WHERE quelle='KASSE' AND importlauf='KASSE'",
+    );
+    expect(Number(kassenstand!.saldo)).toBeCloseTo(0, 2); // +11.9 Verkauf, -11.9 Storno
+  });
+
+  it("Teilrueckerstattung => negativer Teilschritt, Ursprung bleibt", async () => {
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "Teil-Test", menge: 1, einzelpreis: 50, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 59.5 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    await events.dispatchPending(db);
+
+    const st = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/stornieren`,
+      headers: { cookie },
+      payload: { betrag: 20 },
+    });
+    expect(st.statusCode).toBe(200);
+    const storno = st.json();
+    expect(storno.teil).toBe(true);
+    expect(storno.stornoBrutto).toBeCloseTo(-20, 2);
+
+    const stornoVorgang = await db.one<{ status: string; brutto: number | string }>(
+      "SELECT status, brutto FROM kasse_vorgang WHERE id = ?",
+      [storno.id],
+    );
+    expect(stornoVorgang!.status).toBe("STORNIERT");
+    expect(Number(stornoVorgang!.brutto)).toBeCloseTo(-20, 2);
+    // Ursprung unveraendert.
+    const origin = await db.one<{ status: string }>("SELECT status FROM kasse_vorgang WHERE id = ?", [id]);
+    expect(origin!.status).toBe("ABGESCHLOSSEN");
+  });
+
+  it("Doppelstorno => 409", async () => {
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "Doppel-Test", menge: 1, einzelpreis: 10, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 11.9 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    const erst = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/stornieren`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(erst.statusCode).toBe(200);
+    const zweiter = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/stornieren`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(zweiter.statusCode).toBe(409);
+  });
+
+  // ---- Kassensturz (Plan 3.3) ----
+
+  it("Kassensturz => Differenz gegen rechnerischen Bestand", async () => {
+    // Verkauf 23.80 bar => Kassenstand 23.80.
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "KS-Test", menge: 1, einzelpreis: 20, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 23.8 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    await events.dispatchPending(db);
+
+    // GET: rechnerischer Stand.
+    const vor = await app.inject({ method: "GET", url: "/api/kasse/kassensturz", headers: { cookie } });
+    expect(vor.statusCode).toBe(200);
+    expect(Number(vor.json().rechnerisch)).toBeCloseTo(23.8, 2);
+
+    // POST: gezaehlt 20 => Differenz -3.80.
+    const ks = await app.inject({
+      method: "POST",
+      url: "/api/kasse/kassensturz",
+      headers: { cookie },
+      payload: { gezaeht: 20, notiz: "Schichtende" },
+    });
+    expect(ks.statusCode).toBe(200);
+    const resultat = ks.json();
+    expect(Number(resultat.gezaeht)).toBeCloseTo(20, 2);
+    expect(Number(resultat.rechnerisch)).toBeCloseTo(23.8, 2);
+    expect(Number(resultat.differenz)).toBeCloseTo(-3.8, 2);
+
+    // in der Liste.
+    const nach = await app.inject({ method: "GET", url: "/api/kasse/kassensturz", headers: { cookie } });
+    expect(nach.json().kassenstuerze.length).toBe(1);
+  });
 });

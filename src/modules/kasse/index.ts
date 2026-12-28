@@ -19,16 +19,21 @@ import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kasse.js";
 import * as m0002 from "./migrations/0002_kasse_rechnung.js";
+import * as m0003 from "./migrations/0003_kasse_kassensturz.js";
 import {
   KasseZustandsFehler,
   TseFehler,
   abbrecheKassenVorgang,
   finalisiereKassenVorgang,
+  holeKassenstand,
   holeKassenStatus,
   holeTagesabschluss,
   holeTseService,
+  legeKassensturzAn,
   legeKassenVorgangAn,
+  listeKassenstuerze,
   stelleTseWiederHer,
+  storniereKassenVorgang,
   type Zahlungsart,
 } from "./kasse-service.js";
 
@@ -213,6 +218,35 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
     }
   });
 
+  // Storno / Teilrueckerstattung (Plan 3.1/3.2): optionaler `betrag` fuer
+  // eine Teilrueckerstattung; ohne Betrag = Vollstorno.
+  const StornoSchema = z.object({
+    betrag: z.number().positive().optional(),
+  });
+  app.post<{ Params: { id: string } }>("/api/kasse/vorgang/:id/stornieren", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const parsed = StornoSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "betrag: positive Zahl erwartet" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+    const benutzerId = req.benutzer?.id ?? 0;
+    try {
+      const resultat = await storniereKassenVorgang(db, id, wer, benutzerId, {
+        betrag: parsed.data.betrag,
+      });
+      return { storniert: true, ...resultat };
+    } catch (err) {
+      if (err instanceof KasseZustandsFehler) {
+        return reply.code(409).send({ fehler: err.message });
+      }
+      throw err;
+    }
+  });
+
   app.get("/api/kasse/tse/status", async () => {
     return holeKassenStatus(db);
   });
@@ -230,6 +264,32 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
     }
     return holeTagesabschluss(db, von, bis);
   });
+
+  // ---- Kassensturz (Plan 3.3) ----
+  // GET: rechnerischer Bargeldbestand (aktuell) + bisherige Kassenstuerze.
+  app.get("/api/kasse/kassensturz", async () => {
+    const heute = nowIso().slice(0, 10);
+    return {
+      stichtag: heute,
+      rechnerisch: await holeKassenstand(db, heute),
+      kassenstuerze: await listeKassenstuerze(db),
+    };
+  });
+  // POST: Kassensturz erfassen (gezähltes Bargeld gegen rechnerischen Stand).
+  const KassensturzSchema = z.object({
+    stichtag: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    gezaeht: z.number(),
+    notiz: z.string().max(2000).optional(),
+  });
+  app.post("/api/kasse/kassensturz", async (req, reply) => {
+    const parsed = KassensturzSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "gezaeht (Zahl) erforderlich" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+    const stichtag = parsed.data.stichtag ?? nowIso().slice(0, 10);
+    return legeKassensturzAn(db, stichtag, parsed.data.gezaeht, wer, parsed.data.notiz);
+  });
 }
 
 export const kasseModul: HandwerkerModul = {
@@ -237,6 +297,7 @@ export const kasseModul: HandwerkerModul = {
   migrationen: [
     { name: m0001.name, sql: m0001.sql },
     { name: m0002.name, sql: m0002.sql },
+    { name: m0003.name, sql: m0003.sql },
   ],
   register: registerKasseModul,
 };

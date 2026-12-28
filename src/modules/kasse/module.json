@@ -2,9 +2,9 @@
   "name": "kasse",
   "version": "0.1.0",
   "kernelVersion": "0.1.0",
-  "beschreibung": "Kassensystem (KassenSichV / §146a AO): Kassen-Vorgaenge mit TSE-Absicherung. Anbieterunabhaengige TSE-Schnittstelle — Stub fuer Entwicklung/Test (deterministisch, nicht zertifiziert), Swissbit-Middleware per TCP fuer Produktion. Vorgaenge, Positionen, Zahlungsarten und TSE-Transaktionen mit Signaturdaten; EC-Terminal-Ansteuerung (Stub). Der Abschluss schreibt die kanonische Zahlung in die gemeinsame Zahlungstabelle (quelde 'KASSE', importlauf markiert Bargeld vs. EC/Ueberweisung) und sendet das Event KassenVorgangAbgeschlossen; optionale Verknuepfung mit einer Rechnung (Rechnungszahlung an der Kasse, Plan 1.5).",
+  "beschreibung": "Kassensystem (KassenSichV / §146a AO): Kassen-Vorgaenge mit TSE-Absicherung. Anbieterunabhaengige TSE-Schnittstelle — Stub fuer Entwicklung/Test (deterministisch, nicht zertifiziert), Swissbit-Middleware per TCP fuer Produktion. Vorgaenge, Positionen, Zahlungsarten und TSE-Transaktionen mit Signaturdaten; EC-Terminal-Ansteuerung (Stub). Der Abschluss schreibt die kanonische Zahlung in die gemeinsame Zahlungstabelle (quelde 'KASSE', importlauf markiert Bargeld vs. EC/Ueberweisung) und sendet das Event KassenVorgangAbgeschlossen; optionale Verknuepfung mit einer Rechnung (Rechnungszahlung an der Kasse, Plan 1.5). Storno/Teilrueckerstattung als neue STORNIERT-Vorgaenge mit Bezug (GoBD, kein Loeschen); Kassensturz (gezaehltes vs. rechnerisches Bargeld, Plan 3.3); Basis-Tagesabschluss (Plan 1.9).",
   "eventsVerbraucht": [],
   "eventsGesendet": ["KassenVorgangAbgeschlossen"],
-  "berechtigungen": ["ADMIN: schreiben/abschliessen/abbrechen", "NUR_LESEN: lesen"],
-  "tabellen": ["kasse_vorgang", "kasse_position", "kasse_zahlung", "kasse_tse_transaktion", "zahlung"]
+  "berechtigungen": ["ADMIN: schreiben/abschliessen/abbrechen/stornieren/kassensturz", "NUR_LESEN: lesen"],
+  "tabellen": ["kasse_vorgang", "kasse_position", "kasse_zahlung", "kasse_tse_transaktion", "kassensturz", "zahlung"]
 }

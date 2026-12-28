@@ -469,6 +469,294 @@ export async function abbrecheKassenVorgang(db: Db, vorgangId: number, wer: stri
 }
 
 /**
+ * Storno (Plan 3.1) + Teilrueckerstattung (Plan 3.2). Ein abgeschlossener
+ * Vorgang wird NICHT geloescht, sondern durch einen neuen STORNIERT-Vorgang
+ * mit Bezug (storniert_von_vorgang_id) umgekehrt (GoBD).
+ *
+ * - Vollstorno (ohne `betrag`): alle Positionen negativ, alle Zahlungen
+ *   negativ, Summen exakt negativ der Ursprungs-Werte.
+ * - Teilrueckerstattung (mit `betrag` < brutto): eine Position
+ *   "Teilrueckerstattung" (ohne Artikelbezug) mit negativem Betrag + negative
+ *   Zahlung in der urspruenglichen Zahlungsart. USt-Anteil wird ueber 19%
+ *   genaehert (der Exact-Split steht im Audit).
+ *
+ * Umkehrungen:
+ * - Lager: Consumer bucht bei `storno: true` einen EINGANG (Bestandsumkehr).
+ * - Bargeldbestand: die negative kanonische Zahlung mindert den Kassenstand.
+ * - Rechnungszahlung: ist der Ursprung mit einer Rechnung verknuepft,-traegt
+ *   das Event deren rechnungId, damit der Buchhaltung-Consumer eine negative
+ *   Zuordnung bucht (Zahlungsstatus kehrt um).
+ *
+ * Eigene TSE-Transaktion: bewusst NEIN im ersten Schliff — der Storno bezieht
+ * sich auf den TSE-signierten Ursprung. Eine eigene Storno-TSE-Transaktion
+ * (strict KassenSichV) ist eine spaetere Ausbaustufe.
+ */
+export async function storniereKassenVorgang(
+  db: Db,
+  vorgangId: number,
+  wer: string,
+  benutzerId: number,
+  opts?: { betrag?: number },
+): Promise<{ id: number; uuid: string; stornoBrutto: number; teil: boolean }> {
+  const vorgang = await db.one<{
+    id: number;
+    status: string;
+    uuid: string;
+    netto: number | string;
+    ust: number | string;
+    brutto: number | string;
+    kunde_id: number | null;
+    rechnung_id: number | null;
+    zahlungsart: string;
+  }>(
+    `SELECT id, status, uuid, netto, ust, brutto, kunde_id, rechnung_id, zahlungsart
+       FROM kasse_vorgang WHERE id = ${placeholderAt(db.dialect, 1)}`,
+    [vorgangId],
+  );
+  if (!vorgang) throw new KasseZustandsFehler("Kassen-Vorgang nicht gefunden");
+  if (vorgang.status !== "ABGESCHLOSSEN") {
+    throw new KasseZustandsFehler(`Nur abgeschlossene Vorgaende sind stornierbar (Status ${vorgang.status})`);
+  }
+  const bereitsStorniert = await db.one<{ id: number }>(
+    `SELECT id FROM kasse_vorgang
+      WHERE storniert_von_vorgang_id = ${placeholderAt(db.dialect, 1)} AND status = 'STORNIERT'`,
+    [vorgangId],
+  );
+  if (bereitsStorniert) {
+    throw new KasseZustandsFehler("Vorgang ist bereits storniert");
+  }
+
+  const brutto = Number(vorgang.brutto);
+  const teil = opts?.betrag !== undefined;
+  const stornoBetrag = teil ? Math.min(Math.abs(Number(opts!.betrag)), brutto) : brutto;
+  if (stornoBetrag <= 0) {
+    throw new KasseZustandsFehler("Stornobetrag muss groesser als 0 sein");
+  }
+
+  // Summen des Stornos (negativ).
+  let netto: number;
+  let ust: number;
+  const stornoBrutto = -stornoBetrag;
+  if (teil) {
+    const ustAnteil = Math.round((stornoBetrag - stornoBetrag / 1.19) * 100) / 100;
+    ust = -ustAnteil;
+    netto = Math.round((stornoBrutto - ust) * 100) / 100;
+  } else {
+    netto = -Number(vorgang.netto);
+    ust = -Number(vorgang.ust);
+  }
+
+  const positionen = await db.all<{
+    artikel_id: number | null;
+    bezeichnung: string;
+    menge: number;
+    einzelpreis: number;
+    ust_satz: number;
+  }>(
+    `SELECT artikel_id, bezeichnung, menge, einzelpreis, ust_satz
+       FROM kasse_position WHERE vorgang_id = ${placeholderAt(db.dialect, 1)} ORDER BY id`,
+    [vorgangId],
+  );
+  const zahlungen = await db.all<{ art: string; betrag: number | string }>(
+    `SELECT art, betrag FROM kasse_zahlung WHERE vorgang_id = ${placeholderAt(db.dialect, 1)} ORDER BY id`,
+    [vorgangId],
+  );
+
+  const uuid = crypto.randomUUID();
+  const jetzt = nowIso();
+  const zahlungsart = (vorgang.zahlungsart || "BAR") as Zahlungsart;
+
+  return db.transaction(async (tx) => {
+    const inserted = await tx.one<{ id: number }>(
+      `INSERT INTO kasse_vorgang
+         (uuid, benutzer_id, kunde_id, rechnung_id, storniert_von_vorgang_id, status,
+          netto, ust, brutto, waehrung, zahlungsart, notiz, erstellt_von, erstellt_am, storniert_am, finalisiert_am)
+       VALUES (${placeholders(tx.dialect, 16)})
+       RETURNING id`,
+      [
+        uuid,
+        benutzerId,
+        vorgang.kunde_id,
+        vorgang.rechnung_id,
+        vorgangId,
+        "STORNIERT",
+        netto,
+        ust,
+        stornoBrutto,
+        "EUR",
+        zahlungsart,
+        teil ? `Teilrueckerstattung zu ${vorgang.uuid}` : `Storno zu ${vorgang.uuid}`,
+        wer,
+        jetzt,
+        jetzt,
+        jetzt,
+      ],
+    );
+    const stornoId = inserted?.id ?? 0;
+
+    if (teil) {
+      // Teilrueckerstattung: eine Position ohne Artikelbezug.
+      await tx.run(
+        `INSERT INTO kasse_position (vorgang_id, artikel_id, bezeichnung, menge, einzelpreis, ust_satz, erstellt_am)
+         VALUES (${placeholders(tx.dialect, 7)})`,
+        [stornoId, null, "Teilrueckerstattung", -1, stornoBrutto, 19, jetzt],
+      );
+      await tx.run(
+        `INSERT INTO kasse_zahlung (vorgang_id, art, betrag, terminal_referenz, erstellt_am)
+         VALUES (${placeholders(tx.dialect, 5)})`,
+        [stornoId, zahlungsart, stornoBrutto, "", jetzt],
+      );
+    } else {
+      // Vollstorno: alle Positionen + Zahlungen negativ.
+      for (const p of positionen) {
+        await tx.run(
+          `INSERT INTO kasse_position (vorgang_id, artikel_id, bezeichnung, menge, einzelpreis, ust_satz, erstellt_am)
+           VALUES (${placeholders(tx.dialect, 7)})`,
+          [stornoId, p.artikel_id, p.bezeichnung, -p.menge, p.einzelpreis, p.ust_satz, jetzt],
+        );
+      }
+      for (const z of zahlungen) {
+        await tx.run(
+          `INSERT INTO kasse_zahlung (vorgang_id, art, betrag, terminal_referenz, erstellt_am)
+           VALUES (${placeholders(tx.dialect, 5)})`,
+          [stornoId, z.art, -Number(z.betrag), "", jetzt],
+        );
+      }
+    }
+
+    // Kanonische (negative) Zahlung — mindert den Bargeldbestand bei BAR.
+    const importlauf = zahlungsart === "BAR" ? "KASSE" : `KASSE-${zahlungsart}`;
+    let empfaenger = "";
+    if (vorgang.kunde_id) {
+      const kunde = await tx.one<{ vorname: string; nachname: string }>(
+        `SELECT vorname, nachname FROM kunde WHERE id = ${placeholderAt(tx.dialect, 1)}`,
+        [vorgang.kunde_id],
+      );
+      if (kunde) empfaenger = `${kunde.vorname} ${kunde.nachname}`.trim();
+    }
+    const zahlungInserted = await tx.one<{ id: number }>(
+      `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
+       VALUES (${placeholders(tx.dialect, 9)})
+       RETURNING id`,
+      [`KASSE-${uuid}`, jetzt.slice(0, 10), empfaenger, `${teil ? "Teilrueckerstattung" : "Storno"} zu ${vorgang.uuid}`, stornoBrutto, importlauf, jetzt, wer, "KASSE"],
+    );
+    const zahlungId = zahlungInserted?.id ?? 0;
+
+    await enqueueEvent(tx, EVENTS.KASSEN_VORGANG_ABGESCHLOSSEN, {
+      vorgangId: stornoId,
+      uuid,
+      brutto: stornoBrutto,
+      kundeId: vorgang.kunde_id,
+      rechnungId: vorgang.rechnung_id,
+      zahlungId,
+      benutzer: wer,
+      storno: true,
+      storniertVonVorgangId: vorgangId,
+      positionen: teil
+        ? []
+        : positionen.map((p) => ({
+            artikelId: p.artikel_id,
+            bezeichnung: p.bezeichnung,
+            menge: -p.menge,
+          })),
+      zahlungen: [{ art: zahlungsart, betrag: stornoBrutto }],
+    });
+
+    await logAudit(tx, {
+      benutzer: wer,
+      aktion: teil ? "KASSE_VORGANG_TEILRUECKERSTATTET" : "KASSE_VORGANG_STORNIERT",
+      objekt: `kasse_vorgang:${stornoId}`,
+      detail: {
+        storniertVon: vorgangId,
+        stornoBrutto,
+        teil,
+        hinweis: teil ? "USt-Anteil ueber 19% genaehert" : undefined,
+      },
+    });
+    return { id: stornoId, uuid, stornoBrutto, teil };
+  });
+}
+
+// ---- Kassensturz (Plan 3.3) ----
+
+export interface KassensturzErgebnis {
+  id: number;
+  stichtag: string;
+  gezaeht: number;
+  rechnerisch: number;
+  differenz: number;
+}
+
+/**
+ * Rechnerischer Bargeldbestand (Kassenstand) bis inkl. Stichtag: Summe der
+ * Bargeld-Zahlungen (quelle 'KASSE', importlauf 'KASSE' — manuelle Eintraege
+ * + Kasse-BAR). EC/Ueberweisung zaehlen nicht mit (kein Bargeld, Plan 1.7).
+ */
+export async function holeKassenstand(db: Db, bis: string): Promise<number> {
+  const zeile = await db.one<{ saldo: number | string }>(
+    `SELECT COALESCE(SUM(betrag), 0) AS saldo FROM zahlung
+      WHERE quelle = 'KASSE' AND importlauf = 'KASSE' AND buchungsdatum <= ${placeholderAt(db.dialect, 1)}`,
+    [bis],
+  );
+  return Math.round(Number(zeile?.saldo ?? 0) * 100) / 100;
+}
+
+/** Kassensturz erfassen: gezahltes Bargeld gegen rechnerischen Bestand. */
+export async function legeKassensturzAn(
+  db: Db,
+  stichtag: string,
+  gezaeht: number,
+  wer: string,
+  notiz?: string,
+): Promise<KassensturzErgebnis> {
+  const rechnerisch = await holeKassenstand(db, stichtag);
+  const differenz = Math.round((gezaeht - rechnerisch) * 100) / 100;
+  const jetzt = nowIso();
+  const inserted = await db.one<{ id: number }>(
+    `INSERT INTO kassensturz (stichtag, gezaeht, rechnerisch, differenz, notiz, erstellt_von, erstellt_am)
+     VALUES (${placeholders(db.dialect, 7)})
+     RETURNING id`,
+    [stichtag, gezaeht, rechnerisch, differenz, notiz ?? "", wer, jetzt],
+  );
+  await logAudit(db, {
+    benutzer: wer,
+    aktion: "KASSENSTURZ_ANGELEGT",
+    objekt: `kassensturz:${inserted?.id}`,
+    detail: { stichtag, gezaeht, rechnerisch, differenz },
+  });
+  return { id: inserted?.id ?? 0, stichtag, gezaeht, rechnerisch, differenz };
+}
+
+/** Bisherige Kassenstuerze (neueste zuerst). */
+export async function listeKassenstuerze(
+  db: Db,
+): Promise<Array<KassensturzErgebnis & { notiz: string; erstelltVon: string; erstelltAm: string }>> {
+  const zeilen = await db.all<{
+    id: number;
+    stichtag: string;
+    gezaeht: number | string;
+    rechnerisch: number | string;
+    differenz: number | string;
+    notiz: string;
+    erstellt_von: string;
+    erstellt_am: string;
+  }>(
+    `SELECT id, stichtag, gezaeht, rechnerisch, differenz, notiz, erstellt_von, erstellt_am
+       FROM kassensturz ORDER BY stichtag DESC, id DESC LIMIT 50`,
+  );
+  return zeilen.map((z) => ({
+    id: z.id,
+    stichtag: z.stichtag,
+    gezaeht: Math.round(Number(z.gezaeht) * 100) / 100,
+    rechnerisch: Math.round(Number(z.rechnerisch) * 100) / 100,
+    differenz: Math.round(Number(z.differenz) * 100) / 100,
+    notiz: z.notiz,
+    erstelltVon: z.erstellt_von,
+    erstelltAm: z.erstellt_am,
+  }));
+}
+
+/**
  * Neustart-Wiederherstellung: offene TSE-Transaktionen (Status
  * GESTARTET) wiederfinden und korrekt behandeln. Bei zertifizierter TSE
  * wird die Gerate-Seite abgefragt (Command I); was dort nicht mehr

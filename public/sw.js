@@ -1,5 +1,5 @@
 /* HandwerksPro PWA — Service Worker: Shell offline-faehig machen. */
-const CACHE = "handwerkspro-shell-v71";
+const CACHE = "handwerkspro-shell-v72";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {

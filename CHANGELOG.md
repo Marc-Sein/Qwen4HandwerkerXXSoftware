@@ -95,6 +95,17 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Kassen-Vorgängen. Die Rechnungs-E-Rechnung (`/api/export/rechnungen/
   :id/e-rechnung`) steht fuer Kassen-Verkaeufe mit Rechnungsbezug bereit.
   Tests +1. Gesamtsuite: 206 Tests.
+- **Storno + Teilrückstattung + Kassensturz (Phase 3.1–3.3):**
+  `storniereKassenVorgang` — Vollstorno als neuer STORNIERT-Vorgang mit
+  Bezug (`storniert_von_vorgang_id`) + negativen Positionen/Zahlungen/
+  Summen (Ursprung bleibt ABGESCHLOSSEN, GoBD); Teilrückstattung via
+  optionalem `betrag`. Umkehrungen: Lager-Consumer bucht bei Storno
+  EINGANG, negative kanonische Zahlung mindert den Bargeldbestand,
+  Rechnungsbezug kehrt um. Route `POST /api/kasse/vorgang/:id/stornieren`
+  (Doppelstorno 409). Kassensturz: Migration `0003_kasse_kassensturz`,
+  `holeKassenstand`/`legeKassensturzAn`/`listeKassenstuerze` + Routen
+  `GET/POST /api/kasse/kassensturz`. UI: Storno-Button + Kassensturz-
+  Karte in der Kassenmaske. Tests +4. Gesamtsuite: 210 Tests.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und

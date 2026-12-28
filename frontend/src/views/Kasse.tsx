@@ -8,6 +8,7 @@ import {
   Plus,
   Printer,
   ReceiptText,
+  RotateCcw,
   Search,
   ShoppingCart,
   Trash2,
@@ -97,6 +98,21 @@ interface Tagesabschluss {
   storniertSumme: number;
 }
 
+interface KassensturzStatus {
+  stichtag: string;
+  rechnerisch: number;
+  kassenstuerze: Array<{
+    id: number;
+    stichtag: string;
+    gezaeht: number;
+    rechnerisch: number;
+    differenz: number;
+    notiz: string;
+    erstelltVon: string;
+    erstelltAm: string;
+  }>;
+}
+
 const ZAHLUNGSART_OPTIONEN = [
   { wert: "BAR", titel: "Bar" },
   { wert: "EC", titel: "EC" },
@@ -132,6 +148,8 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [tse, setTse] = useState<TseStatus | null>(null);
   const [vorgaenge, setVorgaenge] = useState<KassenVorgang[]>([]);
   const [tagesabschluss, setTagesabschluss] = useState<Tagesabschluss | null>(null);
+  const [kassensturz, setKassensturz] = useState<KassensturzStatus | null>(null);
+  const [gezaehlt, setGezaehlt] = useState("");
   const [lade, setLade] = useState(false);
 
   const laden = useCallback(() => {
@@ -140,11 +158,13 @@ export default function KasseView({ admin }: AnsichtProps) {
       api<KassenVorgang[]>("/api/kasse/vorgang"),
       api<Array<Record<string, unknown>>>("/api/kunden"),
       api<Tagesabschluss>("/api/kasse/tagesabschluss"),
+      api<KassensturzStatus>("/api/kasse/kassensturz"),
     ])
-      .then(([t, v, k, ta]) => {
+      .then(([t, v, k, ta, ks]) => {
         setTse(t);
         setVorgaenge(v);
         setTagesabschluss(ta);
+        setKassensturz(ks);
         setKunden(
           k.map((x) => ({
             id: Number(x.id),
@@ -294,6 +314,34 @@ export default function KasseView({ admin }: AnsichtProps) {
       laden();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Abbrechen fehlgeschlagen.", true);
+    }
+  }
+
+  async function storniere(id: number) {
+    try {
+      await api(`/api/kasse/vorgang/${id}/stornieren`, "POST", {});
+      toast(`Vorgang #${id} storniert — Umkehrung gebucht.`, false);
+      laden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Storno fehlgeschlagen.", true);
+    }
+  }
+
+  async function kassensturzErfassen() {
+    const wert = Number(gezaehlt);
+    if (!Number.isFinite(wert)) {
+      toast("Bitte das gezählte Bargeld eingeben.", true);
+      return;
+    }
+    try {
+      const r = await api<{ differenz: number }>("/api/kasse/kassensturz", "POST", {
+        gezaeht: wert,
+      });
+      toast(`Kassensturz erfasst — Differenz ${money(r.differenz)}.`, false);
+      setGezaehlt("");
+      laden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Kassensturz fehlgeschlagen.", true);
     }
   }
 
@@ -611,6 +659,16 @@ export default function KasseView({ admin }: AnsichtProps) {
                       <Printer size={15} />
                     </a>
                   )}
+                  {admin && v.status === "ABGESCHLOSSEN" && (
+                    <button
+                      onClick={() => storniere(v.id)}
+                      aria-label="Vorgang stornieren"
+                      title="Vollstorno (Umkehrung buchen)"
+                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-amber"
+                    >
+                      <RotateCcw size={15} />
+                    </button>
+                  )}
                   {admin && (v.status === "OFFEN" || v.status === "TSE_GESTARTET") && (
                     <button
                       onClick={() => abbrechen(v.id)}
@@ -627,6 +685,65 @@ export default function KasseView({ admin }: AnsichtProps) {
           </ul>
         )}
       </Karte>
+
+      {/* ---- Kassensturz (Plan 3.3) ---- */}
+      {admin && kassensturz && (
+        <Karte
+          titel={
+            <span className="flex items-center gap-2">
+              <Landmark size={15} className="text-accent" /> Kassensturz
+            </span>
+          }
+        >
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <div className="text-[11px] text-muted">Rechnerischer Bargeldbestand</div>
+              <div className="text-[20px] font-semibold tabular-nums">{money(kassensturz.rechnerisch)}</div>
+            </div>
+            <div className="flex-1" />
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-muted">Gezähltes Bargeld (€)</span>
+              <input
+                className={cx(eingabeKlasse, "w-36 tabular-nums")}
+                type="number"
+                step="0.01"
+                value={gezaehlt}
+                onChange={(e) => setGezaehlt(e.target.value)}
+                placeholder="0,00"
+              />
+            </label>
+            <Button icon={Landmark} onClick={kassensturzErfassen} variante="sekundaer">
+              Erfassen
+            </Button>
+          </div>
+          {kassensturz.kassenstuerze.length > 0 && (
+            <ul className="mt-3 divide-y divide-line">
+              {kassensturz.kassenstuerze.map((k) => (
+                <li key={k.id} className="flex items-center gap-3 py-2 text-[13px]">
+                  <span className="flex-none tabular-nums text-muted">{datum(k.stichtag)}</span>
+                  <span className="min-w-0 flex-1 truncate text-ink-soft">
+                    Gezählt {money(k.gezaeht)} · rechnerisch {money(k.rechnerisch)}
+                    {k.notiz ? ` · ${k.notiz}` : ""}
+                  </span>
+                  <span
+                    className={cx(
+                      "flex-none font-semibold tabular-nums",
+                      Math.abs(k.differenz) < 0.005
+                        ? "text-success"
+                        : k.differenz > 0
+                          ? "text-amber"
+                          : "text-danger",
+                    )}
+                  >
+                    {k.differenz >= 0 ? "+" : ""}
+                    {money(k.differenz)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Karte>
+      )}
     </div>
   );
 }
