@@ -18,6 +18,7 @@ import { kiModul } from "./modules/ki/index.js";
 import { emailModul } from "./modules/email/index.js";
 import { dashboardModul } from "./modules/dashboard/index.js";
 import { kassenbuchModul } from "./modules/kassenbuch/index.js";
+import { kasseModul } from "./modules/kasse/index.js";
 import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
 import { legeBenutzerAn } from "./kernel/auth/service.js";
@@ -38,6 +39,7 @@ const moduleListe: readonly HandwerkerModul[] = [
   emailModul,
   dashboardModul,
   kassenbuchModul,
+  kasseModul,
 ];
 
 export async function main(): Promise<void> {

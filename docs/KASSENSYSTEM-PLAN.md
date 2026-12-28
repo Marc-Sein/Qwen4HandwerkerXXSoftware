@@ -1,6 +1,7 @@
 # HandwerksPro Kassensystem — Entwicklungsplan
 
-Stand: 28.12.2026, Rev. 2 (Planungsphase, noch kein Code). Grundlage:
+Stand: 28.12.2026, Rev. 3 (Umsetzung läuft: Kasse-Modul + TSE-Kern
+gebaut, Siehe CHANGELOG 0.20.0). Grundlage:
 Handout des externen Beraters + eigene Prüfung des Bestandes +
 Nutzer-Entscheidungen vom 28.12.2026. Das Handout ist Richtung, kein
 Befehl — diese Abweichungen sind bewusst:
@@ -109,11 +110,20 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
 - 2.1 `TSEService`-Schnittstelle (init, status, start, update, finalize,
   cancel, Signatur, Seriennummern, Ausfall) + Zustandsmaschine des
   KassenVorgangs, persistiert in der DB. Hardware-TSE am Server per USB —
-  die Kasse arbeitet ohne Internet.
+  die Kasse arbeitet ohne Internet. — **ERLEDIGT (Stand Rev. 3):**
+  `src/modules/kasse/tse/types.ts` (Schnittstelle), Zustandsmaschine in
+  `kasse-service.ts` (OFFEN => TSE_GESTARTET => ABGESCHLOSSEN/ABGEBROCHEN),
+  persistiert in `kasse_vorgang` + `kasse_tse_transaktion`.
 - 2.2 Gerät einbinden (zertifizierte Hardware-TSE, z. B. Swissbit nach
-  BSI-Liste); Signaturdaten unverändert speichern; Hersteller-Tests.
+  BSI-Liste); Signaturdaten unverändert speichern; Hersteller-Tests. —
+  **TEILWEISE (Rev. 3):** `tse/swissbit.ts` (AXXIS-Middleware TCP-Client,
+  Commands A/B/C/D/E/F/G/H/I) + `tse/stub.ts` (Dev/Test, deterministisch,
+  `zertifiziert=false`). Offen: Physisches Gerät anbindung + Hersteller-Tests.
 - 2.3 Neustart-Wiederherstellung offener Transaktionen + Idempotenz
-  (Vorgangs-UUID), „keine Zahlung abgeschlossen ohne TSE-Abschluss".
+  (Vorgangs-UUID), „keine Zahlung abgeschlossen ohne TSE-Abschluss". —
+  **ERLEDIGT (Rev. 3):** `stelleTseWiederHer` (beim Modulstart), UUID pro
+  Vorgang, Fehlerpfad: TSE-Fehler => Vorgang TSE_GESTARTET, keine
+  abgeschlossene Zahlung (Tests in `test/kasse.test.ts`).
 - 2.4 Beleg-TSE-Felder nach § 6 KassenSichV (Transaktionsnummer,
   Prüfwert, Signaturzähler, System-/TSE-Seriennummern).
 - 2.5 Ausfallbetrieb: Ausfallbeginn/-ende + betroffene Vorgänge

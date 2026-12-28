@@ -16,6 +16,8 @@ export const EVENTS = {
   GUTSCHRIFT_FINALISIERT: "GutschriftFinalisiert",
   /** E-Rechnung als Email-Anhang erkannt (Phase 4): Original + Erkennung. */
   E_RECHNUNG_EMPFANGEN: "ERechnungEmpfangen",
+  /** Kassen-Vorgang finalisiert (Kasse-Modul): TSE-transaktion abgeschlossen. */
+  KASSEN_VORGANG_ABGESCHLOSSEN: "KassenVorgangAbgeschlossen",
 } as const;
 
 export type EventTyp = (typeof EVENTS)[keyof typeof EVENTS];

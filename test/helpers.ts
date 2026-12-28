@@ -17,6 +17,7 @@ import { kiModul } from "../src/modules/ki/index";
 import { emailModul } from "../src/modules/email/index";
 import { dashboardModul } from "../src/modules/dashboard/index";
 import { kassenbuchModul } from "../src/modules/kassenbuch/index";
+import { kasseModul } from "../src/modules/kasse/index";
 import { buildServer } from "../src/kernel/server";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import type { FastifyInstance } from "fastify";
@@ -25,7 +26,7 @@ import type { Db } from "../src/kernel/db/driver";
 
 export const TEST_PASSWORT = "TestGeheimnis123!";
 
-export const TEST_MODULE = [kundenModul, kalenderModul, rechnungModul, buchungModul, mahnwesenModul, exportModul, druckModul, kiModul, emailModul, dashboardModul, kassenbuchModul] as const;
+export const TEST_MODULE = [kundenModul, kalenderModul, rechnungModul, buchungModul, mahnwesenModul, exportModul, druckModul, kiModul, emailModul, dashboardModul, kassenbuchModul, kasseModul] as const;
 
 export async function createTestDb(): Promise<Db> {
   const db = createSqliteDb(":memory:");

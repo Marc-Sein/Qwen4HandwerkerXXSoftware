@@ -4,6 +4,36 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an „Keep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [0.20.0] - 2026-12-28
+
+### Hinzugefügt
+- **Kasse-Modul mit TSE-Kern** (KassenSichV/§ 146a AO, KASSENSYSTEM-PLAN
+  Phase 2.1–2.3): neues Modul `src/modules/kasse` mit Tabellen
+  `kasse_vorgang`, `kasse_position`, `kasse_zahlung`, `kasse_tse_transaktion`
+  (Migration `0001_kasse`). Vorgangs-Flow: anlegen (OFFEN) => finalisieren
+  (TSE-Start A => Abschluss C => Signatur in DB => Event
+  `KassenVorgangAbgeschlossen`, Status ABGESCHLOSSEN) => abbrechen
+  (ABGEBROCHEN). Grundregel: keine Zahlung gilt als abgeschlossen, solange
+  die TSE-Transaktion nicht abgeschlossen ist — TSE-Fehler hinterlaesst den
+  Vorgang auf TSE_GESTARTET (Endpunkt liefert 502). Jede TSE-Rechnung mit
+  UUID (Idempotenz). Neustart-Wiederherstellung (`stelleTseWiederHer`):
+  offene TSE-Transaktionen werden beim Start treatment; bei zertifizierter
+  TSE wird die Gerate-Seite abgefragt (Command I).
+- **TSE-Adapter**: `TSEService`-Schnittstelle mit zwei Implementierungen —
+  (1) Stub (deterministische HMAC-SHA256-Signatur, `zertifiziert = false`,
+  fuer Entwicklung/Tests, Fehlermodus fuer Test der Fehlerpfade) und
+  (2) Swissbit ueber AXXIS-TSE-Middleware (TCP: Commands A/B/C/D/E/F/G/H/I,
+  GUID/ClientID-Mapping, `zertifiziert = true`). ProcessData nach
+  Middleware-Beispiel (`Beleg^<brutto>_<ust19>_<ust7>_<ust5>_<ust0>^<betrag>:<art>`);
+  exakte DSFinV-K-2.4-Pruefung folgt in Phase 4.
+- **Einstellungen**: `tse_anbieter` (stub|swissbit-middleware),
+  `tse_middleware_url`, `tse_client_id`, `tse_guid`, `kasse_seriennummer`.
+- **Routes**: POST/GET `/api/kasse/vorgang`, GET `/api/kasse/vorgang/:id`,
+  POST `.../abschliessen`, POST `.../abbrechen`, GET `/api/kasse/tse/status`.
+- Tests: `test/kasse.test.ts` (10 Tests: Flow, Idempotenz 409, Summen-Check,
+  Abbruch, TSE-Fehlerpfad, Wiederherstellung, ProcessData-Format,
+  Swissbit-Protokoll-Helfer, Status-Endpunkt). Gesamtsuite: 186 Tests.
+
 ## [0.19.0] - 2026-12-28
 
 ### Hinzugefügt

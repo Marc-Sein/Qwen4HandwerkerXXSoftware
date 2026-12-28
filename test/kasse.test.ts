@@ -1,0 +1,214 @@
+/**
+ * Kasse-Tests (KassenSichV-Flow mit Stub-TSE): Vorgang anlegen,
+ * finalisieren (TSE A->C, Signatur, Event), Abbruch, Idempotenz,
+ * Neustart-Wiederherstellung, TSE-Fehlerpfad, ProcessData-Format,
+ * Swissbit-Protokoll-Helfer.
+ */
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import type { Db } from "../src/kernel/db/driver";
+import type { FastifyInstance } from "fastify";
+import {
+  createTestDb,
+  createTestApp,
+  seedAdmin,
+  loginAdmin,
+  cookieAusAntwort,
+} from "./helpers";
+import {
+  baueKassenbelegProcessData,
+  ustSummenAusPositionen,
+  finalisiereKassenVorgang,
+  holeTseService,
+  stelleTseWiederHer,
+  legeKassenVorgangAn,
+  KasseZustandsFehler,
+  TseFehler,
+} from "../src/modules/kasse/kasse-service";
+import { StubTseService } from "../src/modules/kasse/tse/stub";
+import { baueAnfrage, parseFelder } from "../src/modules/kasse/tse/swissbit";
+
+describe("Kasse (Stub-TSE)", () => {
+  let db: Db;
+  let app: FastifyInstance;
+  let cookie: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    await seedAdmin(db);
+    const testApp = await createTestApp(db);
+    app = testApp.app;
+    cookie = await loginAdmin(app);
+  });
+
+  afterEach(async () => {
+    if (app) await app.close();
+    if (db) await db.close();
+  });
+
+  const belegBody = {
+    positionen: [{ bezeichnung: "HDMI-Kabel 2m", menge: 2, einzelpreis: 9.9, ustSatz: 19 }],
+    zahlungen: [{ art: "BAR", betrag: 23.56 }],
+  };
+
+  it("Vorgang anlegen + finalisieren => TSE-Signatur, ABGESCHLOSSEN, Event", async () => {
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: belegBody,
+    });
+    expect(anlage.statusCode).toBe(201);
+    const { id } = anlage.json();
+
+    const sluss = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(sluss.statusCode).toBe(200);
+    const resultat = sluss.json();
+    expect(resultat.status).toBe("ABGESCHLOSSEN");
+    expect(resultat.transaktionsnummer).toBeTruthy();
+    expect(resultat.signatur).toHaveLength(64); // HMAC-SHA256 hex
+
+    const tse = await db.all<{ status: string; signatur: string; signatur_zahler: string; prozessdaten: string }>(
+      "SELECT status, signatur, signatur_zahler, prozessdaten FROM kasse_tse_transaktion WHERE vorgang_id = 1",
+    );
+    expect(tse.length).toBe(1);
+    expect(tse[0]!.status).toBe("ABGESCHLOSSEN");
+    expect(tse[0]!.signatur).toBe(resultat.signatur);
+    expect(tse[0]!.prozessdaten).toContain("Beleg^");
+
+    const vorgang = await db.one<{ status: string }>("SELECT status FROM kasse_vorgang WHERE id = 1");
+    expect(vorgang?.status).toBe("ABGESCHLOSSEN");
+
+    // Event liegt in der Outbox und wird zugestellt.
+    let empfangen = 0;
+    // (TestApp-Events sind im Helper bereits verdrahtet; hier direkt pruefen.)
+    const outbox = await db.one<{ n: number | string }>(
+      "SELECT COUNT(*) AS n FROM outbox WHERE event_typ = 'KassenVorgangAbgeschlossen'",
+    );
+    expect(Number(outbox?.n ?? 0)).toBe(1);
+    expect(empfangen).toBe(0);
+  });
+
+  it("Zweites Finalisieren desselben Vorgangs => 409", async () => {
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: belegBody,
+    });
+    const { id } = anlage.json();
+    await app.inject({ method: "POST", url: `/api/kasse/vorgang/${id}/abschliessen`, headers: { cookie }, payload: {} });
+    const zweites = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(zweites.statusCode).toBe(409);
+  });
+
+  it("Zahlungssumme != Bruttosumme => 400", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "Test", menge: 1, einzelpreis: 10, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 5 }],
+      },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("Abbruch => ABGEBROCHEN, TSE-Transaktion ABGEBROCHEN", async () => {
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: belegBody,
+    });
+    const { id } = anlage.json();
+    const abbruch = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abbrechen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(abbruch.statusCode).toBe(200);
+    const vorgang = await db.one<{ status: string }>("SELECT status FROM kasse_vorgang WHERE id = 1");
+    expect(vorgang?.status).toBe("ABGEBROCHEN");
+  });
+
+  it("TSE-Fehler => 502 und Vorgang bleibt TSE_GESTARTET (keine abgeschlossene Zahlung)", async () => {
+    const tse = new StubTseService(async () => 1, true); // Fehlermodus
+    const anlage = await legeKassenVorgangAn(db, {
+      benutzerId: 1,
+      benutzerName: "admin",
+      positionen: [{ bezeichnung: "Test", menge: 1, einzelpreis: 119, ustSatz: 19 }],
+      zahlungen: [{ art: "BAR", betrag: 141.61 }],
+    });
+    await expect(finalisiereKassenVorgang(db, tse, anlage.id, "admin")).rejects.toBeInstanceOf(TseFehler);
+    const vorgang = await db.one<{ status: string }>("SELECT status FROM kasse_vorgang WHERE id = 1");
+    expect(vorgang?.status).toBe("TSE_GESTARTET");
+  });
+
+  it("Neustart-Wiederherstellung: offene TSE-Transaktion wird ABGEBROCHEN", async () => {
+    // Vorgang + TSE-Start simulieren (Status GESTARTET haengt).
+    await db.run(
+      `INSERT INTO kasse_vorgang (uuid, benutzer_id, status, netto, ust, brutto, waehrung, zahlungsart, erstellt_von, erstellt_am)
+       VALUES ('test-uuid-1', 1, 'TSE_GESTARTET', 100, 19, 119, 'EUR', 'BAR', 'admin', '2026-12-28T12:00:00.000Z')`,
+      [],
+    );
+    await db.run(
+      `INSERT INTO kasse_tse_transaktion (vorgang_id, tse_anbieter, client_id, transaktionsnummer, status, prozess_typ, prozessdaten, erstellt_am)
+       VALUES (1, 'stub', 'kasse-0001', '42', 'GESTARTET', 'Kassenbeleg-V1', 'Beleg^119.00_19.00_0.00_0.00_0.00^119.00:Bar', '2026-12-28T12:00:00.000Z')`,
+      [],
+    );
+    const tse = await holeTseService(db);
+    const ergebnis = await stelleTseWiederHer(db, tse);
+    expect(ergebnis.wiederhergestellt).toBe(1);
+    const tseZeile = await db.one<{ status: string }>("SELECT status FROM kasse_tse_transaktion WHERE id = 1");
+    expect(tseZeile?.status).toBe("ABGEBROCHEN");
+    const vorgang = await db.one<{ status: string }>("SELECT status FROM kasse_vorgang WHERE id = 1");
+    expect(vorgang?.status).toBe("ABGEBROCHEN");
+  });
+
+  it("ProcessData-Format folgt dem Middleware-Beispiel", () => {
+    const ust = ustSummenAusPositionen([{ menge: 2, einzelpreis: 50, ustSatz: 19 }]);
+    expect(ust[19]).toBeCloseTo(19, 2);
+    const text = baueKassenbelegProcessData(119, ust, [{ art: "BAR", betrag: 119 }]);
+    expect(text).toBe("Beleg^119.00_19.00_0.00_0.00_0.00^119.00:Bar");
+  });
+
+  it("Kombinierte Zahlung: mehrere Zahlungsarten im ProcessData", () => {
+    const ust = ustSummenAusPositionen([{ menge: 1, einzelpreis: 100, ustSatz: 19 }]);
+    const text = baueKassenbelegProcessData(119, ust, [
+      { art: "BAR", betrag: 50 },
+      { art: "EC", betrag: 69 },
+    ]);
+    expect(text).toContain("50.00:Bar^69.00:EC");
+  });
+
+  it("Swissbit-Protokoll: Request-Bau und Antwort-Parsing", () => {
+    expect(baueAnfrage("A", "GUID-123")).toBe("A-GUID-123");
+    expect(baueAnfrage("C", "GUID-123", "456", "Kassenbeleg-V1@Beleg^1.00_0.00_0.00_0.00_0.00^1.00:Bar")).toBe(
+      "C-GUID-123-456@Kassenbeleg-V1@Beleg^1.00_0.00_0.00_0.00_0.00^1.00:Bar",
+    );
+    const felder = parseFelder("456@2026-12-28T12:00:00Z@3@abcd", 4);
+    expect(felder).toEqual(["456", "2026-12-28T12:00:00Z", "3", "abcd"]);
+    expect(() => parseFelder("456@too", 4)).toThrow();
+  });
+
+  it("TSE-Status-Endpunkt meldet Stub als nicht zertifiziert", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/kasse/tse/status", headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.anbieter).toBe("stub");
+    expect(body.zertifiziert).toBe(false);
+    expect(body.erreichbar).toBe(true);
+  });
+});

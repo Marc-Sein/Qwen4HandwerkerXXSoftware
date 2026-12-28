@@ -1,0 +1,10 @@
+{
+  "name": "kasse",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Kassensystem (KassenSichV / §146a AO): Kassen-Vorgaenge mit TSE-Absicherung. Anbieterunabhaengige TSE-Schnittstelle — Stub fuer Entwicklung/Test (deterministisch, nicht zertifiziert), Swissbit-Middleware per TCP fuer Produktion. Vorgaenge, Positionen, Zahlungsarten und TSE-Transaktionen mit Signaturdaten; Kassenbuch-Anbindung ueber das Event KassenVorgangAbgeschlossen.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": ["KassenVorgangAbgeschlossen"],
+  "berechtigungen": ["ADMIN: schreiben/abschliessen/abbrechen", "NUR_LESEN: lesen"],
+  "tabellen": ["kasse_vorgang", "kasse_position", "kasse_zahlung", "kasse_tse_transaktion"]
+}

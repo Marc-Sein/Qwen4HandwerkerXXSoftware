@@ -17,6 +17,7 @@ import { druckModul } from "../../modules/druck/index.js";
 import { kiModul } from "../../modules/ki/index.js";
 import { emailModul } from "../../modules/email/index.js";
 import { dashboardModul } from "../../modules/dashboard/index.js";
+import { kasseModul } from "../../modules/kasse/index.js";
 import { legeBenutzerAn, type Rolle } from "../auth/service.js";
 import { logAudit } from "../audit/audit.js";
 
@@ -59,6 +60,7 @@ await runMigrations(db, [
   ...kiModul.migrationen,
   ...emailModul.migrationen,
   ...dashboardModul.migrationen,
+  ...kasseModul.migrationen,
 ]);
 
 const user = await legeBenutzerAn(db, { name, passwort, rolle });

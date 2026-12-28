@@ -186,6 +186,12 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | PUT | `/api/gutschriften/:id` | Gutschrift-Entwurf ändern (finalisiert: 409) | ADMIN |
 | DELETE | `/api/gutschriften/:id` | Gutschrift-Entwurf löschen (finalisiert: 409) | ADMIN |
 | POST | `/api/gutschriften/:id/finalisieren` | Finalisieren (Nummer via `praefix_gutschrift`; Rechnung => STORNIERT/KORRIGIERT + Event) | ADMIN |
+| POST | `/api/kasse/vorgang` | Kassen-Vorgang anlegen (Positionen + Zahlungen; Zahlungssumme muss der Bruttosumme entsprechen) | ADMIN |
+| GET | `/api/kasse/vorgang[?status=]` | Kassen-Vorgänge listen (max. 200) | angemeldet |
+| GET | `/api/kasse/vorgang/:id` | Kassen-Vorgang-Details (Positionen, Zahlungen, TSE-Daten) | angemeldet |
+| POST | `/api/kasse/vorgang/:id/abschliessen` | TSE-Flow (Start => Abschluss => Signatur festreiben); TSE-Fehler = 502, Zahlung gilt als NICHT abgeschlossen | ADMIN |
+| POST | `/api/kasse/vorgang/:id/abbrechen` | Vorgang abbrechen (OFFEN/TSE_GESTARTET => ABGEBROCHEN) | ADMIN |
+| GET | `/api/kasse/tse/status` | TSE-Status + Meldedaten (§ 146a Abs. 4 AO) | angemeldet |
 | POST | `/api/angebote` | Angebots-Entwurf (gleiches Blatt wie die Rechnung; `zeitUEbernahme` möglich) | ADMIN |
 | GET | `/api/angebote[?status=]` | Angebotsliste | angemeldet |
 | GET | `/api/angebote/:id` | Angebots-Details (Positionen, Termine, Umwandlung) | angemeldet |
@@ -240,7 +246,10 @@ Nummernvergabe), `ZahlungZugeordnet` bei jeder bestätigten Zahlungszuordnung
 Buchhaltung-Modul aktualisiert die offene-Summe-Beziehung) und
 `ERechnungEmpfangen` (`{ emailId, von, dateiname, inhaltB64 }`, Producer
 E-Mail-Modul bei erkanntem E-Rechnung-Anhang; Consumer Buchhaltung-Modul legt
-den Eingangsbeleg an). Weitere Producer-Module andocken ohne Umbau —
+den Eingangsbeleg an). Seit 0.20.0: `KassenVorgangAbgeschlossen`
+(`{ vorgangId, uuid, brutto }`, Producer Kasse-Modul bei erfolgreichem
+TSE-Abschluss; Consumer folgen in späteren Phasen z. B. Kassenbuch/Dedup).
+Weitere Producer-Module andocken ohne Umbau —
 ereignisgesteuert nach Plan Kap. 3.1.
 
 ## 7. Betrieb auf dem Synology NAS

@@ -128,6 +128,18 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   bank_blz: "",
   bank_user: "",
   bank_pin: "",
+  // --- Kasse / TSE (KassenSichV) ---
+  /** TSE-Anbieter: "stub" (Entwicklung/Test, NICHT zertifiziert) oder
+   *  "swissbit-middleware" (produktiv, TCP zur AXXIS-TSE-Middleware). */
+  tse_anbieter: "stub",
+  /** TCP-Adresse der TSE-Middleware, z. B. "127.0.0.1:25252". */
+  tse_middleware_url: "",
+  /** ClientID dieser Kasse = Seriennummer der Kasse (laut Middleware-Konfig). */
+  tse_client_id: "",
+  /** GUID dieser Kasse fuer die Middleware-Authentifizierung. */
+  tse_guid: "",
+  /** Seriennummer des Kassen-Systems fuer die Meldung nach §146a Abs. 4 AO. */
+  kasse_seriennummer: "",
   // --- KI (API-Key bleibt in .env) ---
   ki_provider: "",
   ki_base_url: "",
