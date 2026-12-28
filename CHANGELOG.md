@@ -4,6 +4,39 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [0.21.0] - 2026-12-29
+
+### Hinzugefügt
+- **Lager-Frontend-Modul** (Navigation „Lager"): Artikel-Verwaltung
+  (anlegen/aendern/archivieren), Bestandsbewegungen (Eingang/Ausgang/
+  Korrektur) mit Historie, Artikelsuche, Niedrigbestand-Warnung;
+  **EK-/UVP-Preise** am Artikel (Migration `0002_lager_preise`:
+  `ek_preis`, `uvp_preis`); globale Suche (Strg+K) um Artikel ergaenzt.
+  Tests: 222 (inkl. EK/UVP-Anlegen+Aendern).
+- **Rechnungszahlung im Laden:** Kunde in der Kasse waehlen => offene
+  Rechnungen werden geladen => Auswahl fuellt die Position mit dem
+  Rechnungsbetrag vor => „Kassieren & signieren" nimmt genau den
+  offenen Betrag ein.
+
+### Geändert
+- **Rollentrennung Kasse / Kassenbuch / Einstellungen:** Kasse = aktive
+  Vorgaenge (Verkauf mit TSE, Kassen-Eintragsmaske Einnahme/Ausgabe,
+  Kassensturz als Knopf mit Dialog); Kassenbuch = Dokumentation der Kasse
+  (Vorgaenge-Liste mit Beleg/Storno, Kassen-Journal, Tages-/
+  Monatsabschluss, DSFinV-K-Export); ELSTER-Meldedaten und
+  TSE-Ausfall-Zeitraeume als Mini-Knoepfe im Feld „Kasse & TSE".
+- **Kassen-Vorgaenge-Liste aus der Kasse ins Kassenbuch verschoben**;
+  Journal-Karte umbenannt in „Kassen-Journal (Barzahlungen)" — kein
+  Doppelname mehr. Kassenbuch hat keine eigene Tabelle, sondern liest
+  die kanonische `zahlung`-Tabelle (nur Bar-Anteil).
+
+### Dokumentation
+- **Go-Live-Doku auf Rev. 6** (`docs/KASSENSYSTEM-GOLIVE.md`):
+  Rollentrennung, Verfahren Kassen-Eintrag/Journal (3.7), Dokumentation
+  der Kasse (3.8), Erledigte Ausbaustufen Rev. 6 (Abschnitt 6),
+  Funktionstest-Checkliste ergaenzt (Kassen-Eintrag, Rechnung im Laden,
+  Lager-Bestandsabzug).
+
 ## [0.20.0] - 2026-12-28
 
 ### HinzugefÃ¼gt
