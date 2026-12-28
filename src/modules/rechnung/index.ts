@@ -40,6 +40,7 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import type { Db } from "../../kernel/db/driver.js";
 import { naechsteNummer } from "../../kernel/numbering/service.js";
+import { jahrAusNummer } from "../../kernel/numbering/kontrolle.js";
 import { holeFirmendaten, type Firmendaten } from "../../kernel/settings/service.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import manifest from "./module.json" with { type: "json" };
@@ -507,8 +508,8 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     if (!Number.isInteger(id) || id <= 0) {
       return reply.code(400).send({ fehler: "Ungültige ID" });
     }
-    const vorhanden = await db.one<{ id: number; status: string }>(
-      `SELECT id, status FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
+    const vorhanden = await db.one<{ id: number; status: string; datum: string; nummer: string | null; jahr: number | null }>(
+      `SELECT id, status, datum, nummer, jahr FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
     if (!vorhanden) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
@@ -542,6 +543,20 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     }
 
     await db.transaction(async (tx) => {
+      // Jahreswechsel-Konsistenz (Plan Kap. 14): Aendert der Entwurf sein
+      // DATUM ueber die Jahrgrenze, traegt die schon vergebene Nummer das
+      // falsche Jahr. Dann wird im selben Schritt eine neue Nummer aus dem
+      // Kontingent des neuen Jahres vergeben; die alte bleibt als Luecke
+      // stehen (Entwurf ist kein Bind-Dokument, GoBD-Luecken sind ok).
+      if (a.datum !== undefined && vorhanden.nummer) {
+        const neuesJahr = Number(a.datum.slice(0, 4));
+        if (jahrAusNummer(vorhanden.nummer) !== neuesJahr) {
+          const praefix = (await einstellung("praefix_rechnung")).trim() || "HN";
+          const vergabe = await naechsteNummer(tx, neuesJahr, praefix);
+          felder.push(["jahr", "jahr", neuesJahr]);
+          felder.push(["nummer", "nummer", vergabe.nummer]);
+        }
+      }
       for (const [spalte, _name, wert] of felder) {
         await tx.run(
           `UPDATE rechnung SET ${spalte} = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
@@ -653,9 +668,15 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
 
     const vergabe = await db.transaction(async (tx) => {
       // 1) Nummer transaktionssicher — schon beim Entwurf vergeben, hier nur halten.
-      const nummer = vorhanden.nummer
+      //    Jahreswechsel-Fallback (Plan Kap. 14): Traegt die vorhandene Nummer
+      //    ein anderes Jahr als das DATUM (z. B. Altbestand), wird eine neue
+      //    Nummer aus dem Kontingent des DATUM-Jahres vergeben.
+      let nummer = vorhanden.nummer
         ? { nummer: vorhanden.nummer, laufnummer: 0 }
         : await naechsteNummer(tx, jahr, praefix);
+      if (vorhanden.nummer !== null && jahrAusNummer(vorhanden.nummer) !== jahr) {
+        nummer = await naechsteNummer(tx, jahr, praefix);
+      }
 
       // 2) Snapshots einfrieren (GoBD: spätere Stammdatenänderungen ändern nichts)
       const kundeZeile = await tx.one<Record<string, unknown>>(
@@ -907,8 +928,8 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     if (!Number.isInteger(id) || id <= 0) {
       return reply.code(400).send({ fehler: "Ungültige ID" });
     }
-    const vorhanden = await db.one<{ id: number; status: string }>(
-      `SELECT id, status FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
+    const vorhanden = await db.one<{ id: number; status: string; datum: string; nummer: string | null; jahr: number | null }>(
+      `SELECT id, status, datum, nummer, jahr FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
     if (!vorhanden) return reply.code(404).send({ fehler: "Angebot nicht gefunden" });
@@ -940,6 +961,18 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     }
 
     await db.transaction(async (tx) => {
+      // Jahreswechsel-Konsistenz (Plan Kap. 14): wie bei der Rechnung —
+      // DATUM-Änderung ueber die Jahrgrenze => neue Nummer aus dem
+      // Kontingent des neuen Jahres (Präfix aus Einstellungen).
+      if (a.datum !== undefined && vorhanden.nummer) {
+        const neuesJahr = Number(a.datum.slice(0, 4));
+        if (jahrAusNummer(vorhanden.nummer) !== neuesJahr) {
+          const praefix = (await einstellung("praefix_angebot")).trim() || "AN";
+          const vergabe = await naechsteNummer(tx, neuesJahr, praefix);
+          felder.push(["jahr", neuesJahr]);
+          felder.push(["nummer", vergabe.nummer]);
+        }
+      }
       for (const [spalte, wert] of felder) {
         await tx.run(
           `UPDATE angebot SET ${spalte} = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
@@ -991,8 +1024,8 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     if (!Number.isInteger(id) || id <= 0) {
       return reply.code(400).send({ fehler: "Ungültige ID" });
     }
-    const vorhanden = await db.one<{ id: number; status: string; kunde_id: number; nummer: string | null }>(
-      `SELECT id, status, kunde_id, nummer FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
+    const vorhanden = await db.one<{ id: number; status: string; kunde_id: number; nummer: string | null; datum: string; jahr: number | null }>(
+      `SELECT id, status, kunde_id, nummer, datum, jahr FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
     if (!vorhanden) return reply.code(404).send({ fehler: "Angebot nicht gefunden" });
@@ -1010,6 +1043,25 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
         [vorhanden.kunde_id],
       );
       const firma = await holeFirmendaten(tx);
+
+      // Jahreswechsel-Fallback (Plan Kap. 14): Traegt die Nummer ein anderes
+      // Jahr als das DATUM (z. B. Altbestand), wird eine neue Nummer aus dem
+      // Kontingent des DATUM-Jahres vergeben.
+      let finaleNummer = vorhanden.nummer;
+      if (vorhanden.nummer !== null) {
+        const jahr = Number(vorhanden.datum.slice(0, 4));
+        if (jahrAusNummer(vorhanden.nummer) !== jahr) {
+          const praefix = (await einstellung("praefix_angebot")).trim() || "AN";
+          const vergabe = await naechsteNummer(tx, jahr, praefix);
+          finaleNummer = vergabe.nummer;
+          await tx.run(
+            `UPDATE angebot SET nummer = ${placeholderAt(tx.dialect, 1)}, jahr = ${placeholderAt(tx.dialect, 2)}
+             WHERE id = ${placeholderAt(tx.dialect, 3)}`,
+            [vergabe.nummer, jahr, id],
+          );
+        }
+      }
+
       await tx.run(
         `UPDATE angebot
          SET finalisiert_am = ${placeholderAt(db.dialect, 1)},
@@ -1019,7 +1071,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
          WHERE id = ${placeholderAt(db.dialect, 4)}`,
         [nowIso(), JSON.stringify(kundeZeile ?? null), JSON.stringify(firma), id],
       );
-      return vorhanden.nummer;
+      return finaleNummer;
     });
 
     await logAudit({

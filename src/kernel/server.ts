@@ -29,6 +29,7 @@ import {
   type Firmendaten,
 } from "./settings/service.js";
 import { pruefeHinweise } from "./hinweise/service.js";
+import { pruefeNummernKontrolle } from "./numbering/kontrolle.js";
 import type { HandwerkerModul, ModulKontext } from "./modules/modul.js";
 
 const SIEBEN_TAGE_SEK = 7 * 24 * 60 * 60;
@@ -214,6 +215,11 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
     }
     return leseAuditLog(db, 200);
   });
+
+  // ---- Nummern-Kontrolle (Jahreswechsel, Plan Kap. 14) ----
+  // Lesende Konsistenzpruefung der Nummernvergabe (Rechnung + Angebot +
+  // Kontingent). Behebung läuft ueber die Rechnung-Modul-Endpunkte.
+  app.get("/api/nummern/kontrolle", async () => pruefeNummernKontrolle(db));
 
   // ---- PWA-Frontend: statische Dateien aus public/ (Hash-Routing, kein Fallback noetig) ----
   const publicOrdner = fileURLToPath(new URL("../../public/", import.meta.url));

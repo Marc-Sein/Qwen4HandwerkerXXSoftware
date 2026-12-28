@@ -4,10 +4,13 @@ import {
   ArrowUpRight,
   CalendarDays,
   CircleAlert,
+  ClipboardList,
   Clock,
   FileText,
   Inbox,
   ReceiptText,
+  Scale,
+  TrendingDown,
   Wallet,
 } from "lucide-react";
 import { api } from "../api";
@@ -22,6 +25,12 @@ interface DashboardDaten {
     umsatzMonat: number;
     umsatzJahr: number;
     zahlungseingaengeMonat: number;
+    zahlungseingaengeJahr: number;
+    ausgabenMonat: number;
+    ausgabenJahr: number;
+    ueberschussMonat: number;
+    ueberschussJahr: number;
+    auftragsbestand: { anzahl: number; summe: number };
     offeneRechnungen: { anzahl: number; summe: number };
     ueberfaellig: { anzahl: number; summe: number; aeltesteTage: number };
   };
@@ -152,6 +161,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
         icon={ReceiptText}
         titel="Zahlungseingänge Monat"
         wert={k ? money(k.zahlungseingaengeMonat) : "…"}
+        untertitel={k ? `Jahr: ${money(k.zahlungseingaengeJahr)}` : ""}
         onClick={() => navigate("buchhaltung")}
       />
       <Kpi
@@ -168,6 +178,32 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
         wert={k ? `${k.ueberfaellig.anzahl}` : "…"}
         untertitel={k && k.ueberfaellig.anzahl > 0 ? `${money(k.ueberfaellig.summe)} · ${ueberfaelligText(k.ueberfaellig.aeltesteTage)}` : "Alles im Rahmen"}
         onClick={() => navigate("mahnwesen", { status: "UEBERFAELLIG" })}
+      />
+      <Kpi
+        icon={Scale}
+        titel="Ergebnis Monat"
+        ton={k && k.ueberschussMonat < 0 ? "danger" : "neutral"}
+        wert={k ? money(k.ueberschussMonat) : "…"}
+        untertitel={k ? `Jahr: ${money(k.ueberschussJahr)}` : ""}
+        onClick={() => navigate("buchhaltung")}
+      />
+      <Kpi
+        icon={TrendingDown}
+        titel="Ausgaben Monat"
+        wert={k ? money(k.ausgabenMonat) : "…"}
+        untertitel={k ? `Jahr: ${money(k.ausgabenJahr)}` : ""}
+        onClick={() => navigate("buchhaltung")}
+      />
+      <Kpi
+        icon={ClipboardList}
+        titel="Auftragsbestand"
+        wert={k ? `${k.auftragsbestand.anzahl}` : "…"}
+        untertitel={
+          k && k.auftragsbestand.anzahl > 0
+            ? `${money(k.auftragsbestand.summe)} angenommene Angebote`
+            : "Keine offene Auftragsbestand"
+        }
+        onClick={() => navigate("rechnungen", { art: "ANGEBOT" })}
       />
       </div>
 

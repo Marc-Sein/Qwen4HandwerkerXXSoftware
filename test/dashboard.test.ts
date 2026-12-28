@@ -71,16 +71,18 @@ describe("Modul Dashboard", () => {
       headers: { cookie },
     });
 
-    // Zwei Zahlungen importieren (keine automatische Zuordnung)
+    // Zahlungen importieren (keine automatische Zuordnung):
+    // 100 + 77,77 Einnahmen und -45 Ausgabe — Daten relativ zum heutigen
+    // Tag, damit der Test den Jahreswechsel ueberlebt.
     const importRes = await app.inject({
       method: "POST",
       url: "/api/buchhaltung/csv-import",
       headers: { cookie },
       payload: {
-        csvText: "Datum;Betrag;Verwendungszweck\n22.12.2026;100,00;Teilzahlung\n22.12.2026;77,77;Unbekannt",
+        csvText: `Datum;Betrag;Verwendungszweck\n${isoInTagen(0)};100,00;Teilzahlung\n${isoInTagen(0)};77,77;Unbekannt\n${isoInTagen(0)};-45,00;Materialeinkauf`,
       },
     });
-    expect(importRes.json().importiert).toBe(2);
+    expect(importRes.json().importiert).toBe(3);
 
     // 100.00 manuell auf Rechnung A zuordnen
     const zahlungen = await db.all<{ id: number; betrag: number }>(
@@ -101,6 +103,31 @@ describe("Modul Dashboard", () => {
   });
 
   it("KPIs: Umsatz, Zahlungseingaenge, offene und ueberfaellige Rechnungen", async () => {
+    // Ein angenommenes Angebot als Auftragsbestand (noch nicht umgewandelt)
+    const angebot = await app.inject({
+      method: "POST",
+      url: "/api/angebote",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        positionen: [{ beschreibung: "Sanierung", menge: 1, einzelpreis: 300, ustSatz: 19 }],
+      },
+    });
+    expect(angebot.statusCode).toBe(201);
+    const angebotId = angebot.json().id;
+    await app.inject({
+      method: "POST",
+      url: `/api/angebote/${angebotId}/finalisieren`,
+      headers: { cookie },
+    });
+    const entscheid = await app.inject({
+      method: "POST",
+      url: `/api/angebote/${angebotId}/entscheid`,
+      headers: { cookie },
+      payload: { entscheid: "ANGENOMMEN" },
+    });
+    expect(entscheid.statusCode).toBe(200);
+
     const res = await app.inject({ method: "GET", url: "/api/dashboard", headers: { cookie } });
     expect(res.statusCode).toBe(200);
     const body = res.json();
@@ -108,7 +135,18 @@ describe("Modul Dashboard", () => {
     // 202.30 + 119.00 = 321.30 (beide Rechnungen tragen das laufende Monatsdatum)
     expect(body.kpis.umsatzMonat).toBe(321.3);
     expect(body.kpis.umsatzJahr).toBe(321.3);
+
+    // Ergebnis-Seen (Zu-/Ausfluss): 100 + 77,77 Einnahmen, 45 Ausgabe
     expect(body.kpis.zahlungseingaengeMonat).toBe(177.77);
+    expect(body.kpis.zahlungseingaengeJahr).toBe(177.77);
+    expect(body.kpis.ausgabenMonat).toBe(45);
+    expect(body.kpis.ausgabenJahr).toBe(45);
+    expect(body.kpis.ueberschussMonat).toBe(132.77);
+    expect(body.kpis.ueberschussJahr).toBe(132.77);
+
+    // Auftragsbestand: das angenommene Angebot (357 brutto)
+    expect(body.kpis.auftragsbestand.anzahl).toBe(1);
+    expect(body.kpis.auftragsbestand.summe).toBe(357);
 
     expect(body.kpis.offeneRechnungen.anzahl).toBe(2);
     expect(body.kpis.offeneRechnungen.summe).toBe(221.3); // (202.3-100) + 119
@@ -132,9 +170,14 @@ describe("Modul Dashboard", () => {
     const res = await app.inject({ method: "GET", url: "/api/dashboard", headers: { cookie } });
     const body = res.json();
 
-    // Nur die 77.77-Zahlung ist nicht zugeordnet (100.00 ist zugeordnet)
-    expect(body.offeneBuchungen.length).toBe(1);
-    expect(body.offeneBuchungen[0].betrag).toBe(77.77);
+    // Nicht zugeordnet: die 77.77-Zahlung und die -45-Ausgabe
+    // (100.00 ist manuell zugeordnet). Die Ausgabe erscheint bewusst als
+    // offene Buchung, bis sie eingeordnet ist.
+    expect(body.offeneBuchungen.length).toBe(2);
+    const betraege = (body.offeneBuchungen as Array<{ betrag: number }>)
+      .map((z) => z.betrag)
+      .sort((a, b) => a - b);
+    expect(betraege).toEqual([-45, 77.77]);
 
     expect(body.kundenSalden.length).toBe(1);
     expect(body.kundenSalden[0].offenerBetrag).toBe(221.3);

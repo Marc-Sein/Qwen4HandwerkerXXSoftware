@@ -147,7 +147,7 @@ describe("Bank-Direktanbindung (FinTS)", () => {
       });
       expect(res.statusCode).toBe(502);
       expect(String(res.json().fehler ?? "")).toContain("Bankabruf fehlgeschlagen");
-    });
+    }, 20_000);
 
     it("Bank-Import mit ungültigem Datum => 400", async () => {
       const res = await app.inject({

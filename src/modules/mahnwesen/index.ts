@@ -16,6 +16,7 @@ import type { EventBus } from "../../kernel/events/bus.js";
 import { EVENTS, enqueueEvent } from "../../kernel/events/bus.js";
 import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import { holeEinstellung, holeFirmendaten } from "../../kernel/settings/service.js";
+import { logAudit } from "../../kernel/audit/audit.js";
 import * as mahnwesen0001 from "./migrations/0001_mahnwesen.js";
 
 const MAX_STUFE = 3;
@@ -159,7 +160,14 @@ async function createVorschlagFuerRechnung(
      RETURNING id`,
     [rechnungId, kandidate.stufe, addTage(heuteIso(), MAHNFRIST_TAGE), heuteIso(), text, nowIso(), wer],
   );
-  return inserted ? { id: inserted.id, stufe: kandidate.stufe } : null;
+  if (!inserted) return null;
+  // Audit fuer JEDE Erzeugung (HTTP-Route und System-Scan — GoBD-Nachverfolgung).
+  await logAudit(db, {
+    benutzer: wer,
+    aktion: "MAHNUNG_VORGESCHLAGEN",
+    objekt: `rechnung:${rechnungId} mahnung:${inserted.id} stufe:${kandidate.stufe}`,
+  });
+  return { id: inserted.id, stufe: kandidate.stufe };
 }
 
 /**
@@ -247,11 +255,7 @@ export function registerMahnwesenModul(app: FastifyInstance, ctx: ModulKontext):
     if (!erzeugt) {
       return reply.code(409).send({ fehler: "Rechnung ist nicht mahnfaellig oder Vorschlag liegt schon vor." });
     }
-    await logAudit({
-      benutzer: wer,
-      aktion: "MAHNUNG_VORGESCHLAGEN",
-      objekt: `rechnung:${rechnungId} mahnung:${erzeugt.id} stufe:${erzeugt.stufe}`,
-    });
+    // Audit erfolgt in createVorschlagFuerRechnung (auch fuer den System-Scan).
     return reply.code(201).send({ mahnungId: erzeugt.id, stufe: erzeugt.stufe, status: "VORGESCHLAGEN" });
   });
 

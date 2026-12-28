@@ -2,16 +2,20 @@
  * Modul "Dashboard" (Phase 5, Plan Kap. 4.5): Finanzuebersicht auf einen Blick.
  *
  * - GET /api/dashboard — ein Aggregat fuer die kuenftige PWA:
- *     kpis:            Umsatz Monat/Jahr, Zahlungseingaenge Monat,
- *                      offene Rechnungen (Anzahl + Summe), ueberfaellig
- *                      (Anzahl + Summe +aelteste Tage)
+ *     kpis:            Umsatz Monat/Jahr, Zahlungseingaenge Monat/Jahr,
+ *                      Ausgaben Monat/Jahr und Ueberschuss Monat/Jahr
+ *                      (Zu-/Ausfluss-Prinzip — gleiche Quelle wie der
+ *                      Euer-Export; REVIEW-MEMO 0.16.0 §5 "Umsatz != Ergebnis"),
+ *                      Auftragsbestand (angenommene Angebote, noch nicht
+ *                      umgewandelt), offene Rechnungen (Anzahl + Summe),
+ *                      ueberfaellig (Anzahl + Summe + aelteste Tage)
  *     ueberfaellig:    Liste ueberfaelliger Rechnungen (Tagen ueberfaellig)
  *     faelligBald:     anstehende Zahlungsfaeligkeiten (naechste 14 Tage)
  *     offeneBuchungen: nicht zugeordnete Zahlungen ("offene Buchungen")
  *     kundenSalden:    offen/bezahlt je Kunde
  *
  * Rein lesend — keine eigenen Tabellen, keine Events. Alle Zahlen abgeleitet
- * aus einer Quelle (Rechnungen, Zahlungen, Zuordnungen, Kunden).
+ * aus einer Quelle (Rechnungen, Zahlungen, Zuordnungen, Kunden, Angebote).
  */
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
@@ -76,11 +80,34 @@ export async function baueDashboardAggregat(db: Db): Promise<Record<string, unkn
       [monatsAnfangIso(), jahresAnfangIso()],
     );
 
-    // Zahlungseingaenge (positive Buchungen) im laufenden Monat
-    const eingaenge = await db.one<{ summe: number }>(
-      `SELECT COALESCE(SUM(betrag), 0) AS summe FROM zahlung
-       WHERE betrag > 0 AND buchungsdatum >= ${placeholderAt(db.dialect, 1)}`,
-      [monatsAnfangIso()],
+    // Ergebnis-Seen nach Zu-/Ausfluss-Prinzip (REVIEW-MEMO 0.16.0 §5:
+    // "Umsatz != Ergebnis"). Gleiche Quelle wie der Euer-Export: die
+    // importierten Bankumsaetze (Tabelle "zahlung"); positive Buchungen =
+    // Einnahmen, negative = Ausgaben (absolut). Ehrliches Limit: ohne
+    // Bank-Import leer — das Kassenbuch-Modul liefert die Kasse dazu.
+    // Hinweis: SQLite-Parameter sind positional — jeder Placeholder-Index
+    // wird genau einmal verwendet (Convention im gesamten Projekt).
+    const ergebnis = await db.one<{
+      einnahmenMonat: number;
+      einnahmenJahr: number;
+      ausgabenMonat: number;
+      ausgabenJahr: number;
+    }>(
+      `SELECT COALESCE(SUM(CASE WHEN betrag > 0 AND buchungsdatum >= ${placeholderAt(db.dialect, 1)} THEN betrag ELSE 0 END), 0) AS einnahmenMonat,
+              COALESCE(SUM(CASE WHEN betrag > 0 THEN betrag ELSE 0 END), 0) AS einnahmenJahr,
+              COALESCE(SUM(CASE WHEN betrag < 0 AND buchungsdatum >= ${placeholderAt(db.dialect, 2)} THEN -betrag ELSE 0 END), 0) AS ausgabenMonat,
+              COALESCE(SUM(CASE WHEN betrag < 0 THEN -betrag ELSE 0 END), 0) AS ausgabenJahr
+       FROM zahlung
+       WHERE buchungsdatum >= ${placeholderAt(db.dialect, 3)}`,
+      [monatsAnfangIso(), monatsAnfangIso(), jahresAnfangIso()],
+    );
+
+    // Auftragsbestand: angenommene Angebote, die noch nicht in eine Rechnung
+    // umgewandelt wurden (Status ANGENOMMEN). Umgewandelte Angebote leben
+    // weiter als Rechnungsentwurf und zaehlen hier nicht mit (keine
+    // Doppelzaehlung zwischen Angebot und Rechnung).
+    const auftrag = await db.one<{ anzahl: number | string; summe: number }>(
+      "SELECT COUNT(*) AS anzahl, COALESCE(SUM(brutto), 0) AS summe FROM angebot WHERE status = 'ANGENOMMEN'",
     );
 
     // Offene (nicht voll bezahlte) finalisierte Rechnungen
@@ -175,7 +202,16 @@ export async function baueDashboardAggregat(db: Db): Promise<Record<string, unkn
       kpis: {
         umsatzMonat: rund2(umsatz?.monat ?? 0),
         umsatzJahr: rund2(umsatz?.jahr ?? 0),
-        zahlungseingaengeMonat: rund2(eingaenge?.summe ?? 0),
+        zahlungseingaengeMonat: rund2(ergebnis?.einnahmenMonat ?? 0),
+        zahlungseingaengeJahr: rund2(ergebnis?.einnahmenJahr ?? 0),
+        ausgabenMonat: rund2(ergebnis?.ausgabenMonat ?? 0),
+        ausgabenJahr: rund2(ergebnis?.ausgabenJahr ?? 0),
+        ueberschussMonat: rund2((ergebnis?.einnahmenMonat ?? 0) - (ergebnis?.ausgabenMonat ?? 0)),
+        ueberschussJahr: rund2((ergebnis?.einnahmenJahr ?? 0) - (ergebnis?.ausgabenJahr ?? 0)),
+        auftragsbestand: {
+          anzahl: Number(auftrag?.anzahl ?? 0),
+          summe: rund2(auftrag?.summe ?? 0),
+        },
         offeneRechnungen: { anzahl: offeneZeilen.length, summe: rund2(offenerBetrag) },
         ueberfaellig: {
           anzahl: ueberfaelligListe.length,

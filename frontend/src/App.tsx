@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BellRing,
   CalendarDays,
+  Coins,
   FileText,
   HardHat,
   Info,
@@ -39,6 +40,7 @@ import KalenderView from "./views/Kalender";
 import KundenView from "./views/Kunden";
 import RechnungenView from "./views/Rechnungen";
 import BuchhaltungView from "./views/Buchhaltung";
+import KassenbuchView from "./views/Kassenbuch";
 import MahnwesenView from "./views/Mahnwesen";
 import KiView from "./views/Ki";
 import EmailView from "./views/Email";
@@ -65,6 +67,7 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
       { name: "dashboard", titel: "Dashboard", icon: LayoutDashboard },
       { name: "rechnungen", titel: "Rechnungen", icon: FileText },
       { name: "buchhaltung", titel: "Buchhaltung", icon: Wallet },
+      { name: "kassenbuch", titel: "Kassenbuch", icon: Coins },
       { name: "mahnwesen", titel: "Mahnwesen", icon: BellRing },
     ],
   },
@@ -531,6 +534,8 @@ function Ansichten({
       return <RechnungenView {...props} />;
     case "buchhaltung":
       return <BuchhaltungView {...props} />;
+    case "kassenbuch":
+      return <KassenbuchView {...props} />;
     case "mahnwesen":
       return <MahnwesenView {...props} />;
     case "ki":
