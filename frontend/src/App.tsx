@@ -188,7 +188,7 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-4">
       <div className="glanz grid w-full max-w-4xl overflow-hidden rounded-[24px] border border-white/10 bg-surface/70 shadow-pop backdrop-blur-2xl md:grid-cols-2">
-        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#1c1c1e] via-[#101012] to-black p-8 text-ink md:flex">
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#202d3d] via-[#172333] to-[#0f1826] p-8 text-ink md:flex">
           <div
             className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgb(255_159_10/0.35),transparent)] blur-2xl"
             aria-hidden

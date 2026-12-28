@@ -4,16 +4,18 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  /* iOS-Optik: echtes Schwarz, Vibrancy-Flächen, kein Weiß irgendwo. */
-  --bg: #000000;
-  --bg-soft: #0a0a0c;
-  --surface: #1c1c1e;
-  --surface-soft: #2c2c2e;
-  --ink: #f5f5f7;
-  --ink-soft: #d6d6db;
-  --muted: #98989e;
-  --line: #303034;
-  --line-strong: #48484c;
+  /* Dunkles Blaugrau-Schema (Nutzer-Vorgabe 28.12.2026): ruhiger, tiefer
+     Hintergrund statt reinem Schwarz. Ampel-Farben (rot/gelb/gruen) und der
+     Orange-Akzent bleiben unveraendert. */
+  --bg: #172333;
+  --bg-soft: #121c2a;
+  --surface: #202d3d;
+  --surface-soft: #304158;
+  --ink: #e5eaf0;
+  --ink-soft: #c7d1dc;
+  --muted: #9aa9ba;
+  --line: #344255;
+  --line-strong: #465871;
 
   /* Orange als Systemschrift + Neon als Kontrast */
   --accent: #ff9f0a;
@@ -45,15 +47,15 @@
 
 /* Dunkeltón ist der einzige Modus — einheitlich dunkel auf allen Modulen. */
 [data-theme="dark"] {
-  --bg: #000000;
-  --bg-soft: #0a0a0c;
-  --surface: #1c1c1e;
-  --surface-soft: #2c2c2e;
-  --ink: #f5f5f7;
-  --ink-soft: #d6d6db;
-  --muted: #98989e;
-  --line: #303034;
-  --line-strong: #48484c;
+  --bg: #172333;
+  --bg-soft: #121c2a;
+  --surface: #202d3d;
+  --surface-soft: #304158;
+  --ink: #e5eaf0;
+  --ink-soft: #c7d1dc;
+  --muted: #9aa9ba;
+  --line: #344255;
+  --line-strong: #465871;
 
   --accent: #ff9f0a;
   --accent-soft: #2a1c07;
@@ -250,21 +252,15 @@ body {
 }
 .feld:focus-within > .feld-label-gehoben { color: var(--accent); }
 
-/* "Heute"-Markierung im Kalender — Blau/Grün-Edelstein mit Glass-Look
-   (Nutzer-Wunsch 28.12.2026; ersetzt das vorherige Braun). Ein Radial-
-   Highlight oben links gibt den Edelstein-Fazit, ein blau→grün-Verlauf
-   (neon → success) plus Glow und Glas-Blur den Rest. */
+/* "Heute"-Markierung im Kalender — dezenter Blaugrau-Ton (Nutzer-Vorgabe
+   28.12.2026; ersetzt den Blau/Gruen-Edelstein). Ruhig, leicht heller als
+   die Zelle, mit feinem Rahmen — kein Blau/Gruen, kein Glow. */
 .heute-glas {
   background:
-    radial-gradient(circle at 30% 6%, rgb(190 244 255 / 0.5), transparent 34%),
-    radial-gradient(circle at 72% 92%, rgb(48 209 88 / 0.24), transparent 42%),
-    linear-gradient(158deg, rgb(100 210 255 / 0.22) 0%, rgb(58 212 190 / 0.16) 50%, rgb(48 209 88 / 0.22) 100%);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+    linear-gradient(180deg, color-mix(in srgb, var(--surface-soft) 46%, transparent), color-mix(in srgb, var(--surface-soft) 26%, transparent));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.3),
-    inset 0 0 0 1px rgb(110 214 255 / 0.42),
-    0 0 30px rgb(70 216 198 / 0.24);
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 60%, transparent);
 }
 
 @media print {

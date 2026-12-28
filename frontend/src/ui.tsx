@@ -20,7 +20,7 @@ const VARIANTE: Record<string, string> = {
   primaer:
     "glanz rounded-full bg-gradient-to-b from-[#ffb340] to-[#ff8a00] text-[#100a02] font-semibold shadow-[0_6px_20px_-6px_rgb(255_159_10/0.65),inset_0_1px_0_rgb(255_255_255/0.45)] hover:brightness-110",
   sekundaer:
-    "glanz rounded-full bg-surface-soft text-ink border border-white/10 hover:bg-[#3a3a3e]",
+    "glanz rounded-full bg-surface-soft text-ink border border-white/10 hover:bg-[#3b4d66]",
   geister: "rounded-full text-accent-ink hover:bg-surface-soft",
   gefahr:
     "glanz rounded-full bg-gradient-to-b from-[#ff5f7f] to-[#ff2450] text-white font-semibold shadow-[0_6px_20px_-6px_rgb(255_55_95/0.6),inset_0_1px_0_rgb(255_255_255/0.35)] hover:brightness-110",

@@ -451,7 +451,7 @@ function MonatAnsicht({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-      <div className="grid grid-cols-7 border-b border-line bg-surface-soft">
+      <div className="grid grid-cols-7 border-b border-line bg-[#253347]">
         {WOCHE_KURZ.map((t) => (
           <div key={t} className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted">
             {t}
@@ -483,7 +483,7 @@ function MonatAnsicht({
                 <span
                   className={cx(
                     "flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold",
-                    key === heute ? "bg-gradient-to-br from-neon to-success text-bg" : "text-ink-soft",
+                    key === heute ? "bg-accent/25 text-accent-ink" : "text-ink-soft",
                   )}
                 >
                   {d.getDate()}
@@ -570,7 +570,7 @@ function ZeitAnsicht({
   return (
     <div ref={rasterRef} className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
       <div
-        className="grid border-b border-line bg-surface-soft"
+        className="grid border-b border-line bg-[#253347]"
         style={{ gridTemplateColumns: `56px repeat(${tage.length}, 1fr)` }}
       >
         <div />
@@ -580,7 +580,7 @@ function ZeitAnsicht({
             onClick={() => aufTagKlick(tagSchluessel(d))}
             className={cx(
               "px-2 py-2 text-center text-[12.5px] font-semibold",
-              tagSchluessel(d) === heute ? "text-neon" : "text-ink-soft",
+              tagSchluessel(d) === heute ? "text-accent" : "text-ink-soft",
             )}
           >
             {WOCHE_KURZ[(d.getDay() + 6) % 7]} {String(d.getDate()).padStart(2, "0")}.
@@ -670,7 +670,7 @@ function ZeitAnsicht({
                       aufTagKlick(key);
                     }}
                     className={cx(
-                      "absolute inset-x-1 z-[5] overflow-hidden rounded-lg border-l-[3px] px-2 py-1 text-left text-[12px] shadow-sm",
+                      "absolute inset-x-1 z-[5] overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-[12px]",
                       t.farbe === "GRUEN" && "border-success bg-success-soft",
                       t.farbe === "GELB" && "border-amber bg-amber-soft",
                       t.farbe === "ROT" && "border-danger bg-danger-soft",
@@ -725,11 +725,11 @@ function AgendaAnsicht({
           <div key={key} className="rounded-2xl border border-line bg-surface p-3 shadow-card">
             <button
               onClick={() => aufTagKlick(key)}
-              className={cx("mb-2 flex items-center gap-2 text-[13.5px] font-semibold", key === heute && "text-neon")}
+              className={cx("mb-2 flex items-center gap-2 text-[13.5px] font-semibold", key === heute && "text-accent")}
             >
               <CalendarDays size={14} />
               {d.toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "long" })}
-              {key === heute && <span className="rounded-full bg-neon/15 px-2 py-0.5 text-[11px] font-medium text-neon">heute</span>}
+              {key === heute && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">heute</span>}
             </button>
             {liste.length === 0 ? (
               <p className="text-[12.5px] text-muted">Keine Termine.</p>
