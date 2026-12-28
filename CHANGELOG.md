@@ -63,6 +63,17 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Ergebnis steht im Audit (`RECHNUNG_PDF_ERSTELLT`).
 
 ### Geändert
+- **Kunden: Treffer-Klick füllt die Maske, "Kunde updaten" speichert
+  (Nutzer-Wunsch 28.12.2026)**: Der Bleistift-Knopf je Trefferzeile und der
+  Bearbeitungs-Drawer entfallen. Ein Klick auf einen Kunden lädt dessen
+  vollständige Daten (Kundennummer, Anrede, VIP, Name, Adresse, Telefon,
+  E-Mail, Bemerkungen, Notizen) in die obere Such-/Neuanlage-Maske; die
+  Vorgänge erscheinen weiterhin in den unteren Dritteln. Erscheint dann ein
+  "Kunde updaten"-Knopf (neben "Felder zurücksetzen"), der die geänderten
+  Feldwerte per `PUT /api/kunden/:id` speichert. Solange ein Kunde gewählt
+  ist, pausiert die Suche — die Ergebnisliste bleibt beim Editieren stabil;
+  "Felder zurücksetzen" beendet den Bearbeitungsmodus. Damit ist das Modul
+  "Kunden" erstmals durchgängig ohne Popup bedienbar.
 - **Kunden: Drei-Segmente auf volle Breite + Notizen füllt nach unten
   (Nutzer-Feedback 28.12.2026)**: Die drei Segmente teilen jetzt die volle
   Breite der Sektion — vorher schrumpfte das Grid als Flex-Item auf
