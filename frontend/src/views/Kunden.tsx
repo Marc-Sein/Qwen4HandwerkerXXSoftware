@@ -207,8 +207,8 @@ export default function Kunden({ query }: AnsichtProps) {
   }, []);
 
   // Server-Suche: läuft bei jeder Änderung der Felder oder der Sortierung. Das
-  // Backend durchsucht die gesamte Datenbank über die ausgefüllten Felder (UND),
-  // dadurch auch Treffer außerhalb der ersten 200 Einträge.
+  // Backend durchsucht die gesamte Datenbank über die ausgefüllten Felder (UND)
+  // — jeder Kunde ist findbar, die Listen-Reihenfolge spielt keine Rolle.
   useEffect(() => {
     // Bearbeitungsmodus: Ist ein Kunde gewaehlt, werden dessen Daten in die
     // Maske geschrieben. Die Suche pausiert dann, damit die Ergebnisliste beim

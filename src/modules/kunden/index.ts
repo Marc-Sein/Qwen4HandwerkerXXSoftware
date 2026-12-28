@@ -182,7 +182,7 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
       : "k.vip DESC, k.nachname, k.vorname";
 
     return db.all<KundeZeile>(
-      `SELECT ${AUSWAHL} ${VON}${where} ORDER BY ${order} LIMIT 200`,
+      `SELECT ${AUSWAHL} ${VON}${where} ORDER BY ${order}`,
       params,
     );
   });

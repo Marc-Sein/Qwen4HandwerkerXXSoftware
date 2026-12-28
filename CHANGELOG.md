@@ -210,6 +210,17 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   unveraendert (Seitenscroll). Verifiziert im Browser (1280x800): Monat
   vollstaendig ohne Ueberlauf, Woche passt (Seitenscroll 0/800), internes
   Scrollen funktioniert, Dashboard bleibt intakt.
+- **Empfängersuche und globale Suche finden jeden Kunden
+  (Nutzer-Meldung 28.12.2026)**: `GET /api/kunden` war auf `LIMIT 200`
+  begrenzt (Sortierung `vip DESC, nachname, vorname`). Die Empfänger-Suche
+  im Rechnungen-Modul und die globale Suche (Strg+K) filtern clientseitig
+  gegen diese Liste — Kunden außerhalb der ersten 200 waren für die Suche
+  unsichtbar: ein korrekter Suchbegriff blieb leer, obwohl der Kunde
+  existierte (Beispiel: „Anton Müller", K-0002, kein VIP). Der `LIMIT`
+  entfällt; die API liefert jetzt alle Kunden, jede Suche trifft jeden
+  Eintrag. Suchfelder, `vip`-Filter und Sortierung des Endpunkts bleiben
+  unverändert. Verifiziert: 1766 Kunden werden ausgeliefert, „K-0002" findet
+  Anton Müller in der Empfänger-Suche.
 
 ## [0.17.0] - 2026-12-25
 
