@@ -3,12 +3,13 @@
  *  arbeitstechnisch zusammen gehoert" (Entscheidung des Nutzers). */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bold, Check, Italic, List, Trash2, Underline, X } from "lucide-react";
-import { api } from "../api";
+import { api, ladeBase64 } from "../api";
 import { datum, money } from "../format";
 import { navigate } from "../router";
 import {
   BestaetigungsDialog,
   Button,
+  DruckauswahlDialog,
   Feld,
   IconButton,
   Segmented,
@@ -205,6 +206,12 @@ function RechnungsEditor({
   const [umgewandeltIn, setUmgewandeltIn] = useState<number | null>(null);
   const [empfaangerText, setEmpfaangerText] = useState("");
   const [sucheOffen, setSucheOffen] = useState(false);
+  /** Versand-Frage nach dem Finalisieren (Produktentscheidung 28.12.2026):
+   *  PDF liegt im Rechnungsordner — Nutzer waehlt E-Mail oder Drucker. */
+  const [versandOffen, setVersandOffen] = useState(false);
+  const [versandLade, setVersandLade] = useState(false);
+  const [versandId, setVersandId] = useState<number | null>(null);
+  const [versandNummer, setVersandNummer] = useState<string | null>(null);
   const briefRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -348,10 +355,21 @@ function RechnungsEditor({
         await api<unknown>(`${apiBase}/${id}`, "PUT", body);
       }
       if (finalisieren) {
-        await api<{ nummer: string }>(`${apiBase}/${id}/finalisieren`, "POST", {});
+        const r = await api<{ nummer: string; pdf?: { pfad?: string } | null }>(
+          `${apiBase}/${id}/finalisieren`,
+          "POST",
+          {},
+        );
         toast(`${dokWort} finalisiert.`);
+        setNummer(r.nummer ?? null);
         setSchreibbar(false);
         setDokumentStatus("FINALISIERT");
+        if (art === "RECHNUNG") {
+          // Das PDF liegt nun im Rechnungsordner — jetzt fragen: E-Mail oder Drucker.
+          setVersandId(id);
+          setVersandNummer(r.nummer ?? null);
+          setVersandOffen(true);
+        }
       } else {
         toast("Entwurf gespeichert.");
       }
@@ -448,6 +466,50 @@ function RechnungsEditor({
       return;
     }
     void speichern(true);
+  };
+
+  /** Finalisierte Rechnung per E-Mail senden (PDF als Anhang). */
+  const versandPerEmail = async () => {
+    if (versandId === null) return;
+    setVersandLade(true);
+    try {
+      const email = String(kunde?.email ?? "").trim();
+      if (!email) throw new Error("Kunde hat keine E-Mail-Adresse.");
+      const base64 = await ladeBase64(`/api/druck/rechnung/${versandId}/pdf`);
+      const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
+        an: email,
+        betreff: versandNummer ? `Rechnung ${versandNummer}` : `Rechnung #${versandId}`,
+        body: `Rechnung ${versandNummer || `#${versandId}`} im Anhang.`,
+      });
+      await api(`/api/email/sendungen/${s.id}/senden`, "POST", {
+        anhaenge: [{ dateiname: `${versandNummer || `Rechnung-${versandId}`}.pdf`, base64 }],
+      });
+      toast(`Rechnung per E-Mail an ${email} gesendet.`);
+      setVersandOffen(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
+    } finally {
+      setVersandLade(false);
+    }
+  };
+
+  /** Finalisierte Rechnung als Papier an den Drucker uebergeben. */
+  const versandPapier = async () => {
+    if (versandId === null) return;
+    setVersandLade(true);
+    try {
+      const r = await api<{ ok: boolean; meldung: string }>(
+        `/api/druck/rechnung/${versandId}/drucken`,
+        "POST",
+        {},
+      );
+      toast(r.ok ? `An Drucker übergeben: ${r.meldung}` : `Drucken fehlgeschlagen: ${r.meldung}`, !r.ok);
+      setVersandOffen(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Drucken fehlgeschlagen.", true);
+    } finally {
+      setVersandLade(false);
+    }
   };
 
   return (
@@ -763,6 +825,16 @@ function RechnungsEditor({
           setGate(false);
           await speichern(true);
         }}
+      />
+
+      <DruckauswahlDialog
+        offen={versandOffen}
+        onSchliessen={() => setVersandOffen(false)}
+        titel={`${dokWort} finalisiert`}
+        text={`Rechnung ${versandNummer || `#${versandId ?? ""}`} — das PDF liegt im Rechnungsordner. Jetzt senden?`}
+        lade={versandLade}
+        onPdfEmail={() => void versandPerEmail()}
+        onPapier={() => void versandPapier()}
       />
     </>
   );

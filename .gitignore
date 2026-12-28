@@ -5,6 +5,7 @@ coverage/
 data/
 backups/
 drucksachen/
+rechnungen/
 *.sqlite
 *.sqlite-journal
 *.log

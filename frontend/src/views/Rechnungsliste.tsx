@@ -184,6 +184,9 @@ function RechnungDrawer({
   const [lade, setLade] = useState(false);
   const [druckAuswahl, setDruckAuswahl] = useState(false);
   const [druckLade, setDruckLade] = useState(false);
+  /** Nummer direkt aus dem Finalisieren-Response — damit der Versand-Dialog
+   *  sofort die richtige Nummer hat (ohne Wartezeit auf den Detail-Refetch). */
+  const [finalisiertNummer, setFinalisiertNummer] = useState<string | null>(null);
 
   useEffect(() => {
     api<Record<string, unknown>>(`/api/rechnungen/${id}`)
@@ -204,6 +207,8 @@ function RechnungDrawer({
   const positionen = (detail.positionen as Array<Record<string, unknown>>) ?? [];
   const istEntwurf = rechnungDaten.status === "ENTWURF";
   const nummer = typeof rechnungDaten.nummer === "string" ? rechnungDaten.nummer : "";
+  /** Frisch finalisierte Nummer hat Vorrang vor der (noch alten) Detail-Nummer. */
+  const effektiveNummer = finalisiertNummer || nummer;
 
   /** Rechnung als PDF per E-Mail an den Kunden (mit Anhang). */
   const druckPdfPerEmail = async () => {
@@ -214,11 +219,11 @@ function RechnungDrawer({
       const base64 = await ladeBase64(`/api/druck/rechnung/${id}/pdf`);
       const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
         an: email,
-        betreff: nummer ? `Rechnung ${nummer}` : `Rechnung #${id}`,
-        body: `Rechnung ${nummer || `#${id}`} im Anhang.`,
+        betreff: effektiveNummer ? `Rechnung ${effektiveNummer}` : `Rechnung #${id}`,
+        body: `Rechnung ${effektiveNummer || `#${id}`} im Anhang.`,
       });
       await api(`/api/email/sendungen/${s.id}/senden`, "POST", {
-        anhaenge: [{ dateiname: `${nummer || `Rechnung-${id}`}.pdf`, base64 }],
+        anhaenge: [{ dateiname: `${effektiveNummer || `Rechnung-${id}`}.pdf`, base64 }],
       });
       toast(`Rechnung per E-Mail an ${email} gesendet.`);
       setDruckAuswahl(false);
@@ -356,9 +361,19 @@ function RechnungDrawer({
         onBestaetige={async () => {
           setLade(true);
           try {
-            const r = await api<{ nummer: string }>(`/api/rechnungen/${id}/finalisieren`, "POST", {});
-            toast(`Rechnung finalisiert: ${r.nummer}`);
+            const r = await api<{ nummer: string; pdf?: { pfad?: string } | null }>(
+              `/api/rechnungen/${id}/finalisieren`,
+              "POST",
+              {},
+            );
+            setFinalisiertNummer(r.nummer);
+            toast(
+              `Rechnung finalisiert: ${r.nummer}${r.pdf?.pfad ? ` — PDF: ${r.pdf.pfad}` : ""}`,
+            );
             setFinalisieren(false);
+            // Produktentscheidung 28.12.2026: nach dem Finalisieren fragen —
+            // das PDF liegt im Rechnungsordner; jetzt E-Mail oder Drucker.
+            setDruckAuswahl(true);
             onGeaendert();
             api<Record<string, unknown>>(`/api/rechnungen/${id}`).then(setDetail).catch(() => {});
           } catch (e) {
@@ -373,7 +388,7 @@ function RechnungDrawer({
         offen={druckAuswahl}
         onSchliessen={() => setDruckAuswahl(false)}
         titel="Rechnung drucken"
-        text={`Rechnung ${nummer || `#${id}`} — als PDF per E-Mail senden oder als Papier an den Drucker übergeben.`}
+        text={`Rechnung ${effektiveNummer || `#${id}`} — als PDF per E-Mail senden oder als Papier an den Drucker übergeben.`}
         lade={druckLade}
         onPdfEmail={druckPdfPerEmail}
         onPapier={druckPapier}

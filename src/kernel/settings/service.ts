@@ -110,6 +110,8 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   // --- Druck / NAS / Backups ---
   druck_ordner: "",
   druck_ziel: "",
+  /** Rechnungsordner: finalisierte Rechnungen als PDF ablegen (Default "rechnungen"). */
+  rechnung_ordner: "",
   nas_host: "",
   backup_dir: "",
   // --- E-Mail (Passwoerter bleiben in .env) ---

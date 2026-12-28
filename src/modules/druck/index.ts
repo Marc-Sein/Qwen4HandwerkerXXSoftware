@@ -378,6 +378,28 @@ async function rechnungPdfDateiname(db: Db, id: number): Promise<string | null> 
   return `${name || "Kunde"}_${nummer}.pdf`;
 }
 
+/**
+ * Erzeugt das Rechnungs-PDF und legt es als Datei in denuebergebenen Ordner
+ * (Rechnungsordner). Genutzt vom Finalisieren (Rechnungs-Modul) —
+ * Produktentscheidung 28.12.2026: finalisieren => erst DB, dann PDF im Ordner,
+ * danach waehlt der Nutzer per Dialog E-Mail oder Drucker.
+ */
+export async function schreibeRechnungPdfInOrdner(
+  db: Db,
+  rechnungId: number,
+  ordner: string,
+): Promise<{ dateiname: string; pfad: string } | null> {
+  const dateiname = await rechnungPdfDateiname(db, rechnungId);
+  if (!dateiname) return null;
+  const pdf = await baueRechnungPdf(db, rechnungId);
+  if (!pdf) return null;
+  const fs = await import("node:fs/promises");
+  await fs.mkdir(ordner, { recursive: true });
+  const pfad = `${ordner}/${dateiname}`;
+  await fs.writeFile(pfad, pdf);
+  return { dateiname, pfad };
+}
+
 export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit, einstellung } = ctx;
 

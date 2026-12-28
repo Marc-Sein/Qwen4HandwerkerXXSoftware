@@ -12,6 +12,9 @@
  *        => Nummer aus dem Kernel-Nummern-Service (Transaktion + Zeilen-Sperre),
  *           Snapshots (Kunde/Firma) eingefroren, Event RechnungFinalisiert ans
  *           Ampelsystem (Termin rot => gelb), Audit je Nummernvergabe.
+ *           Zusätzlich: PDF wird im Rechnungsordner abgelegt (Einstellung
+ *           "rechnung_ordner", sonst "rechnungen"); danach waehlt der Nutzer
+ *           per Dialog E-Mail oder Drucker (Produktentscheidung 28.12.2026).
  * - POST /api/rechnungen (und /api/angebote) mit zeitUEbernahme: true
  *        => gebuchte Arbeitszeiten der Termine (zeit_eintrag, KALENDER-PLAN
  *           P2.2) werden als Positionen übernommen (Stundensatz/USt aus
@@ -43,6 +46,7 @@ import { naechsteNummer } from "../../kernel/numbering/service.js";
 import { jahrAusNummer } from "../../kernel/numbering/kontrolle.js";
 import { holeFirmendaten, type Firmendaten } from "../../kernel/settings/service.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
+import { schreibeRechnungPdfInOrdner } from "../druck/index.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_rechnung.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_rechnung_brief.js";
@@ -731,7 +735,33 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       detail: { nummer: vergabe.nummer },
     });
 
-    return { id, nummer: vergabe.nummer, status: "FINALISIERT", finalisiert_am: nowIso() };
+    // 6) PDF in den Rechnungsordner legen (Produktentscheidung 28.12.2026:
+    //    finalisieren => erst DB, dann PDF im Ordner; danach waehlt der Nutzer
+    //    per Dialog E-Mail oder Drucker). Ein PDF-Fehler macht die
+    //    Finalisierung nicht ruegaengig — die DB bleibt massgeblich (GoBD).
+    const rechnungsOrdner = (await einstellung("rechnung_ordner")).trim() || "rechnungen";
+    let pdf: { dateiname: string; pfad: string } | null = null;
+    let pdfFehler: string | null = null;
+    try {
+      pdf = await schreibeRechnungPdfInOrdner(db, id, rechnungsOrdner);
+    } catch (err) {
+      pdfFehler = err instanceof Error ? err.message : "unbekannt";
+    }
+    await logAudit({
+      benutzer: wer,
+      aktion: "RECHNUNG_PDF_ERSTELLT",
+      objekt: `rechnung:${id}`,
+      detail: pdf ? { pfad: pdf.pfad } : { fehler: pdfFehler },
+    });
+
+    return {
+      id,
+      nummer: vergabe.nummer,
+      status: "FINALISIERT",
+      finalisiert_am: nowIso(),
+      pdf,
+      pdf_fehler: pdfFehler,
+    };
   });
 
   // ---- Gebuchte Zeiten als Positionsvorlage (Vorschau fuer den Editor) ----

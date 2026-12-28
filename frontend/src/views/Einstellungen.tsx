@@ -108,6 +108,7 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           werte={{
             druck_ordner: "Ausgabeordner (PDF)",
             druck_ziel: "Druckziel-Name",
+            rechnung_ordner: "Rechnungsordner (PDF)",
             nas_host: "NAS-Host",
             backup_dir: "Backup-Ordner",
             caldav_url: "CalDAV-URL",
