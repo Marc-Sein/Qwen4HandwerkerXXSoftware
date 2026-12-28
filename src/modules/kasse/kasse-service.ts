@@ -1222,6 +1222,8 @@ export interface ElsterMeldedaten {
   tseAnbieter: string;
   tseSeriennummer: string;
   tseZertifiziert: boolean;
+  anschaffungDatum: string;
+  ausserbetriebnahmeDatum: string;
   hinweis: string;
 }
 
@@ -1229,12 +1231,14 @@ export interface ElsterMeldedaten {
  * Meldedaten nach § 146a Abs. 4 AO: Systemart, Anzahl der Systeme,
  * Seriennummern (Kassensystem + TSE), TSE-Art. Als Datblatt — der
  * Unternehmer traegt sie manuell in ELSTER ein; keine automatische
- * Uebermittlung. Anschaffung/Ausserbetriebnahme werden nicht separat
- * erfasst (Feld ist eine Ausbaustufe).
+ * Uebermittlung. Anschaffung/Ausserbetriebnahme werden als eigene Felder
+ * aus den Einstellungen gelesen (Ausbaustufe Rev. 5).
  */
 export async function holeElsterMeldedaten(db: Db): Promise<ElsterMeldedaten> {
   const kassenSeriennummer = (await holeEinstellung(db, "kasse_seriennummer")).trim();
   const tseAnbieter = (await holeEinstellung(db, "tse_anbieter")).trim() || "stub";
+  const anschaffungDatum = (await holeEinstellung(db, "kasse_anschaffung_datum")).trim();
+  const ausserbetriebnahmeDatum = (await holeEinstellung(db, "kasse_ausserbetriebnahme_datum")).trim();
   const tse = await db.one<{ tse_seriennummer: string | null }>(
     `SELECT tse_seriennummer FROM kasse_tse_transaktion
       WHERE tse_seriennummer IS NOT NULL AND tse_seriennummer <> ''
@@ -1248,6 +1252,8 @@ export async function holeElsterMeldedaten(db: Db): Promise<ElsterMeldedaten> {
     tseAnbieter,
     tseSeriennummer: (tse?.tse_seriennummer ?? "").trim() || "(noch keine zertifizierte TSE-Transaktion)",
     tseZertifiziert: status.zertifiziert,
+    anschaffungDatum: anschaffungDatum || "(nicht gesetzt)",
+    ausserbetriebnahmeDatum: ausserbetriebnahmeDatum || "(in Betrieb)",
     hinweis:
       "Meldedaten nach § 146a Abs. 4 AO — manuelle Eingabe in ELSTER, keine automatische Uebermittlung.",
   };

@@ -23,6 +23,7 @@ export interface Kunde {
   bemerkung_2?: string;
   bemerkung_3?: string;
   vip?: number;
+  vuid?: string;
 }
 
 export interface Termin {

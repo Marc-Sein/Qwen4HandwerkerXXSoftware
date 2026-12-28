@@ -16,6 +16,7 @@ import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kunden.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kunden_bemerkungen_vip.js";
 import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_kunden_nummer.js";
+import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_kunden_vuid.js";
 
 const KundeBasisSchema = z.object({
   anrede: z.string().max(20).optional(),
@@ -32,6 +33,8 @@ const KundeBasisSchema = z.object({
   bemerkung_2: z.string().max(500).optional(),
   bemerkung_3: z.string().max(500).optional(),
   vip: z.coerce.number().int().min(0).max(1).optional(),
+  // USt-IdNr. (VUID) — leer = Privat/Kleinunternehmer, sonst B2B-Kennzeichnung.
+  vuid: z.string().max(20).optional(),
 });
 
 const KundeSchema = KundeBasisSchema.transform((k) => ({
@@ -49,6 +52,7 @@ const KundeSchema = KundeBasisSchema.transform((k) => ({
   bemerkung_2: k.bemerkung_2 ?? "",
   bemerkung_3: k.bemerkung_3 ?? "",
   vip: k.vip ?? 0,
+  vuid: k.vuid?.trim().toUpperCase() ?? "",
 }));
 
 const KundeAendernSchema = KundeBasisSchema.partial();
@@ -70,6 +74,7 @@ interface KundeZeile {
   bemerkung_2: string;
   bemerkung_3: string;
   vip: number;
+  vuid: string;
   erstellt_am: string;
   erstellt_von: string;
   gesamt_umsatz: number;
@@ -89,7 +94,7 @@ interface KundeZeile {
 //   - finalisierte Gutschriften), also Teilzahlungen und Korrekturen werden
 //   abgezogen.
 const AUSWAHL = `k.id, k.nummer, k.anrede, k.vorname, k.nachname, k.strasse, k.hsnummer, k.plz, k.ort,
-       k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip,
+       k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip, k.vuid,
        k.erstellt_am, k.erstellt_von,
        (SELECT COALESCE(SUM(r.brutto), 0) FROM rechnung r
          WHERE r.kunde_id = k.id AND r.nummer IS NOT NULL)
@@ -149,6 +154,7 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
     ["bemerkung_2", "k.bemerkung_2"],
     ["bemerkung_3", "k.bemerkung_3"],
     ["notizen", "k.notizen"],
+    ["vuid", "k.vuid"],
   ];
   const SORTIERFELDER = ["nachname", "vorname", "strasse", "ort"];
 
@@ -264,13 +270,13 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
       // RETURNING id funktioniert auf SQLite (>= 3.35) und PostgreSQL alike.
       const inserted = await tx.one<{ id: number }>(
         `INSERT INTO kunde (nummer, anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email, notizen,
-                            bemerkung_1, bemerkung_2, bemerkung_3, vip, erstellt_am, erstellt_von)
-         VALUES (${placeholders(db.dialect, 17)})
+                            bemerkung_1, bemerkung_2, bemerkung_3, vip, vuid, erstellt_am, erstellt_von)
+         VALUES (${placeholders(db.dialect, 18)})
          RETURNING id`,
         [
           kundeNummer,
           k.anrede, k.vorname, k.nachname, k.strasse, k.hsnummer, k.plz, k.ort,
-          k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip, nowIso(), wer,
+          k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip, k.vuid, nowIso(), wer,
         ],
       );
       const neueId = inserted?.id ?? 0;
@@ -316,8 +322,11 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
     const assignments: string[] = [];
     const params: unknown[] = [];
     for (const feld of felder) {
+      let wert = parsed.data[feld] ?? "";
+      // VUID (USt-IdNr.) wird normalisiert (Großbuchstaben), wie beim Anlegen.
+      if (feld === "vuid" && typeof wert === "string") wert = wert.trim().toUpperCase();
       assignments.push(`${feld} = ${placeholderAt(db.dialect, params.length + 1)}`);
-      params.push(parsed.data[feld] ?? "");
+      params.push(wert);
     }
     params.push(id);
     await db.run(
@@ -360,6 +369,7 @@ export const kundenModul: HandwerkerModul = {
     { name: migrationName, sql: migrationSql },
     { name: migration0002Name, sql: migration0002Sql },
     { name: migration0003Name, sql: migration0003Sql },
+    { name: migration0004Name, sql: migration0004Sql },
   ],
   register: registerKundenModul,
 };

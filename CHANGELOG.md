@@ -157,6 +157,23 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Erfassung: TSE-Fehler oeffnet einen Zeitraum, der naechste erfolgreiche
   TSE-Vorgang schliesst ihn wieder. Route `GET /api/kasse/ausfall/zeiträume`
   + Anzeige in der Kassenmaske. SW-Cache v80. Gesamtsuite: 218 Tests.
+- **Kunden: USt-IdNr. (VUID) / B2B-Kennzeichnung** (Ausbaustufe Rev. 5):
+  Migration `0004_kunden_vuid` (`vuid`-Feld an `kunde`). VUID wird
+  normalisiert (Großbuchstaben) bei Anlage und Aenderung; Suche per
+  `?vuid=`-Parameter. Kundenliste zeigt ein B2B-Badge wenn VUID gesetzt.
+  Formularfeld "USt-IdNr. (B2B)" in der Kundenmaske. Gesamtsuite: 219 Tests.
+- **ELSTER: Anschaffung / Aeusserbetriebnahme** (KASSENSYSTEM-PLAN Phase 4.3,
+  Ausbaustufe Rev. 5): eigene Einstellungen `kasse_anschaffung_datum` und
+  `kasse_ausserbetriebnahme_datum`; `holeElsterMeldedaten` liefert sie als
+  eigene Felder (`anschaffungDatum`, `ausserbetriebnahmeDatum`) im Datblatt.
+  Eingabefelder in "Kasse & TSE", Anzeige in der ELSTER-Karte.
+  Gesamtsuite: 220 Tests.
+- **Haertungstests** (KASSENSYSTEM-PLAN Phase 5.1): Lasttest mit zwei
+  gleichzeitigen Benutzern (parallele Finalisierung => beide OK, eindeutige
+  TSE-Transaktionsnummern, `BEGIN IMMEDIATE` serialisiert) +
+  Serverumzug-Simulation (`test/serverumzug.test.ts`: WAL-Checkpoint +
+  Datei-Kopie als Backup, Restore auf "neuen Server", Daten intact +
+  Kasse funktioniert weiter). SW-Cache v81. Gesamtsuite: 221 Tests.
 
 ### Behoben
 - **Service-Worker-Updates propagierten nicht zuverlässig**: der Cache-First-

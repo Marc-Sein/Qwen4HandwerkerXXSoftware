@@ -69,6 +69,7 @@ type Suchfelder = {
   bemerkung_3: string;
   notizen: string;
   vip: string;
+  vuid: string;
 };
 
 /** Anrede-Auswahlliste (Nutzer-Wunsch 28.12.2026): "Herr/Frau" ist der
@@ -93,6 +94,7 @@ const LEERE_FELDER: Suchfelder = {
   bemerkung_3: "",
   notizen: "",
   vip: "",
+  vuid: "",
 };
 
 type FeldDef = {
@@ -141,6 +143,7 @@ const SUCHZEILEN: FeldDef[][] = [
   [
     { key: "telefon", label: "Telefon", maxLaenge: 20, inputMode: "tel", breite: "w-56" },
     { key: "email", label: "E-Mail", typ: "email", breite: "flex-1" },
+    { key: "vuid", label: "USt-IdNr. (B2B)", maxLaenge: 20, breite: "w-40" },
   ],
   [
     { key: "bemerkung_1", label: "Bemerkung 1", maxLaenge: 500, breite: "flex-1" },
@@ -315,6 +318,7 @@ export default function Kunden({ query }: AnsichtProps) {
       bemerkung_3: k.bemerkung_3 ?? "",
       notizen: k.notizen ?? "",
       vip: k.vip === 1 ? "1" : "0",
+      vuid: k.vuid ?? "",
     });
   };
 
@@ -338,6 +342,7 @@ export default function Kunden({ query }: AnsichtProps) {
       bemerkung_2: felder.bemerkung_2.trim(),
       bemerkung_3: felder.bemerkung_3.trim(),
       vip: felder.vip === "1" ? 1 : 0,
+      vuid: felder.vuid.trim().toUpperCase(),
     };
     setUpdatelade(true);
     try {
@@ -380,6 +385,7 @@ export default function Kunden({ query }: AnsichtProps) {
         bemerkung_2: felder.bemerkung_2.trim(),
         bemerkung_3: felder.bemerkung_3.trim(),
         vip: felder.vip === "1" ? 1 : 0,
+        vuid: felder.vuid.trim().toUpperCase(),
       });
       toast(`Kunde ${kunde.nummer} angelegt.`);
       setAktualisierung((n) => n + 1);
@@ -547,6 +553,14 @@ export default function Kunden({ query }: AnsichtProps) {
                             <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
                               {k.nachname}, {k.vorname}
                               {k.vip === 1 && <Heart size={11} className="fill-danger text-danger" aria-label="VIP" />}
+                              {k.vuid && k.vuid.length > 0 && (
+                                <span
+                                  className="flex-none rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink"
+                                  title={`USt-IdNr. ${k.vuid}`}
+                                >
+                                  B2B
+                                </span>
+                              )}
                             </span>
                             <span className="block truncate text-[11.5px] text-muted">
                               {[k.strasse, k.hsnummer, k.plz, k.ort].filter(Boolean).join(" ")}

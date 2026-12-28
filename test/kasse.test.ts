@@ -14,7 +14,9 @@ import {
   seedAdmin,
   loginAdmin,
   cookieAusAntwort,
+  TEST_PASSWORT,
 } from "./helpers";
+import { legeBenutzerAn } from "../src/kernel/auth/service";
 import {
   baueKassenbelegProcessData,
   ustSummenAusPositionen,
@@ -990,5 +992,72 @@ describe("Kasse (Stub-TSE)", () => {
     expect(data).toHaveProperty("kassenSeriennummer");
     expect(data).toHaveProperty("tseAnbieter");
     expect(data.hinweis).toContain("ELSTER");
+    // Ausbaustufe Rev. 5: Anschaffung/Ausserbetriebnahme als eigene Felder.
+    expect(data).toHaveProperty("anschaffungDatum");
+    expect(data).toHaveProperty("ausserbetriebnahmeDatum");
+    // Ohne gepflegte Einstellungen: Anschaffung "(nicht gesetzt)",
+    // Ausserbetriebnahme "(in Betrieb)".
+    expect(data.anschaffungDatum).toBe("(nicht gesetzt)");
+    expect(data.ausserbetriebnahmeDatum).toBe("(in Betrieb)");
+  });
+
+  // ---- Lasttest: zwei gleichzeitige Benutzer (Plan 5.1) ----
+
+  it("Lasttest: zwei gleichzeitige Benutzer finalisieren parallel => beide OK, eindeutige TSE-Nummern", async () => {
+    // Zweites echtes Konto fuer die zweite Session ("zwei Benutzer").
+    await legeBenutzerAn(db, { name: "kassen2", passwort: TEST_PASSWORT });
+    const res2 = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { name: "kassen2", passwort: TEST_PASSWORT },
+    });
+    expect(res2.statusCode).toBe(200);
+    const cookieB = cookieAusAntwort(res2);
+
+    async function verkaufFinalisieren(
+      c: string,
+      bezeichnung: string,
+    ): Promise<Record<string, unknown>> {
+      const anlage = await app.inject({
+        method: "POST",
+        url: "/api/kasse/vorgang",
+        headers: { cookie: c },
+        payload: {
+          positionen: [{ bezeichnung, menge: 1, einzelpreis: 10, ustSatz: 19 }],
+          zahlungen: [{ art: "BAR", betrag: 11.9 }],
+        },
+      });
+      expect(anlage.statusCode).toBe(201);
+      const { id } = anlage.json() as { id: number };
+      const sluss = await app.inject({
+        method: "POST",
+        url: `/api/kasse/vorgang/${id}/abschliessen`,
+        headers: { cookie: c },
+        payload: {},
+      });
+      expect(sluss.statusCode).toBe(200);
+      return sluss.json() as Record<string, unknown>;
+    }
+
+    // Beide Finalisierungen laufen parallel (Promise.all) — wie zwei
+    // gleichzeitige Benutzer. Der Stub-Zaehler muss concurrency-sicher
+    // eindeutige Transaktionsnummern liefern.
+    const [r1, r2] = await Promise.all([
+      verkaufFinalisieren(cookie, "Benutzer A"),
+      verkaufFinalisieren(cookieB, "Benutzer B"),
+    ]);
+
+    expect(r1.status).toBe("ABGESCHLOSSEN");
+    expect(r2.status).toBe("ABGESCHLOSSEN");
+    expect(r1.transaktionsnummer).toBeTruthy();
+    expect(r2.transaktionsnummer).toBeTruthy();
+    // Keine doppelte TSE-Transaktionsnummer (kein Race beim Zaehler).
+    expect(r1.transaktionsnummer).not.toBe(r2.transaktionsnummer);
+
+    // Beide Vorgaenge sind in der DB abgeschlossen.
+    const abgeschlossen = await db.all<{ id: number }>(
+      "SELECT id FROM kasse_vorgang WHERE status = 'ABGESCHLOSSEN'",
+    );
+    expect(abgeschlossen.length).toBe(2);
   });
 });

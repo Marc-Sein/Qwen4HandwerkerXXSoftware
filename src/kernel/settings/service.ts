@@ -140,6 +140,10 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   tse_guid: "",
   /** Seriennummer des Kassen-Systems fuer die Meldung nach §146a Abs. 4 AO. */
   kasse_seriennummer: "",
+  /** Anschaffungsdatum des Kassen-Systems (§146a Abs. 4 AO / ELSTER-Datblatt). */
+  kasse_anschaffung_datum: "",
+  /** Außerbetriebnahme des Kassen-Systems (bei Ablösung; §146a Abs. 4 AO). */
+  kasse_ausserbetriebnahme_datum: "",
   // --- EC-Zahlungsterminal ---
   /** EC-Terminal-Anbieter: "stub" (Entwicklung/Test) oder ein echtes Geraet (folgt). */
   ec_terminal_anbieter: "stub",

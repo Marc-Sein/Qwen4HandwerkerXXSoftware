@@ -245,6 +245,40 @@ describe("Modul Kunden", () => {
     expect(nachher.vip).toBe(0);
   });
 
+  it("VUID (USt-IdNr.) anlegen/ändern und per Suche finden (B2B)", async () => {
+    const angelegt = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { nachname: "B2B-Firma", vorname: "Muster", vuid: "de123456789" },
+    });
+    expect(angelegt.statusCode).toBe(201);
+    const id = (angelegt.json() as { id: number }).id;
+
+    // VUID wird normalisiert (Großbuchstabe) gespeichert.
+    const aktuell = (await app.inject({ method: "GET", url: `/api/kunden/${id}`, headers: { cookie } }))
+      .json() as Record<string, unknown>;
+    expect(aktuell.vuid).toBe("DE123456789");
+
+    // Suche per vuid-Parameter findet den B2B-Kunden.
+    const gefunden = await app.inject({ method: "GET", url: "/api/kunden?vuid=DE123456789", headers: { cookie } });
+    expect(gefunden.statusCode).toBe(200);
+    expect(gefunden.json().length).toBe(1);
+    expect((gefunden.json()[0] as Record<string, unknown>).nachname).toBe("B2B-Firma");
+
+    // Aendern des VUID wirkt.
+    const geaendert = await app.inject({
+      method: "PUT",
+      url: `/api/kunden/${id}`,
+      headers: { cookie },
+      payload: { vuid: "DE999888777" },
+    });
+    expect(geaendert.statusCode).toBe(200);
+    const nachher = (await app.inject({ method: "GET", url: `/api/kunden/${id}`, headers: { cookie } }))
+      .json() as Record<string, unknown>;
+    expect(nachher.vuid).toBe("DE999888777");
+  });
+
   it("Buchhalter-Infos: Umsatz, Bezahlt, Offen aggregiert", async () => {
     const kunde = await app.inject({
       method: "POST",

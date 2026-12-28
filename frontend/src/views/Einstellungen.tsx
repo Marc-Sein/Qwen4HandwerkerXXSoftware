@@ -170,6 +170,8 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             tse_client_id: "TSE-Client-ID = Seriennummer dieser Kasse",
             tse_guid: "TSE-GUID (Middleware-Authentifizierung)",
             kasse_seriennummer: "Kassen-System-Seriennummer (Meldung §146a Abs. 4 AO)",
+            kasse_anschaffung_datum: "Kassen-System: Anschaffung (JJJJ-MM-TT, §146a Abs. 4 AO)",
+            kasse_ausserbetriebnahme_datum: "Kassen-System: Außerbetriebnahme (JJJJ-MM-TT, leer = in Betrieb)",
             ec_terminal_anbieter: "EC-Terminal-Anbieter — stub = Entwicklung/Test",
             ec_terminal_url: "EC-Terminal-Adresse",
           }}

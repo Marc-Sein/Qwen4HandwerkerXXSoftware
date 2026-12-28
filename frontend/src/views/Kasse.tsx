@@ -125,6 +125,8 @@ interface ElsterMeldedaten {
   tseAnbieter: string;
   tseSeriennummer: string;
   tseZertifiziert: boolean;
+  anschaffungDatum: string;
+  ausserbetriebnahmeDatum: string;
   hinweis: string;
 }
 
@@ -879,6 +881,14 @@ export default function KasseView({ admin }: AnsichtProps) {
             <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2 sm:col-span-2">
               <dt className="text-[11px] text-muted">TSE-Seriennummer</dt>
               <dd className="text-ink">{elster.tseSeriennummer}</dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <dt className="text-[11px] text-muted">Anschaffung</dt>
+              <dd className="text-ink">{elster.anschaffungDatum}</dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <dt className="text-[11px] text-muted">Außerbetriebnahme</dt>
+              <dd className="text-ink">{elster.ausserbetriebnahmeDatum}</dd>
             </div>
           </dl>
           <p className="mt-3 text-[12px] text-muted">{elster.hinweis}</p>

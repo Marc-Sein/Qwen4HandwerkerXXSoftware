@@ -3,8 +3,10 @@
 Stand: 28.12.2026, Rev. 5 (Umsetzung abgeschlossen: Phase 1–5 gebaut —
 Kasse-Modul + TSE-Kern + Lager + Kassenmaske + Rechnungszahlung + Storno/
 Kassensturz + Beleg-TSE + Ausfallbetrieb + DSFinV-K + ELSTER + Go-Live-
-Doku. Offen nur Hardware-abhaengige Punkte: echte Swissbit-TSE, echtes
-EC-Terminal, Serverumzug. Siehe CHANGELOG 0.20.0 + KASSENSYSTEM-GOLIVE.md).
+Doku + Ausbaustufen (VUID/B2B, ELSTER-Daten, Lasttest, Serverumzug-Sim).
+Offen nur Hardware-abhaengige Punkte: echte Swissbit-TSE, echtes
+EC-Terminal, echter Serverumzug (Hardware). Siehe CHANGELOG 0.20.0 +
+KASSENSYSTEM-GOLIVE.md).
 Grundlage:
 Handout des externen Beraters + eigene Prüfung des Bestandes +
 Nutzer-Entscheidungen vom 28.12.2026. Das Handout ist Richtung, kein
@@ -165,8 +167,10 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   Rechnungs-E-Rechnung gibt es bereits (`/api/export/rechnungen/:id/
   e-rechnung` + `/api/export/zugferd/:id`); Kassen-Verkaeufe mit
   Rechnungsbezug (1.5) koennen sie nutzen. Eigene B2B-/VUID-Kennzeichnung
-  im Kundenstamm bleibt Ausbaustufe (der Kunde hat aktuell kein
-  VUID-Feld). Tests in `test/kasse.test.ts` (+1).
+  im Kundenstamm — **ERLEDIGT (Rev. 5):** Migration `0004_kunden_vuid`
+  (`vuid`-Feld), normalisiert bei Anlage/Aenderung, Suche per `?vuid=`,
+  B2B-Badge in der Kundenliste, Formularfeld "USt-IdNr. (B2B)".
+  Tests in `test/kasse.test.ts` (+1) und `test/kunden.test.ts` (+1).
 - 1.9 Basis-Tagesabschluss: Summen je Zahlungsart, Vorgangsliste.
   — **ERLEDIGT (Rev. 4):** `holeTagesabschluss` (Service) + Route
   `GET /api/kasse/tagesabschluss?von=&bis=` (Default: heute): Summen je
@@ -272,12 +276,15 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
 - 4.3 ELSTER-Meldedaten (§ 146a Abs. 4 AO): Systemart, Anzahl Systeme,
   Seriennummern, TSE-Art, Anschaffung/Außerbetriebnahme — als Datblatt,
   keine automatische Übermittlung.
-  — **ERLEDIGT (Rev. 4):** `holeElsterMeldedaten` liefert Systemart,
+  — **ERLEDIGT (Rev. 5):** `holeElsterMeldedaten` liefert Systemart,
   Anzahl Systeme, Kassen-Seriennummer (`kasse_seriennummer`), TSE-Anbieter
   + -Seriennummer (aus der letzten TSE-Transaktion) + Zertifizierungs-
   status. Route `GET /api/kasse/elster-meldedaten`. UI: ELSTER-Karte in
   der Kassenmaske (Datblatt-Ansicht). Anschaffung/Außerbetriebnahme als
-  eigene Felder ist eine Ausbaustufe. Tests in `test/kasse.test.ts`.
+  eigene Felder — **ERLEDIGT (Rev. 5):** Einstellungen
+  `kasse_anschaffung_datum`/`kasse_ausserbetriebnahme_datum`, liefert sie
+  als eigene Felder im Datblatt + Eingabefelder in "Kasse & TSE".
+  Tests in `test/kasse.test.ts`.
 
 ## Phase 5 — Härtung & Produktivsetzung
 
@@ -285,13 +292,16 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   TSE-Ausfall, Neustart während Transaktion, zwei gleichzeitige Benutzer,
   Serverumzug-Simulation) plus EC-Terminal-Abbruch/Offline und
   Hardware-TSE-Ausfall.
-  — **TEILWEISE ERLEDIGT (Rev. 4):** Die Test-Suite (`test/kasse.test.ts`,
-  28 Faelle + Gesamt 214) deckt ab: Normalverkauf+TSE, TSE-Fehler,
-  Neustart-Wiederherstellung, Storno/Teilrueckerstattung, Kassensturz,
-  Tagesabschluss, EC-Verkauf/Zahlung/Offline, Rechnungszahlung,
-  Backup/Restore, Ausfallbetrieb, DSFinV-K, ELSTER. Offen fuer
-  Hardware: zwei gleichzeitige Benutzer (Lasttest), Serverumzug-
-  Simulation, echte Hardware-TSE (Swissbit).
+  — **ERLEDIGT (Rev. 5, software-seitig):** Die Test-Suite deckt ab:
+  Normalverkauf+TSE, TSE-Fehler, Neustart-Wiederherstellung,
+  Storno/Teilrueckerstattung, Kassensturz, Tagesabschluss, EC-Verkauf/
+  Zahlung/Offline, Rechnungszahlung, Backup/Restore, Ausfallbetrieb,
+  DSFinV-K, ELSTER, **zwei gleichzeitige Benutzer (Lasttest: parallele
+  Finalisierung => beide OK, eindeutige TSE-Nummern)**, **Serverumzug-
+  Simulation (`test/serverumzug.test.ts`: WAL-Checkpoint + Datei-Kopie,
+  Restore, Daten intact + Kasse funktioniert weiter)**. Gesamtsuite 221.
+  Offen nur fuer Hardware: echte Hardware-TSE (Swissbit) + echtes
+  EC-Terminal (Geraetename/Protokoll).
 - 5.2 Backup/Wiederherstellung mit SQLite-kompatibler Methode (WAL).
   — **ERLEDIGT (Rev. 4):** `scripts/backup.ps1` (WAL-Checkpoint TRUNCATE
   vor der Kopie; Postgres: pg_dump --clean --if-exists idempotent) +
