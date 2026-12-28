@@ -1,0 +1,157 @@
+# HandwerksPro Kassensystem — Entwicklungsplan
+
+Stand: 28.12.2026, Rev. 2 (Planungsphase, noch kein Code). Grundlage:
+Handout des externen Beraters + eigene Prüfung des Bestandes +
+Nutzer-Entscheidungen vom 28.12.2026. Das Handout ist Richtung, kein
+Befehl — diese Abweichungen sind bewusst:
+
+1. **Bestandsfalsch im Handout:** „Artikelverwaltung" existiert in
+   HandwerksPro **nicht** (Module: buchung, dashboard, druck, email, export,
+   kalender, kassenbuch, ki, kunden, mahnwesen, rechnung). Ein minimaler
+   Artikel-/Dienstleistungskatalog ist eine Voraussetzung, kein Bestand.
+2. **Kassenbuch exists:** schreibt in die gemeinsame `zahlung`-Tabelle mit
+   `quelle='KASSE'` (eine Quelle der Wahrheit). Das Kassensystem bindet sich
+   an diese Tabelle an — keine eigene Paralleltabelle für Einnahmen/Ausgaben.
+3. **Doppelbuchung-Risiko:** Bank-Import (CAMT/FINTS) erzeugt bereits
+   `zahlung`-Einträge. Kasse-Zahlungen (besonders Überweisung) können dort
+   doppelt auftauchen. Abgleich-Strategie ist Teil des Designs (Phase 1.5),
+   nicht erst später.
+4. **TSE-Simulation:** Im Produktivbetrieb keine Simulierung (wie im
+   Handout). Für Entwicklung/Tests ist ein **Stub-TSE** nötig
+   (deterministische „Signaturen"), klar als nicht-zertifiziert markiert —
+   wie der Stub beim KI-Provider.
+5. **TSE: Hardware statt Cloud (Nutzer-Entscheidung 28.12.2026):**
+   Ursprünglich Cloud-TSE bevorzugt (USB-Konflikt beim DGX-Umzug). Der
+   Nutzer will Hardware, weil das Internet nicht zuverlässig ist und die
+   Kasse **immer** arbeiten muss — eine Hardware-TSE am Server braucht
+   kein Internet. Folge für den Umzug: USB-Gerät mitziehen bzw. neu
+   registrieren; die Kassenlogik bleibt dabei unverändert (siehe 2.6).
+6. **E-Rechnungs-Synergie (eingebaut, Nutzer: „bau das ein"):** B2B-Belege
+   können als E-Rechnung (ZUGFeRD/XRechnung) ausgegeben werden —
+   HandwerksPro kann das bereits (Export-Modul). Option im Beleg-Flow.
+7. **Thermodrucker (eingebaut):** bestehendes `drucker_url`-Netzwerkziel
+   wird um ESC/POS erweitert; Hardware-Wahl in Phase 0.
+8. **Lager-Modul (Nutzer-Wunsch):** Artikelstamm mit Bestand — die Kasse
+   zieht Artikel daraus, Verkäufe buchen Bestand ab. Kein separates
+   Lagerprogramm, sondern ein Modul im selben Prozess (Phase 1.1/1.2).
+9. **EC-Terminal-Steuerung (Nutzer-Wunsch):** Die Kasse steuert das
+   EC-/Kartengerät direkt und schickt den Betrag an das Terminal
+   (Vendor-API/SDK) — der Kunde zahlt am Gerät, die Kasse erhält die
+   Bestätigung mit Referenz. Eigene `ZahlungsterminalService`-
+   Schnittstelle, analog zur TSE, damit der Acquirer austauschbar bleibt.
+   Wichtig: Das Terminal selbst braucht Internet; bei Ausfall Fallback
+   auf manuelle EC-Erfassung oder Barzahlung (Kasse bleibt buchbar).
+
+## Rechtliche Prüfpunkte (vor Umsetzung verifizieren, nicht annehmen)
+
+- TSE-Pflicht überhaupt: hängt von Aufzeichnungsart und Größenklassen ab
+  (BMF-Schreiben, ggf. Erleichterungen für kleine Betriebe —
+  vereinfachte Verfahrensdokumentation prüfen).
+- DSFinV-K: aktuelle offizielle Version verwenden (nicht raten), an
+  Mustereinträgen validieren.
+- § 146a Abs. 4 AO Mitteilung: Fristen und Formularweg (ELSTER) prüfen;
+  keine automatische ELSTER-Anbindung behaupten.
+- Belegausgabepflicht + digitale Belegausgabe: gesetzliche Formulierung
+  prüfen (KassenSichV § 6 / BMF).
+
+## Phase 0 — Bestandsaufnahme & Weichenstellung (kein Code)
+
+- 0.1 Modul-Audit: Kassenbuch, Zahlung/Rechnung, Buchhaltung, Druck, Export,
+  Backup — vorhandene Zahlungsabläufe dokumentieren, Konflikte notieren.
+- 0.2 Rechts-Check (oben).
+- 0.3 Hardware-TSE-Check (Nutzer-Wunsch): zertifizierte Geräte nach
+  BSI-Liste (z. B. Swissbit), Anschaffungs- + Wartungskosten, USB-
+  Anbindung am Server, Treiber/SDK, Ausfallverhalten, Umzugsfähigkeit
+  (Gerät mitziehen/neu registrieren). Cloud-TSE nur als dokumentierter
+  Fallback, nicht als Hauptpfad.
+- 0.4 EC-Terminal klären: welcher Acquirer/Typ (SDK vs. Cloud-API),
+  Offline-Verhalten, Referenzrückgabe für den Beleg; daraus folgt die
+  konkrete ZahlungsterminalService-Implementierung.
+- 0.5 Entscheidung: Hardware-TSE-Gerät + EC-Terminal-Acquirer +
+  Lager-Umfang (welche Artikel, Barcode ja/nein), Roles-Konzept
+  (bestehende Rollen reichen; optional später leichter „Kassenierer"-Typ,
+  keine Hierarchie).
+- Ergebnis: `docs/kassenanalyse.md` + Entscheidungs-Notiz.
+
+## Phase 1 — Lager-Modul & Kassenkern ohne TSE (mit Stub-TSE), kleine Schritte
+
+Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
+
+- 1.1 **Lager-Modul-Gerüst:** Manifest, Migrationen (`artikel`,
+  `lager_bewegung`), Events, CRUD für den Artikelstamm (Bezeichnung,
+  Beschreibung, Verkaufspreis, USt-Satz, Bestand, Mindestbestand,
+  optional Barcode). Dienstleistungen bleiben Positions-Texte ohne
+  Bestand.
+- 1.2 **Lager-Bewegungen:** Wareneingang (manuell), Warenausgang,
+  Bestandsabgleich + Unterbestand-Warnung. Kassen-Verkauf bucht den
+  Bestand ab (Event aus Phase 2), Storno/Rückerstattung bucht ihn zurück.
+- 1.3 Kasse-Modul-Gerüst: Migrationen (`kasse_vorgang`,
+  `kasse_position`, `kasse_zahlung`, `kasse_tagesabschluss`), Events
+  (KassenVorgangAbgeschlossen), Stub-TSE.
+- 1.4 Kassenmaske: Artikel aus dem Lager wählen, Positionen, Summe,
+  Zahlungsart, Kunde/anonym.
+- 1.5 Rechnungszahlung über die Kasse: Verknüpfung mit `rechnung` +
+  `zahlung_zuordnung`, Zahlungsstatus (TEILBEZAHLT/BEZAHLT), Dedup gegen
+  Bank-Import (Referenz/Betrag/Zeitfenster + Markierung).
+- 1.6 **EC-Terminal-Integration (erster Schliff):**
+  ZahlungsterminalService-Schnittstelle; die Kasse schickt den Betrag
+  an das Terminal, wartet auf die Bestätigung und speichert die
+  Terminal-Referenz in `kasse_zahlung`. Offline-Fallback: manuelle
+  EC-Erfassung oder Barzahlung — der Vorgang bleibt buchbar.
+- 1.7 Kassenbuch-Anbindung über Events: Bareinnahmen/Barausgaben,
+  Einlagen/Entnahmen; EC/Überweisung nicht als Bargeldbestand.
+- 1.8 Beleg-PDF (ohne TSE-Felder) + Druck über das Druck-Modul;
+  **E-Rechnung-Option für B2B-Kunden** (nutzt das Export-Modul).
+- 1.9 Basis-Tagesabschluss: Summen je Zahlungsart, Vorgangsliste.
+
+## Phase 2 — TSE-Integration
+
+- 2.1 `TSEService`-Schnittstelle (init, status, start, update, finalize,
+  cancel, Signatur, Seriennummern, Ausfall) + Zustandsmaschine des
+  KassenVorgangs, persistiert in der DB. Hardware-TSE am Server per USB —
+  die Kasse arbeitet ohne Internet.
+- 2.2 Gerät einbinden (zertifizierte Hardware-TSE, z. B. Swissbit nach
+  BSI-Liste); Signaturdaten unverändert speichern; Hersteller-Tests.
+- 2.3 Neustart-Wiederherstellung offener Transaktionen + Idempotenz
+  (Vorgangs-UUID), „keine Zahlung abgeschlossen ohne TSE-Abschluss".
+- 2.4 Beleg-TSE-Felder nach § 6 KassenSichV (Transaktionsnummer,
+  Prüfwert, Signaturzähler, System-/TSE-Seriennummern).
+- 2.5 Ausfallbetrieb: Ausfallbeginn/-ende + betroffene Vorgänge
+  dokumentieren (BMF-Vorgaben).
+- 2.6 Serverumzug (DGX Spark): USB-TSE-Gerät mitziehen bzw. neu
+  registrieren; Kassenlogik und abgeschlossene Buchungen bleiben
+  unverändert; Seriennummern-Zuordnung bleibt erhalten.
+
+## Phase 3 — Storno, Rückerstattung, Kassensturz
+
+- 3.1 Storno + Korrekturbuchung als neue Vorgänge (kein Löschen).
+- 3.2 Teilrückerstattung.
+- 3.3 Kassensturz: gezählter Bargeldbestand vs. rechnerischer Bestand,
+  Differenz dokumentiert.
+
+## Phase 4 — Export & Meldedaten
+
+- 4.1 DSFinV-K-Export (aktuelle Version, an offizieller Spezifikation
+  validiert, kein frei erfundenes Format).
+- 4.2 Exportdialog: Zeitraum, Datenbestand prüfen, Export, Protokoll.
+- 4.3 ELSTER-Meldedaten (§ 146a Abs. 4 AO): Systemart, Anzahl Systeme,
+  Seriennummern, TSE-Art, Anschaffung/Außerbetriebnahme — als Datblatt,
+  keine automatische Übermittlung.
+
+## Phase 5 — Härtung & Produktivsetzung
+
+- 5.1 Die 18 Testfälle des Handouts vollständig durchlaufen (inkl.
+  TSE-Ausfall, Neustart während Transaktion, zwei gleichzeitige Benutzer,
+  Serverumzug-Simulation) plus EC-Terminal-Abbruch/Offline und
+  Hardware-TSE-Ausfall.
+- 5.2 Backup/Wiederherstellung mit SQLite-kompatibler Methode (WAL).
+- 5.3 Go-Live-Checkliste + Verfahrensdokumentation (ggf. vereinfacht).
+
+## Querschnittsregeln
+
+- Eine Quelle der Wahrheit (`zahlung`-Tabelle), keine Doppelbuchung.
+- Jede Zahlung trägt eine eindeutige Referenz (Vorgangs-UUID +
+  Terminal-Referenz) — Dedup überall, auch gegen den Bank-Import.
+- Abgeschlossene Vorgänge werden nicht gelöscht, nur storniert/korrigiert.
+- Kassenlogik, Buchhaltung und TSE sauber getrennt (Modul-Vertrag + Events).
+- Jeder Schritt: Test + Doku + Commit; keine Provider-API ohne Doku-Check.
