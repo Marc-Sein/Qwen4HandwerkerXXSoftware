@@ -20,6 +20,8 @@ import { api } from "../api";
 import { datum, money } from "../format";
 import {
   Button,
+  Dialog,
+  Feld,
   Karte,
   Leerzustand,
   Segmented,
@@ -125,6 +127,17 @@ interface ElsterMeldedaten {
   hinweis: string;
 }
 
+interface DsfinvBestand {
+  von: string;
+  bis: string;
+  anzahlVorgaenge: number;
+  summeBrutto: number;
+  anzahlTseAbgeschlossen: number;
+  anzahlAusfall: number;
+  anzahlStorniert: number;
+  tseVollstaendig: boolean;
+}
+
 const ZAHLUNGSART_OPTIONEN = [
   { wert: "BAR", titel: "Bar" },
   { wert: "EC", titel: "EC" },
@@ -164,6 +177,12 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [elster, setElster] = useState<ElsterMeldedaten | null>(null);
   const [gezaehlt, setGezaehlt] = useState("");
   const [lade, setLade] = useState(false);
+
+  const [dsfinvOffen, setDsfinvOffen] = useState(false);
+  const [dsfinvVon, setDsfinvVon] = useState("");
+  const [dsfinvBis, setDsfinvBis] = useState("");
+  const [dsfinvBestand, setDsfinvBestand] = useState<DsfinvBestand | null>(null);
+  const [dsfinvBestandLade, setDsfinvBestandLade] = useState(false);
 
   const laden = useCallback(() => {
     Promise.all([
@@ -360,11 +379,45 @@ export default function KasseView({ admin }: AnsichtProps) {
     }
   }
 
-  function dsfinvExport() {
+  function dsfinvMonatszeitraum(): { von: string; bis: string } {
     const jetzt = new Date();
     const von = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-01`;
     const bis = jetzt.toISOString().slice(0, 10);
+    return { von, bis };
+  }
+
+  function oeffneDsfinvDialog() {
+    const { von, bis } = dsfinvMonatszeitraum();
+    setDsfinvVon(von);
+    setDsfinvBis(bis);
+    setDsfinvBestand(null);
+    setDsfinvOffen(true);
+  }
+
+  async function pruefeDsfinvBestand() {
+    if (!dsfinvVon || !dsfinvBis) {
+      toast("Bitte Zeitraum waehlen.", true);
+      return;
+    }
+    setDsfinvBestandLade(true);
+    try {
+      const b = await api<DsfinvBestand>(
+        `/api/kasse/dsfinvk/bestand?von=${encodeURIComponent(dsfinvVon)}&bis=${encodeURIComponent(dsfinvBis)}`,
+      );
+      setDsfinvBestand(b);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Datenbestand-Pruefung fehlgeschlagen.", true);
+    } finally {
+      setDsfinvBestandLade(false);
+    }
+  }
+
+  function exportiereDsfinv() {
+    const von = dsfinvVon || dsfinvMonatszeitraum().von;
+    const bis = dsfinvBis || dsfinvMonatszeitraum().bis;
     window.open(`/api/kasse/dsfinvk?von=${von}&bis=${bis}`, "_blank");
+    toast(`DSFinV-K-Export ${von} bis ${bis} gestartet — im Audit-Log protokolliert.`, false);
+    setDsfinvOffen(false);
   }
 
   const tseOffen = tse && (!tse.erreichbar || !tse.zertifiziert);
@@ -628,8 +681,8 @@ export default function KasseView({ admin }: AnsichtProps) {
             </p>
           )}
           <div className="mt-3">
-            <Button icon={Download} onClick={dsfinvExport} variante="sekundaer">
-              DSFinV-K-Export (Monat)
+            <Button icon={Download} onClick={oeffneDsfinvDialog} variante="sekundaer">
+              DSFinV-K-Export
             </Button>
           </div>
         </Karte>
@@ -809,6 +862,73 @@ export default function KasseView({ admin }: AnsichtProps) {
           <p className="mt-3 text-[12px] text-muted">{elster.hinweis}</p>
         </Karte>
       )}
+
+      {/* ---- DSFinV-K Exportdialog (Plan 4.2) ---- */}
+      <Dialog offen={dsfinvOffen} onSchliessen={() => setDsfinvOffen(false)} titel="DSFinV-K-Export">
+        <p className="text-[13px] text-muted">
+          Zeitraum waehlen, Datenbestand pruefen und als XLSX exportieren.
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Feld label="Von">
+            <input
+              type="date"
+              className={eingabeKlasse}
+              value={dsfinvVon}
+              onChange={(e) => setDsfinvVon(e.target.value)}
+            />
+          </Feld>
+          <Feld label="Bis">
+            <input
+              type="date"
+              className={eingabeKlasse}
+              value={dsfinvBis}
+              onChange={(e) => setDsfinvBis(e.target.value)}
+            />
+          </Feld>
+        </div>
+        <div className="mt-3">
+          <Button icon={Search} onClick={pruefeDsfinvBestand} variante="sekundaer" lade={dsfinvBestandLade}>
+            Datenbestand pruefen
+          </Button>
+        </div>
+        {dsfinvBestand && (
+          <div className="mt-4 rounded-xl border border-white/8 bg-surface-soft p-3">
+            <p className="text-[13px] font-semibold text-ink">Datenbestand</p>
+            <dl className="mt-2 grid grid-cols-2 gap-2 text-[13px]">
+              <div>
+                <dt className="text-[11px] text-muted">Vorgaenge</dt>
+                <dd className="text-ink tabular-nums">{dsfinvBestand.anzahlVorgaenge}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">Summe</dt>
+                <dd className="text-ink tabular-nums">{money(dsfinvBestand.summeBrutto)}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">TSE</dt>
+                <dd className="text-ink">
+                  {dsfinvBestand.tseVollstaendig
+                    ? "vollstaendig signiert"
+                    : `${dsfinvBestand.anzahlTseAbgeschlossen}/${dsfinvBestand.anzahlVorgaenge} signiert`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">Ausfall / Storno</dt>
+                <dd className="text-ink tabular-nums">
+                  {dsfinvBestand.anzahlAusfall} / {dsfinvBestand.anzahlStorniert}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variante="sekundaer" onClick={() => setDsfinvOffen(false)}>
+            Abbrechen
+          </Button>
+          <Button icon={Download} onClick={exportiereDsfinv} variante="primaer">
+            Exportieren
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

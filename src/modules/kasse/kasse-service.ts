@@ -923,6 +923,75 @@ export async function holeTagesabschluss(db: Db, von: string, bis: string): Prom
   };
 }
 
+// ---- DSFinV-K Exportdialog: Datenbestand-Pruefung (Plan 4.2) ----
+
+export interface DsfinvBestand {
+  von: string;
+  bis: string;
+  anzahlVorgaenge: number;
+  summeBrutto: number;
+  anzahlTseAbgeschlossen: number;
+  anzahlAusfall: number;
+  anzahlStorniert: number;
+  /** Alle abgeschlossenen Vorgänge haben eine vollständige TSE-Signatur. */
+  tseVollstaendig: boolean;
+}
+
+/**
+ * Datenbestand fuer den Zeitraum [von, bis]: Anzahl abgeschlossener
+ * Vorgaenge + Summe, TSE-Abdeckung, Ausfall-Faelle und Storni. Damit kann
+ * der Nutzer den Bestand vor dem DSFinV-K-Export pruefen.
+ */
+export async function holeDsfinvBestand(db: Db, von: string, bis: string): Promise<DsfinvBestand> {
+  const gesamt = await db.one<{ anzahl: number | string; brutto: number | string }>(
+    `SELECT COUNT(*) AS anzahl, COALESCE(SUM(brutto), 0) AS brutto
+       FROM kasse_vorgang
+      WHERE status = 'ABGESCHLOSSEN'
+        AND substr(finalisiert_am, 1, 10) >= ${placeholderAt(db.dialect, 1)}
+        AND substr(finalisiert_am, 1, 10) <= ${placeholderAt(db.dialect, 2)}`,
+    [von, bis],
+  );
+  const tseAbgeschlossen = await db.one<{ n: number | string }>(
+    `SELECT COUNT(*) AS n
+       FROM kasse_vorgang v
+       JOIN kasse_tse_transaktion t ON t.vorgang_id = v.id
+      WHERE v.status = 'ABGESCHLOSSEN'
+        AND substr(v.finalisiert_am, 1, 10) >= ${placeholderAt(db.dialect, 1)}
+        AND substr(v.finalisiert_am, 1, 10) <= ${placeholderAt(db.dialect, 2)}
+        AND t.status = 'ABGESCHLOSSEN'`,
+    [von, bis],
+  );
+  const ausfall = await db.one<{ n: number | string }>(
+    `SELECT COUNT(*) AS n
+       FROM kasse_tse_transaktion t
+       JOIN kasse_vorgang v ON v.id = t.vorgang_id
+      WHERE t.status IN ('GESTARTET', 'FEHLER')
+        AND substr(v.erstellt_am, 1, 10) >= ${placeholderAt(db.dialect, 1)}
+        AND substr(v.erstellt_am, 1, 10) <= ${placeholderAt(db.dialect, 2)}`,
+    [von, bis],
+  );
+  const storno = await db.one<{ n: number | string }>(
+    `SELECT COUNT(*) AS n
+       FROM kasse_vorgang
+      WHERE status = 'STORNIERT'
+        AND substr(storniert_am, 1, 10) >= ${placeholderAt(db.dialect, 1)}
+        AND substr(storniert_am, 1, 10) <= ${placeholderAt(db.dialect, 2)}`,
+    [von, bis],
+  );
+  const anzahl = Number(gesamt?.anzahl ?? 0);
+  const tseAb = Number(tseAbgeschlossen?.n ?? 0);
+  return {
+    von,
+    bis,
+    anzahlVorgaenge: anzahl,
+    summeBrutto: Math.round(Number(gesamt?.brutto ?? 0) * 100) / 100,
+    anzahlTseAbgeschlossen: tseAb,
+    anzahlAusfall: Number(ausfall?.n ?? 0),
+    anzahlStorniert: Number(storno?.n ?? 0),
+    tseVollstaendig: anzahl > 0 && tseAb === anzahl,
+  };
+}
+
 // ---- Ausfallbetrieb (Plan 2.5, BMF-Vorgaben) ----
 
 export interface AusfallVorgang {

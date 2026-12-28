@@ -9,6 +9,9 @@
  * - POST   /api/kasse/vorgang/:id/stornieren   — Storno/Teilrückstattung
  * - GET    /api/kasse/tse/status             — TSE-Status + Meldedaten
  * - GET    /api/kasse/tagesabschluss         — Tagesabschluss (Plan 1.9)
+ * - GET    /api/kasse/dsfinvk[?von=&bis=]    — DSFinV-K-Export (XLSX, Plan 4.1)
+ * - GET    /api/kasse/dsfinvk/bestand        — Datenbestand-Pruefung (Plan 4.2)
+ * - GET    /api/kasse/elster-meldedaten      — ELSTER-Datblatt (Plan 4.3)
  * - GET/POST /api/kasse/kassensturz          — Kassensturz (Plan 3.3)
  * - GET    /api/kasse/ausfall                — Ausfallbetrieb (Plan 2.5)
  *
@@ -20,6 +23,7 @@ import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { logAudit } from "../../kernel/audit/audit.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kasse.js";
 import * as m0002 from "./migrations/0002_kasse_rechnung.js";
@@ -30,6 +34,7 @@ import {
   abbrecheKassenVorgang,
   finalisiereKassenVorgang,
   holeAusfallReport,
+  holeDsfinvBestand,
   holeElsterMeldedaten,
   holeKassenstand,
   holeKassenStatus,
@@ -316,10 +321,29 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
       return reply.code(400).send({ fehler: "von darf nicht nach bis liegen" });
     }
     const buffer = await baueDsfinvExport(db, { von, bis });
+    // Protokoll (Plan 4.2): jeder Export wird audit-protokolliert.
+    await logAudit(db, {
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "DSFINVK_EXPORT",
+      objekt: `dsfinvk:${von}:${bis}`,
+      detail: { von, bis, bytes: buffer.length },
+    });
     return reply
       .header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
       .header("content-disposition", `attachment; filename="dsfinv-kasse-${von}-${bis}.xlsx"`)
       .send(buffer);
+  });
+
+  // ---- DSFinV-K Exportdialog: Datenbestand-Pruefung (Plan 4.2) ----
+  app.get<{ Querystring: { von?: string; bis?: string } }>("/api/kasse/dsfinvk/bestand", async (req, reply) => {
+    const datumRe = /^\d{4}-\d{2}-\d{2}$/;
+    const heute = nowIso().slice(0, 10);
+    const von = req.query.von && datumRe.test(req.query.von) ? req.query.von : heute;
+    const bis = req.query.bis && datumRe.test(req.query.bis) ? req.query.bis : heute;
+    if (von > bis) {
+      return reply.code(400).send({ fehler: "von darf nicht nach bis liegen" });
+    }
+    return holeDsfinvBestand(db, von, bis);
   });
 
   // ---- ELSTER-Meldedaten (Plan 4.3, § 146a Abs. 4 AO) ----

@@ -257,9 +257,11 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   Spezifikation (BZSt-Download) wurde als Struktur-Referenz dekodiert;
   freie Erfindung entfaellt. Tests in `test/kasse.test.ts`.
 - 4.2 Exportdialog: Zeitraum, Datenbestand prüfen, Export, Protokoll.
-  — **TEILWEISE ERLEDIGT (Rev. 4):** Der Export-Button nutzt den
-  aktuellen Monat als Zeitraum; ein vollwertiger Dialog (benutzerdef.
-  Zeitraum + Datenbestand-Pruefung + Protokoll) ist eine Ausbaustufe.
+  — **ERLEDIGT (Rev. 5):** vollwertiger Dialog in der Kassenmaske: freier
+  Zeitraum (von/bis), "Datenbestand prüfen" via `GET /api/kasse/dsfinvk/bestand`
+  (`holeDsfinvBestand`: Anzahl abgeschlossener Vorgänge + Summe, TSE-Abdeckung
+  `tseVollstaendig`, Ausfall-Fälle, Storni), XLSX-Export mit Audit-Protokoll
+  (`DSFINVK_EXPORT`-Eintrag bei jedem Export). Tests in `test/kasse.test.ts`.
 - 4.3 ELSTER-Meldedaten (§ 146a Abs. 4 AO): Systemart, Anzahl Systeme,
   Seriennummern, TSE-Art, Anschaffung/Außerbetriebnahme — als Datblatt,
   keine automatische Übermittlung.

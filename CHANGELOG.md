@@ -140,13 +140,18 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   POST `/api/lager/bewegung`, GET `/api/lager/bewegungen`,
   GET `/api/lager/niedrig` (Unterbestand-Warnung). Tests:
   `test/lager.test.ts` (9 Tests). Gesamtsuite: 195 Tests.
+- **DSFinV-K Exportdialog** (KASSENSYSTEM-PLAN Phase 4.2): vollwertiger
+  Dialog in der Kassenmaske — freier Zeitraum (von/bis), Datenbestand-Pruefung
+  (`GET /api/kasse/dsfinvk/bestand`: Anzahl Vorgaenge, Summe, TSE-Abdeckung,
+  Ausfall/Storno) und XLSX-Export mit Audit-Protokoll (`DSFINVK_EXPORT`).
+  Tests in `test/kasse.test.ts`. Gesamtsuite: 216 Tests.
 
 ### Behoben
 - **Service-Worker-Updates propagierten nicht zuverlässig**: der Cache-First-
   Fetch-Handler in `public/sw.js` fing auch den eigenen Update-Check ab und
   servierte `sw.js` aus dem Cache, wodurch neue SW-Versionen bei installierten
   Clients nie erkannt/installiert wurden. `sw.js` ist jetzt aus dem Handler
-  ausgenommen (Update-Check kommt immer frisch vom Netz); Cache-Version auf v77
+  ausgenommen (Update-Check kommt immer frisch vom Netz); Cache-Version auf v78
   angehoben.
 
 ## [0.19.0] - 2026-12-28

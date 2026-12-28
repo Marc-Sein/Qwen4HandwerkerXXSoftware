@@ -858,6 +858,52 @@ describe("Kasse (Stub-TSE)", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  // ---- DSFinV-K Exportdialog: Datenbestand (Plan 4.2) ----
+
+  it("DSFinV-K Datenbestand => Anzahl + TSE-Abdeckung", async () => {
+    const heute = new Date().toISOString().slice(0, 10);
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "Bestand-Test", menge: 1, einzelpreis: 20, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 23.8 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    await events.dispatchPending(db);
+
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/kasse/dsfinvk/bestand?von=${heute}&bis=${heute}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json();
+    expect(data.von).toBe(heute);
+    expect(data.bis).toBe(heute);
+    expect(data.anzahlVorgaenge).toBeGreaterThanOrEqual(1);
+    expect(data.summeBrutto).toBeGreaterThanOrEqual(23.8);
+    expect(data.anzahlTseAbgeschlossen).toBeGreaterThanOrEqual(1);
+    expect(typeof data.tseVollstaendig).toBe("boolean");
+  });
+
+  it("DSFinV-K Datenbestand => von > bis liefert 400", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/kasse/dsfinvk/bestand?von=2026-12-31&bis=2026-01-01",
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
   // ---- ELSTER-Meldedaten (Plan 4.3) ----
 
   it("ELSTER-Meldedaten => Datblatt nach § 146a Abs. 4 AO", async () => {
