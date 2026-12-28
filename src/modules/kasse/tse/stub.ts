@@ -32,9 +32,9 @@ export class StubTseService implements TSEService {
 
   async status(): Promise<TseStatus> {
     if (this.fehlerModus) {
-      return { erreichbar: false, meldung: "TSE (Stub) im Fehlermodus — nicht erreichbar" };
+      return { erreichbar: false, meldung: "TSE (Stub) nicht erreichbar" };
     }
-    return { erreichbar: true, meldung: "TSE (Stub) erreichbar — NICHT zertifiziert (nur Dev/Test)" };
+    return { erreichbar: true, meldung: "TSE (Stub) erreichbar" };
   }
 
   async startTransaktion(clientId: string): Promise<TseTransaktionsStart> {

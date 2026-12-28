@@ -331,32 +331,12 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-end gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {admin && (
-            <Button icon={Landmark} onClick={() => setKassensturzOffen(true)} variante="sekundaer">
-              Kassensturz
-            </Button>
-          )}
-          {tse && (
-            <div
-              className={cx(
-                "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px]",
-                tseOffen
-                  ? "border-warning/40 bg-warning-soft text-warning"
-                  : "border-success/40 bg-success-soft text-success",
-              )}
-            >
-              <span className="font-semibold">TSE:</span>
-              <span>{tse.meldung}</span>
-              {!tse.zertifiziert && (
-                <span className="rounded-full bg-surface-soft px-1.5 py-0.5 text-[10.5px] text-muted">
-                  nicht zertifiziert
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center justify-start gap-2">
+        {admin && (
+          <Button icon={Landmark} onClick={() => setKassensturzOffen(true)} variante="sekundaer">
+            Kassensturz
+          </Button>
+        )}
       </div>
 
       {/* ---- Neuer Verkauf ---- */}
@@ -523,6 +503,19 @@ export default function KasseView({ admin }: AnsichtProps) {
               </select>
             )}
             <div className="flex-1" />
+            {tse && (
+              <div
+                className={cx(
+                  "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px]",
+                  tseOffen
+                    ? "border-warning/40 bg-warning-soft text-warning"
+                    : "border-success/40 bg-success-soft text-success",
+                )}
+              >
+                <span className="font-semibold">TSE:</span>
+                <span>{tse.erreichbar ? "erreichbar" : "nicht erreichbar"}</span>
+              </div>
+            )}
             <Button icon={ReceiptText} onClick={abschliessen} lade={lade}>
               Kassieren &amp; signieren
             </Button>
