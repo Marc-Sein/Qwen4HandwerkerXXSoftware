@@ -108,10 +108,29 @@ export function registerLagerModul(app: FastifyInstance, ctx: ModulKontext): voi
   });
 
   app.get("/api/lager/artikel", async (req) => {
-    const query = req.query as { suche?: string; nurAktive?: string };
+    const query = req.query as Record<string, string | undefined>;
+    const zahl = (v: string | undefined): number | undefined => {
+      if (typeof v !== "string" || v.trim().length === 0) return undefined;
+      const n = Number(v.trim().replace(",", "."));
+      return Number.isFinite(n) ? n : undefined;
+    };
+    const text = (v: string | undefined): string | undefined =>
+      typeof v === "string" && v.trim().length > 0 ? v : undefined;
     return listeArtikeln(db, {
-      suche: typeof query.suche === "string" ? query.suche : undefined,
+      suche: text(query.suche),
       nurAktive: query.nurAktive !== "0",
+      sku: text(query.sku),
+      bezeichnung: text(query.bezeichnung),
+      kategori: text(query.kategori),
+      vkVon: zahl(query.vkVon),
+      vkBis: zahl(query.vkBis),
+      ekVon: zahl(query.ekVon),
+      ekBis: zahl(query.ekBis),
+      uvpVon: zahl(query.uvpVon),
+      uvpBis: zahl(query.uvpBis),
+      minVon: zahl(query.minVon),
+      minBis: zahl(query.minBis),
+      ust: query.ust !== undefined && query.ust !== "" ? zahl(query.ust) : undefined,
     });
   });
 

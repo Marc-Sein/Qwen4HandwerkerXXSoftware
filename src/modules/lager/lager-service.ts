@@ -203,7 +203,24 @@ export async function bucheLagerBewegung(
 
 export async function listeArtikeln(
   db: Db,
-  opt: { suche?: string; nurAktive?: boolean } = {},
+  opt: {
+    suche?: string;
+    nurAktive?: boolean;
+    /** Feldfilter (UND-Verknuepfung) — wie Kunden-Maske: jedes ausgefuellte
+     *  Feld filtert; Textfelder LIKE, Zahlenfelder als Bereiche. */
+    sku?: string;
+    bezeichnung?: string;
+    kategori?: string;
+    vkVon?: number;
+    vkBis?: number;
+    ekVon?: number;
+    ekBis?: number;
+    uvpVon?: number;
+    uvpBis?: number;
+    minVon?: number;
+    minBis?: number;
+    ust?: number;
+  } = {},
 ): Promise<Array<Record<string, unknown>>> {
   const bedingungen: string[] = [];
   const werte: unknown[] = [];
@@ -213,6 +230,31 @@ export async function listeArtikeln(
     werte.push(`%${escaped}%`);
     bedingungen.push(`(sku LIKE ${placeholderAt(db.dialect, 1)} ESCAPE '\\' OR bezeichnung LIKE ${placeholderAt(db.dialect, 2)} ESCAPE '\\')`);
     werte.push(`%${escaped}%`);
+  }
+  const like = (feld: string, wert: string) => {
+    werte.push(`%${wert.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
+    bedingungen.push(`${feld} LIKE ${placeholderAt(db.dialect, werte.length)} ESCAPE '\\'`);
+  };
+  if (opt.sku && opt.sku.trim().length > 0) like("sku", opt.sku);
+  if (opt.bezeichnung && opt.bezeichnung.trim().length > 0) like("bezeichnung", opt.bezeichnung);
+  if (opt.kategori && opt.kategori.trim().length > 0) like("kategori", opt.kategori);
+  const bereich = (feld: string, von: number | undefined, bis: number | undefined) => {
+    if (von !== undefined && Number.isFinite(von)) {
+      werte.push(von);
+      bedingungen.push(`${feld} >= ${placeholderAt(db.dialect, werte.length)}`);
+    }
+    if (bis !== undefined && Number.isFinite(bis)) {
+      werte.push(bis);
+      bedingungen.push(`${feld} <= ${placeholderAt(db.dialect, werte.length)}`);
+    }
+  };
+  bereich("verkaufspreis", opt.vkVon, opt.vkBis);
+  bereich("ek_preis", opt.ekVon, opt.ekBis);
+  bereich("uvp_preis", opt.uvpVon, opt.uvpBis);
+  bereich("mindestbestand", opt.minVon, opt.minBis);
+  if (opt.ust !== undefined && Number.isFinite(opt.ust)) {
+    werte.push(opt.ust);
+    bedingungen.push(`ust_satz = ${placeholderAt(db.dialect, werte.length)}`);
   }
   const where = bedingungen.length > 0 ? `WHERE ${bedingungen.join(" AND ")}` : "";
   return db.all(

@@ -1,17 +1,23 @@
 /**
- * Lager — Artikelkatalog und Bestandsfuehrung: Artikel anlegen/aendern,
- * EK-/UVP-Preise, Bewegungen (Eingang/Ausgang/Korrektur) und Historie.
- * Der Bestand ist der kumulierte Stand aller Bewegungen (GoBD, append-only).
+ * Lager — eine Maske, zwei Zwecke (Nutzer-Wunsch 29.12.2026, wie Kunden):
+ * Die Felder links filtern live serverseitig über die GESAMTE Datenbank
+ * (UND-Verknüpfung) und sind gleichzeitig die Eingabefelder für "Neuer
+ * Artikel" — der Knopf legt den Artikel direkt aus diesen Feldern an (ohne
+ * Popup; Pflicht: SKU, Bezeichnung, Verkaufspreis). Rechts die Artikel- bzw.
+ * Suchergebnisse; ein Klick füllt die Maske zum Bearbeiten — "Artikel
+ * updaten" speichert, "Bewegung buchen"/"Historie"/"Archivieren" arbeiten am
+ * gewählten Artikel. Der Bestand ist der kumulierte Stand aller Bewegungen
+ * (GoBD, append-only); Bestandsabzug beim Kassen-Verkauf passiert automatisch.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Archive,
   ArrowLeftRight,
   Boxes,
   History,
-  Pencil,
   Plus,
-  Search,
+  RefreshCw,
+  Save,
 } from "lucide-react";
 import { api } from "../api";
 import { datum, money, zeit } from "../format";
@@ -19,12 +25,11 @@ import {
   Button,
   Dialog,
   Feld,
-  IconButton,
-  Karte,
   Leerzustand,
   Skeleton,
   cx,
   eingabeKlasse,
+  useDebounced,
   useToast,
 } from "../ui";
 import type { AnsichtProps } from "./types";
@@ -71,24 +76,96 @@ function zahl(wert: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-export default function LagerView({ admin, query }: AnsichtProps) {
-  const [artikeln, setArtikeln] = useState<Artikel[] | null>(null);
-  const [suche, setSuche] = useState(query.get("q") ?? "");
-  const toast = useToast();
+/** Die Felder der Maske — gleichzeitig Suchfilter UND Eingabefelder für
+ *  "Neuer Artikel". Leere Werte grounden die Suche nicht. */
+type Suchfelder = {
+  sku: string;
+  bezeichnung: string;
+  kategori: string;
+  vk: string;
+  ust: string;
+  ek: string;
+  uvp: string;
+  min: string;
+  beschreibung: string;
+};
 
-  // Artikel-Formular (anlegen/aendern)
-  const [artikelOffen, setArtikelOffen] = useState(false);
-  const [bearbeitung, setBearbeitung] = useState<Artikel | null>(null);
-  const [fSku, setFSku] = useState("");
-  const [fBez, setFBez] = useState("");
-  const [fKat, setFKat] = useState("");
-  const [fVkp, setFVkp] = useState("");
-  const [fUst, setFUst] = useState("19");
-  const [fEk, setFEk] = useState("");
-  const [fUvp, setFUvp] = useState("");
-  const [fMin, setFMin] = useState("");
-  const [fBesch, setFBesch] = useState("");
-  const [speichernLaeuft, setSpeichernLaeuft] = useState(false);
+const LEERE_FELDER: Suchfelder = {
+  sku: "",
+  bezeichnung: "",
+  kategori: "",
+  vk: "",
+  ust: "",
+  ek: "",
+  uvp: "",
+  min: "",
+  beschreibung: "",
+};
+
+type FeldDef = {
+  key: keyof Suchfelder;
+  label: string;
+  typ?: string;
+  maxLaenge?: number;
+  inputMode?: "numeric";
+  optionen?: ReadonlyArray<{ wert: string; label: string }>;
+  multiline?: boolean;
+  breite: string;
+};
+
+/** Die Felder, Zeile für Zeile angeordnet (linke Hälfte). */
+const SUCHZEILEN: FeldDef[][] = [
+  [
+    { key: "sku", label: "SKU / Artikelnummer", maxLaenge: 40, breite: "w-40" },
+    { key: "bezeichnung", label: "Bezeichnung", maxLaenge: 200, breite: "flex-1" },
+    { key: "kategori", label: "Kategorie", maxLaenge: 100, breite: "flex-1" },
+  ],
+  [
+    { key: "vk", label: "VK netto €", inputMode: "numeric", breite: "w-28" },
+    {
+      key: "ust",
+      label: "USt-Satz",
+      breite: "w-28",
+      optionen: [
+        { wert: "", label: "—" },
+        { wert: "0", label: "0 %" },
+        { wert: "5", label: "5 %" },
+        { wert: "7", label: "7 %" },
+        { wert: "19", label: "19 %" },
+      ],
+    },
+    { key: "min", label: "Mindestbestand", inputMode: "numeric", breite: "w-28" },
+  ],
+  [
+    { key: "ek", label: "Einkaufspreis (EK) €", inputMode: "numeric", breite: "w-28" },
+    { key: "uvp", label: "UVP €", inputMode: "numeric", breite: "w-28" },
+  ],
+  [{ key: "beschreibung", label: "Beschreibung", maxLaenge: 1000, multiline: true, breite: "w-full" }],
+];
+
+const ALLE_FELDER: FeldDef[] = SUCHZEILEN.flat();
+
+/** Pflichtangaben fuer die Neuanlage: SKU, Bezeichnung, Verkaufspreis. */
+const PFLICHT_FELDER: ReadonlyArray<[keyof Suchfelder, string]> = [
+  ["sku", "SKU"],
+  ["bezeichnung", "Bezeichnung"],
+  ["vk", "Verkaufspreis"],
+];
+
+export default function LagerView({ admin, query }: AnsichtProps) {
+  const toast = useToast();
+  // Startfeld aus ?q= vorbelegen (Globale Suche kann hierher verweisen).
+  const [felder, setFelder] = useState<Suchfelder>(() => ({
+    ...LEERE_FELDER,
+    bezeichnung: query.get("q") ?? "",
+  }));
+  const felderAbgewartet = useDebounced(felder, 300);
+
+  const [artikeln, setArtikeln] = useState<Artikel[] | null>(null);
+  const [auswahl, setAuswahl] = useState<Artikel | null>(null);
+  const [laden, setLaden] = useState(true);
+  const [aktualisierung, setAktualisierung] = useState(0);
+  const [speicherLaeuft, setSpeicherLaeuft] = useState(false);
 
   // Bewegung buchen
   const [bewegungArtikel, setBewegungArtikel] = useState<Artikel | null>(null);
@@ -102,92 +179,140 @@ export default function LagerView({ admin, query }: AnsichtProps) {
   const [historieArtikel, setHistorieArtikel] = useState<Artikel | null>(null);
   const [historie, setHistorie] = useState<Bewegung[] | null>(null);
 
-  const laden = useCallback(() => {
-    api<Artikel[]>("/api/lager/artikel")
-      .then(setArtikeln)
-      .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
-  }, [toast]);
-
-  useEffect(laden, [laden]);
-
-  // Suche (entprellt) — serverseitig ueber ?suche=
+  // Server-Suche: bei jeder Feldaenderung (entprellt). Bearbeitungsmodus
+  // pausiert die Suche, damit die Liste beim Editieren stabil bleibt.
   useEffect(() => {
-    const begriff = suche.trim();
+    if (auswahl) return;
+    const qs = new URLSearchParams();
+    for (const f of ALLE_FELDER) {
+      const wert = felderAbgewartet[f.key].trim();
+      if (!wert) continue;
+      if (f.key === "vk") qs.set("vkVon", String(zahl(wert)));
+      else if (f.key === "ek") qs.set("ekVon", String(zahl(wert)));
+      else if (f.key === "uvp") qs.set("uvpVon", String(zahl(wert)));
+      else if (f.key === "min") qs.set("minVon", String(zahl(wert)));
+      else if (f.key === "ust") qs.set("ust", String(zahl(wert)));
+      else qs.set(f.key, wert);
+    }
     let lebt = true;
-    const t = window.setTimeout(() => {
-      api<Artikel[]>(
-        begriff.length > 0 ? `/api/lager/artikel?suche=${encodeURIComponent(begriff)}` : "/api/lager/artikel",
-      )
-        .then((a) => {
-          if (lebt) setArtikeln(a);
-        })
-        .catch(() => {
-          if (lebt) setArtikeln([]);
-        });
-    }, 250);
+    setLaden(true);
+    api<Artikel[]>(`/api/lager/artikel${qs.toString() ? `?${qs.toString()}` : ""}`)
+      .then((a) => {
+        if (lebt) setArtikeln(a);
+      })
+      .catch((e) => {
+        if (lebt) {
+          setArtikeln([]);
+          toast(e instanceof Error ? e.message : "Suche fehlgeschlagen.", true);
+        }
+      })
+      .finally(() => {
+        if (lebt) setLaden(false);
+      });
     return () => {
       lebt = false;
-      window.clearTimeout(t);
     };
-  }, [suche]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [felderAbgewartet, aktualisierung, auswahl]);
 
-  function oeffneArtikel(a: Artikel | null) {
-    setBearbeitung(a);
-    setFSku(a?.sku ?? "");
-    setFBez(a?.bezeichnung ?? "");
-    setFKat(a?.kategori ?? "");
-    setFVkp(a ? String(a.verkaufspreis) : "");
-    setFUst(a ? String(a.ust_satz) : "19");
-    setFEk(a && a.ek_preis > 0 ? String(a.ek_preis) : "");
-    setFUvp(a && a.uvp_preis > 0 ? String(a.uvp_preis) : "");
-    setFMin(a && a.mindestbestand > 0 ? String(a.mindestbestand) : "");
-    setFBesch(a?.beschreibung ?? "");
-    setArtikelOffen(true);
-  }
+  const gesetzt = Object.values(felderAbgewartet).some((v) => v.trim().length > 0);
 
-  async function speichereArtikel() {
-    if (!fSku.trim() || !fBez.trim() || !fVkp.trim()) {
-      toast("SKU, Bezeichnung und Verkaufspreis sind erforderlich.", true);
+  const setzen = (key: keyof Suchfelder, wert: string) => setFelder((f) => ({ ...f, [key]: wert }));
+
+  const zuruecksetzen = () => {
+    setFelder(LEERE_FELDER);
+    setAuswahl(null);
+  };
+
+  /** Klick auf einen Treffer: Daten in die Maske schreiben (Bearbeiten). */
+  const artikelWaehle = (a: Artikel) => {
+    setAuswahl(a);
+    setFelder({
+      ...LEERE_FELDER,
+      sku: a.sku,
+      bezeichnung: a.bezeichnung,
+      kategori: a.kategori ?? "",
+      vk: String(a.verkaufspreis),
+      ust: String(a.ust_satz),
+      ek: a.ek_preis > 0 ? String(a.ek_preis) : "",
+      uvp: a.uvp_preis > 0 ? String(a.uvp_preis) : "",
+      min: a.mindestbestand > 0 ? String(a.mindestbestand) : "",
+      beschreibung: a.beschreibung ?? "",
+    });
+  };
+
+  /** Feldwerte -> API-Payload (fuer Neuanlage und Update). */
+  const payloadAusFeldern = () => ({
+    sku: felder.sku.trim(),
+    bezeichnung: felder.bezeichnung.trim(),
+    beschreibung: felder.beschreibung.trim(),
+    kategori: felder.kategori.trim(),
+    verkaufspreis: zahl(felder.vk),
+    ustSatz: (felder.ust === "" ? 19 : zahl(felder.ust)) as 0 | 5 | 7 | 19,
+    ekPreis: zahl(felder.ek),
+    uvpPreis: zahl(felder.uvp),
+    mindestbestand: zahl(felder.min),
+  });
+
+  /** "Neuer Artikel" ohne Popup: legt den Artikel direkt aus den Feldern an. */
+  const neuenArtikel = async () => {
+    const fehlend = PFLICHT_FELDER.filter(([k]) => felder[k].trim().length === 0).map(([, label]) => label);
+    if (fehlend.length > 0) {
+      toast(`Bitte zuerst ausfüllen: ${fehlend.join(", ")}.`, true);
       return;
     }
-    setSpeichernLaeuft(true);
+    setSpeicherLaeuft(true);
     try {
-      const payload = {
-        sku: fSku.trim(),
-        bezeichnung: fBez.trim(),
-        beschreibung: fBesch,
-        kategori: fKat.trim(),
-        verkaufspreis: zahl(fVkp),
-        ustSatz: zahl(fUst) as 0 | 5 | 7 | 19,
-        ekPreis: zahl(fEk),
-        uvpPreis: zahl(fUvp),
-        mindestbestand: zahl(fMin),
-      };
-      if (bearbeitung) {
-        await api(`/api/lager/artikel/${bearbeitung.id}`, "PUT", payload);
-        toast("Artikel gespeichert.");
-      } else {
-        await api("/api/lager/artikel", "POST", payload);
-        toast("Artikel angelegt.");
-      }
-      setArtikelOffen(false);
-      laden();
+      const a = await api<{ id: number }>("/api/lager/artikel", "POST", payloadAusFeldern());
+      toast(`Artikel "${felder.bezeichnung.trim()}" angelegt (ID ${a.id}).`);
+      setAuswahl(null);
+      setAktualisierung((n) => n + 1);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Speichern fehlgeschlagen.", true);
+      toast(e instanceof Error ? e.message : "Anlegen fehlgeschlagen.", true);
     } finally {
-      setSpeichernLaeuft(false);
+      setSpeicherLaeuft(false);
     }
-  }
+  };
 
-  async function archivieren(a: Artikel) {
+  /** "Artikel updaten": speichert die geaenderten Feldwerte des gewaehlten
+   *  Artikels (PUT /api/lager/artikel/:id); Liste wird lokal nachgezogen. */
+  const artikelUpdaten = async () => {
+    if (!auswahl) return;
+    setSpeicherLaeuft(true);
+    try {
+      await api(`/api/lager/artikel/${auswahl.id}`, "PUT", payloadAusFeldern());
+      toast(`Artikel ${auswahl.sku} aktualisiert.`);
+      const d = payloadAusFeldern();
+      const merged: Partial<Artikel> = {
+        sku: d.sku,
+        bezeichnung: d.bezeichnung,
+        beschreibung: d.beschreibung,
+        kategori: d.kategori,
+        verkaufspreis: d.verkaufspreis,
+        ust_satz: d.ustSatz,
+        ek_preis: d.ekPreis,
+        uvp_preis: d.uvpPreis,
+        mindestbestand: d.mindestbestand,
+      };
+      setAuswahl((a) => (a && a.id === auswahl.id ? { ...a, ...merged } : a));
+      setArtikeln((liste) => (liste ? liste.map((x) => (x.id === auswahl.id ? { ...x, ...merged } : x)) : liste));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Aktualisieren fehlgeschlagen.", true);
+    } finally {
+      setSpeicherLaeuft(false);
+    }
+  };
+
+  const archivieren = async (a: Artikel) => {
     try {
       await api(`/api/lager/artikel/${a.id}`, "PUT", { aktiv: 0 });
       toast(`"${a.bezeichnung}" archiviert.`);
-      laden();
+      setAuswahl((x) => (x && x.id === a.id ? { ...x, aktiv: 0 } : x));
+      setArtikeln((liste) => (liste ? liste.map((x) => (x.id === a.id ? { ...x, aktiv: 0 } : x)) : liste));
     } catch (e) {
       toast(e instanceof Error ? e.message : "Archivieren fehlgeschlagen.", true);
     }
-  }
+  };
 
   function oeffneBewegung(a: Artikel) {
     setBewegungArtikel(a);
@@ -214,7 +339,11 @@ export default function LagerView({ admin, query }: AnsichtProps) {
       });
       toast(`${BEWEGUNG_TITEL[bTyp]} gebucht — neuer Bestand: ${r.bestand}.`);
       setBewegungArtikel(null);
-      laden();
+      setArtikeln((liste) =>
+        liste
+          ? liste.map((x) => (x.id === bewegungArtikel.id ? { ...x, bestand: r.bestand } : x))
+          : liste,
+      );
     } catch (e) {
       toast(e instanceof Error ? e.message : "Buchen fehlgeschlagen.", true);
     } finally {
@@ -234,219 +363,157 @@ export default function LagerView({ admin, query }: AnsichtProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[22px] font-semibold tracking-tight">Lager</h2>
-          <p className="text-[13px] text-muted">
-            Artikelkatalog und Bestandsfuehrung — Einkaufspreise, Wareneingang, Warenausgang und
-            Inventur. Bestandsabzug beim Kassen-Verkauf passiert automatisch.
-          </p>
+    <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-3">
+      {/* Eine Maske, zwei Zwecke, geteilt in links (Eingabefelder) und rechts
+          (Artikel / Suchergebnisse) — wie beim Kunden-Modul. */}
+      <section className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:grid-cols-2 md:divide-x md:divide-y-0">
+        {/* ---- Links: Knöpfe oben, darunter die Eingabefelder ---- */}
+        <div className="flex min-h-0 flex-col overflow-hidden">
+          <div className="flex-none border-b border-line px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button icon={Plus} lade={speicherLaeuft} onClick={neuenArtikel}>
+                Neuer Artikel
+              </Button>
+              <Button klein variante="sekundaer" icon={RefreshCw} onClick={zuruecksetzen} disabled={!gesetzt && !auswahl}>
+                Felder zurücksetzen
+              </Button>
+              {auswahl && (
+                <>
+                  <Button icon={Save} lade={speicherLaeuft} onClick={artikelUpdaten}>
+                    Artikel updaten
+                  </Button>
+                  <Button klein variante="sekundaer" icon={ArrowLeftRight} onClick={() => oeffneBewegung(auswahl)}>
+                    Bewegung buchen
+                  </Button>
+                  <Button klein variante="sekundaer" icon={History} onClick={() => oeffneHistorie(auswahl)}>
+                    Historie
+                  </Button>
+                  {auswahl.aktiv === 1 && (
+                    <Button klein variante="sekundaer" icon={Archive} onClick={() => archivieren(auswahl)}>
+                      Archivieren
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+            <p className="mt-2 text-[12.5px] text-muted">
+              Jedes ausgefüllte Feld filtert die gesamte Datenbank (UND-Verknüpfung;
+              Preise und Mindestbestand filtern als Untergrenze). Klick auf einen
+              Treffer rechts füllt die Felder zum Bearbeiten. "Neuer Artikel" legt
+              direkt aus diesen Feldern an — Pflicht: SKU, Bezeichnung, Verkaufspreis.
+            </p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto p-4">
+            {SUCHZEILEN.map((zeile, zi) => (
+              <div key={zi} className={zeile.some((f) => f.multiline) ? "flex mb-4" : "mb-4 flex flex-wrap gap-4"}>
+                {zeile.map((f) => (
+                  <Feld key={f.key} label={f.label} className={f.breite}>
+                    {f.optionen ? (
+                      <select
+                        className={eingabeKlasse}
+                        value={felder[f.key]}
+                        onChange={(e) => setzen(f.key, e.target.value)}
+                      >
+                        {f.optionen.map((o) => (
+                          <option key={o.wert} value={o.wert}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : f.multiline ? (
+                      <textarea
+                        className={cx(eingabeKlasse, "min-h-16")}
+                        value={felder[f.key]}
+                        onChange={(e) => setzen(f.key, e.target.value)}
+                        maxLength={f.maxLaenge}
+                      />
+                    ) : (
+                      <input
+                        className={eingabeKlasse}
+                        type={f.typ ?? "text"}
+                        value={felder[f.key]}
+                        onChange={(e) => setzen(f.key, e.target.value)}
+                        autoComplete="off"
+                        maxLength={f.maxLaenge}
+                        inputMode={f.inputMode}
+                      />
+                    )}
+                  </Feld>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
-        {admin && (
-          <Button icon={Plus} onClick={() => oeffneArtikel(null)}>
-            Artikel anlegen
-          </Button>
-        )}
-      </div>
 
-      <Karte
-        titel={
-          <span className="flex items-center gap-2">
-            <Boxes size={15} className="text-accent" /> Artikel
-          </span>
-        }
-      >
-        <div className="relative mb-3">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            className={cx(eingabeKlasse, "pl-9")}
-            placeholder="Suchen (SKU oder Bezeichnung) …"
-            value={suche}
-            onChange={(e) => setSuche(e.target.value)}
-          />
-        </div>
-
-        {!artikeln ? (
-          <Skeleton anzahl={4} />
-        ) : artikeln.length === 0 ? (
-          <Leerzustand icon={Boxes} titel="Keine Artikel" text="Lege den ersten Artikel an, um Bestände zu führen." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
-                  <th className="px-2 py-1.5">Artikel</th>
-                  <th className="px-2 py-1.5">Kategorie</th>
-                  <th className="px-2 py-1.5 text-right">Bestand</th>
-                  <th className="px-2 py-1.5 text-right">VK netto</th>
-                  <th className="px-2 py-1.5 text-right">USt</th>
-                  <th className="px-2 py-1.5 text-right">EK</th>
-                  <th className="px-2 py-1.5 text-right">UVP</th>
-                  {admin && <th className="w-40 px-2 py-1.5" />}
-                </tr>
-              </thead>
-              <tbody>
+        {/* ---- Rechts: Artikel bzw. Suchergebnisse ---- */}
+        <div className="flex min-h-0 flex-col overflow-hidden">
+          <div className="flex-none border-b border-line px-3 py-2">
+            <span className="text-[12.5px] font-semibold text-muted">
+              {laden ? "Suche läuft …" : `${artikeln?.length ?? 0} Artikel`}
+            </span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto">
+            {!artikeln ? (
+              <div className="p-3">
+                <Skeleton anzahl={4} hoehe="h-12" />
+              </div>
+            ) : artikeln.length === 0 ? (
+              <div className="p-3">
+                <Leerzustand
+                  icon={Boxes}
+                  titel="Keine Artikel"
+                  text={
+                    gesetzt
+                      ? "Für die eingegebene Felderkombination wurde nichts gefunden."
+                      : "Lege den ersten Artikel an, um Bestände zu führen."
+                  }
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-line">
                 {artikeln.map((a) => {
                   const niedrig = a.aktiv === 1 && a.mindestbestand > 0 && a.bestand <= a.mindestbestand;
+                  const gewaehlt = auswahl?.id === a.id;
                   return (
-                    <tr
-                      key={a.id}
-                      className={cx(
-                        "border-b border-white/5 last:border-0",
-                        a.aktiv === 0 && "opacity-50",
-                      )}
-                    >
-                      <td className="px-2 py-2">
-                        <span className="block text-[13.5px] text-ink">{a.bezeichnung}</span>
-                        <span className="block text-[11.5px] text-muted">{a.sku}</span>
-                      </td>
-                      <td className="px-2 py-2 text-muted">{a.kategori || "—"}</td>
-                      <td className="px-2 py-2 text-right">
-                        <span
-                          className={cx(
-                            "font-semibold tabular-nums",
-                            niedrig ? "text-danger" : "text-ink",
-                          )}
-                        >
-                          {a.bestand}
+                    <li key={a.id} className={cx(gewaehlt && "bg-accent-soft", a.aktiv === 0 && "opacity-60")}>
+                      <button
+                        onClick={() => artikelWaehle(a)}
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-surface-soft"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-semibold text-ink">{a.bezeichnung}</span>
+                          <span className="block truncate text-[11.5px] text-muted">
+                            {a.sku}
+                            {a.kategori ? ` · ${a.kategori}` : ""}
+                          </span>
                         </span>
-                        {niedrig && (
-                          <span className="ml-2 rounded-full bg-danger-soft px-2 py-0.5 text-[10.5px] font-medium text-danger">
-                            niedrig
+                        <span className="flex-none text-right">
+                          <span className={cx("block text-[13px] font-semibold tabular-nums", niedrig ? "text-danger" : "text-ink")}>
+                            {a.bestand}
                           </span>
-                        )}
-                        {a.aktiv === 0 && (
-                          <span className="ml-2 rounded-full bg-surface-soft px-2 py-0.5 text-[10.5px] font-medium text-muted">
-                            archiviert
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-2 py-2 text-right tabular-nums">{money(a.verkaufspreis)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums text-muted">{a.ust_satz} %</td>
-                      <td className="px-2 py-2 text-right tabular-nums text-muted">
-                        {a.ek_preis > 0 ? money(a.ek_preis) : "—"}
-                      </td>
-                      <td className="px-2 py-2 text-right tabular-nums text-muted">
-                        {a.uvp_preis > 0 ? money(a.uvp_preis) : "—"}
-                      </td>
-                      {admin && (
-                        <td className="px-2 py-2">
-                          <span className="flex justify-end gap-1">
-                            <IconButton label="Bearbeiten" icon={Pencil} onClick={() => oeffneArtikel(a)} />
-                            <IconButton
-                              label="Bewegung buchen"
-                              icon={ArrowLeftRight}
-                              onClick={() => oeffneBewegung(a)}
-                            />
-                            <IconButton label="Historie" icon={History} onClick={() => oeffneHistorie(a)} />
-                            {a.aktiv === 1 && (
-                              <IconButton label="Archivieren" icon={Archive} onClick={() => archivieren(a)} />
-                            )}
-                          </span>
-                        </td>
-                      )}
-                    </tr>
+                          <span className="block text-[11px] tabular-nums text-muted">{money(a.verkaufspreis)}</span>
+                        </span>
+                        <span className="flex flex-none flex-col items-end gap-1">
+                          {niedrig && (
+                            <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[10.5px] font-medium text-danger">
+                              niedrig
+                            </span>
+                          )}
+                          {a.aktiv === 0 && (
+                            <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[10.5px] font-medium text-muted">
+                              archiviert
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Karte>
-
-      {/* ---- Artikel anlegen/aendern ---- */}
-      <Dialog
-        offen={artikelOffen}
-        onSchliessen={() => setArtikelOffen(false)}
-        titel={bearbeitung ? `Artikel ändern — ${bearbeitung.sku}` : "Artikel anlegen"}
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Feld label="SKU">
-            <input
-              className={eingabeKlasse}
-              value={fSku}
-              onChange={(e) => setFSku(e.target.value)}
-              placeholder="z. B. MAT-1001"
-            />
-          </Feld>
-          <Feld label="Bezeichnung">
-            <input
-              className={eingabeKlasse}
-              value={fBez}
-              onChange={(e) => setFBez(e.target.value)}
-              placeholder="z. B. Bohrmaschine 750 W"
-            />
-          </Feld>
-          <Feld label="Kategorie">
-            <input
-              className={eingabeKlasse}
-              value={fKat}
-              onChange={(e) => setFKat(e.target.value)}
-              placeholder="optional"
-            />
-          </Feld>
-          <Feld label="Mindestbestand">
-            <input
-              className={eingabeKlasse}
-              value={fMin}
-              onChange={(e) => setFMin(e.target.value)}
-              placeholder="0"
-              inputMode="decimal"
-            />
-          </Feld>
-          <Feld label="Verkaufspreis (netto) €">
-            <input
-              className={eingabeKlasse}
-              value={fVkp}
-              onChange={(e) => setFVkp(e.target.value)}
-              placeholder="z. B. 119,00"
-              inputMode="decimal"
-            />
-          </Feld>
-          <Feld label="USt-Satz">
-            <select className={eingabeKlasse} value={fUst} onChange={(e) => setFUst(e.target.value)}>
-              <option value="0">0 %</option>
-              <option value="5">5 %</option>
-              <option value="7">7 %</option>
-              <option value="19">19 %</option>
-            </select>
-          </Feld>
-          <Feld label="Einkaufspreis (EK) €">
-            <input
-              className={eingabeKlasse}
-              value={fEk}
-              onChange={(e) => setFEk(e.target.value)}
-              placeholder="leer = nicht gepflegt"
-              inputMode="decimal"
-            />
-          </Feld>
-          <Feld label="UVP €">
-            <input
-              className={eingabeKlasse}
-              value={fUvp}
-              onChange={(e) => setFUvp(e.target.value)}
-              placeholder="leer = nicht gepflegt"
-              inputMode="decimal"
-            />
-          </Feld>
-          <div className="sm:col-span-2">
-            <Feld label="Beschreibung">
-              <textarea
-                className={eingabeKlasse}
-                rows={3}
-                value={fBesch}
-                onChange={(e) => setFBesch(e.target.value)}
-              />
-            </Feld>
+              </ul>
+            )}
           </div>
         </div>
-        <div className="mt-4 flex justify-end">
-          <Button icon={Plus} variante="primaer" lade={speichernLaeuft} onClick={speichereArtikel}>
-            Speichern
-          </Button>
-        </div>
-      </Dialog>
+      </section>
 
       {/* ---- Bewegung buchen ---- */}
       <Dialog
@@ -537,9 +604,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
                   {BEWEGUNG_TITEL[b.typ]}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] text-ink">
-                    {b.grund || b.notiz || "—"}
-                  </span>
+                  <span className="block truncate text-[13px] text-ink">{b.grund || b.notiz || "—"}</span>
                   <span className="block text-[11.5px] text-muted">
                     {b.benutzer}
                     {b.referenz_typ ? ` · refs ${b.referenz_typ}` : ""}
