@@ -44,8 +44,24 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   inkl. Ampel-Farben (ROT→GELB→GRUEN), Teilzahlung, CSV-Zahlung mit
   Auto-Zuordnung, Restzahlung, Mahnstufen inkl. Audit, Doppel-Import-Schutz,
   Kunden-Saldo-Konsistenz und Nummern-Kontrolle am Ende.
+- **Rechnungsversand (Nutzer-Entscheidung 28.12.2026)**: Finalisieren legt
+  das Rechnungs-PDF jetzt automatisch im Rechnungsordner ab (neue Einstellung
+  `rechnung_ordner` unter "Drucker & NAS", Default "rechnungen"; helper
+  `schreibeRechnungPdfInOrdner` im Druck-Modul). Danach fragt ein Dialog —
+  im Detail-Drawer der Rechnungsliste sowie im Schreibeditor — ob die
+  Rechnung per E-Mail (bestehende Sendungs-Infrastruktur mit PDF-Anhang)
+  oder als Papier an den Drucker übergeben wird. Ein PDF-Fehler macht die
+  Finalisierung nicht ruegaengig — die DB bleibt massgeblich (GoBD); jedes
+  Ergebnis steht im Audit (`RECHNUNG_PDF_ERSTELLT`).
 
 ### Geändert
+- **E-Mail-Modul: Zahlungsmails werden nur noch sortiert (Nutzer-Entscheidung
+  28.12.2026)**: Die automatische Buchung eingehender Zahlungsmails entfaellt
+  — Kunden zahlen nicht per E-Mail, und die erzeugten Eintraege waren weder
+  einem Kunden noch einer Rechnung zuzuordnen. Die Klassifikation bleibt
+  (Routing-Marke `ZAHLUNG_ERKENNT` fuer den manuellen Abgleich); Gutschriften
+  kommen als PDF und sind ein seltener Sonderfall (~1x jaehrlich). Test
+  `test/email.test.ts` entsprechend angepasst.
 - **Ampelsystem (Nutzer-Entscheidung 28.12.2026)**: GRUEN gibt es jetzt erst
   bei vollstaendiger Bezahlung (BEZAHLT) — eine Teilzahlung (TEILBEZAHLT)
   laesst den Termin auf GELB, weil der Vorgang erst mit voller Zahlung
@@ -113,6 +129,15 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   `no-cache` (zuvor `max-age=300`, hielt die alte graue Shell bis 5 Minuten
   fest). Zusaetzlich `<meta name="color-scheme" content="dark">` in der
   `index.html`, damit Dark-Reader die dunkle Seite respektieren.
+
+### Behoben
+- **Backup-Skript (`scripts/backup.ps1`)**: Vor der SQLite-Kopie laeuft jetzt
+  `PRAGMA wal_checkpoint(TRUNCATE)` — im WAL-Modus koennen nicht
+  checkpointete Transaktionen sonst in der `.sqlite-wal-Datei` liegen und
+  fehlten im Backup (im Test war die -wal-Datei groesser als die
+  Hauptdatei). Zudem brach die Docker-Pruefung auf Maschinen ohne laufenden
+  Docker-Daemon mit NativeCommandError ab — sie faengt das jetzt ab und waehlt
+  den SQLite-Pfad. Verifiziert: Backup 28.12.2026, Kopie vollstaendig.
 
 ## [0.17.0] - 2026-12-25
 

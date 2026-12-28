@@ -1,9 +1,10 @@
 # Entwicklungsdoku — HandwerksPro
 
-Stand: 22.12.2026 (Phase 1–9 + PDF-Druck + PWA-Frontend implementiert:
+Stand: 28.12.2026 (Phase 1–9 + PDF-Druck + PWA-Frontend +
+Jahreswechsel-Nummernkontrolle + Ergebnis-KPIs + Kassenbuch implementiert:
 Grundsystem, Kalender, Rechnung, Buchhaltung, Dashboard, Mahnwesen,
 Steuer- & Export, PDF-Erzeugung, Browser-Oberfläche, KI-Assistent,
-E-Mail-Assistent — Version 0.15.0).
+E-Mail-Assistent — Version 0.18.0).
 Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie: `CHANGELOG.md`.
 
 ---
