@@ -425,18 +425,34 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
 
   // ---- Liste ----
   app.get("/api/rechnungen", async (req, reply) => {
-    const query = req.query as { status?: string; ueberfaellig?: string };
+    const query = req.query as { status?: string; ueberfaellig?: string; kunde_id?: string; offen?: string };
     const status = typeof query.status === "string" ? query.status.trim().toUpperCase() : "";
     if (status.length > 0 && !(STATUS_WERTE as readonly string[]).includes(status)) {
       return reply.code(400).send({ fehler: `Unbekannter Status: ${status}` });
     }
     const nurUeberfaellig = query.ueberfaellig === "1";
+    const kundeId =
+      typeof query.kunde_id === "string" && /^\d+$/.test(query.kunde_id.trim())
+        ? Number(query.kunde_id.trim())
+        : null;
+    // offen=1: nur waehlbare (nicht voll bezahlte, finalisierte) Rechnungen —
+    // fuer die Kassenmaske (Rechnungszahlung an der Kasse, Plan 1.5).
+    const nurOffen = query.offen === "1";
 
     const bedingungen: string[] = [];
     const params: unknown[] = [];
     if (status.length > 0) {
       params.push(status);
       bedingungen.push(`r.status = ${placeholderAt(db.dialect, params.length)}`);
+    }
+    if (kundeId !== null) {
+      params.push(kundeId);
+      bedingungen.push(`r.kunde_id = ${placeholderAt(db.dialect, params.length)}`);
+    }
+    if (nurOffen) {
+      bedingungen.push(
+        `r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT') AND r.zahlungsstatus <> 'BEZAHLT'`,
+      );
     }
     if (nurUeberfaellig) {
       params.push(heuteIso());

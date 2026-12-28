@@ -176,7 +176,7 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | POST | `/api/termine` | Termin anlegen (Farbe startet ROT) | ADMIN |
 | PUT | `/api/termine/:id` | Termin ändern (Farbe nicht änderbar) | ADMIN |
 | POST | `/api/rechnungen` | Rechnungs-Entwurf (kundeId oder terminIds; `zeitUEbernahme: true` übernimmt gebuchte Zeiten) | ADMIN |
-| GET | `/api/rechnungen[?status=&ueberfaellig=1]` | Liste mit Filtern | angemeldet |
+| GET | `/api/rechnungen[?status=&ueberfaellig=1&kunde_id=&offen=1]` | Liste mit Filtern (`offen=1` nur nicht voll bezahlte finalisierte Rechnungen, `kunde_id` filtert) | angemeldet |
 | GET | `/api/rechnungen/:id` | Details (Positionen, Termine, Snapshots) | angemeldet |
 | PUT | `/api/rechnungen/:id` | Entwurf ändern (finalisiert: 409) | ADMIN |
 | POST | `/api/rechnungen/:id/finalisieren` | Finalisieren (Nummer + Snapshots + Event) | ADMIN |
@@ -186,7 +186,7 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | PUT | `/api/gutschriften/:id` | Gutschrift-Entwurf ändern (finalisiert: 409) | ADMIN |
 | DELETE | `/api/gutschriften/:id` | Gutschrift-Entwurf löschen (finalisiert: 409) | ADMIN |
 | POST | `/api/gutschriften/:id/finalisieren` | Finalisieren (Nummer via `praefix_gutschrift`; Rechnung => STORNIERT/KORRIGIERT + Event) | ADMIN |
-| POST | `/api/kasse/vorgang` | Kassen-Vorgang anlegen (Positionen + Zahlungen; Zahlungssumme muss der Bruttosumme entsprechen) | ADMIN |
+| POST | `/api/kasse/vorgang` | Kassen-Vorgang anlegen (Positionen + Zahlungen; Zahlungssumme muss der Bruttosumme entsprechen; optional `rechnung_id` = Rechnungszahlung) | ADMIN |
 | GET | `/api/kasse/vorgang[?status=]` | Kassen-Vorgänge listen (max. 200) | angemeldet |
 | GET | `/api/kasse/vorgang/:id` | Kassen-Vorgang-Details (Positionen, Zahlungen, TSE-Daten) | angemeldet |
 | POST | `/api/kasse/vorgang/:id/abschliessen` | TSE-Flow (Start => Abschluss => Signatur festreiben); TSE-Fehler = 502, Zahlung gilt als NICHT abgeschlossen | ADMIN |

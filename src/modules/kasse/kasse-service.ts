@@ -44,6 +44,8 @@ export interface KasseVorgangEingabe {
   benutzerId: number;
   benutzerName: string;
   kundeId?: number | null;
+  /** Optional: Rechnung, die an der Kasse bezahlt wird (Plan 1.5). */
+  rechnungId?: number | null;
   positionen: KassePositionEingabe[];
   zahlungen: KasseZahlungEingabe[];
   notiz?: string;
@@ -213,15 +215,30 @@ export async function legeKassenVorgangAn(db: Db, eingabe: KasseVorgangEingabe):
   const jetzt = nowIso();
   const zahlungsart: Zahlungsart = eingabe.zahlungen[0]?.art ?? "BAR";
 
+  // Rechnungszahlung (Plan 1.5): nur finalisierte Rechnungen sind waehltbar.
+  let rechnungId: number | null = null;
+  if (eingabe.rechnungId !== undefined && eingabe.rechnungId !== null) {
+    const rechnung = await db.one<{ id: number; status: string }>(
+      `SELECT id, status FROM rechnung WHERE id = ${placeholderAt(db.dialect, 1)}`,
+      [eingabe.rechnungId],
+    );
+    if (!rechnung) throw new KasseZustandsFehler("Rechnung nicht gefunden");
+    if (rechnung.status === "ENTWURF") {
+      throw new KasseZustandsFehler("Rechnung ist noch Entwurf — nicht waehltbar");
+    }
+    rechnungId = rechnung.id;
+  }
+
   return db.transaction(async (tx) => {
     const inserted = await tx.one<{ id: number }>(
-      `INSERT INTO kasse_vorgang (uuid, benutzer_id, kunde_id, status, netto, ust, brutto, waehrung, zahlungsart, notiz, erstellt_von, erstellt_am)
-       VALUES (${placeholders(tx.dialect, 12)})
+      `INSERT INTO kasse_vorgang (uuid, benutzer_id, kunde_id, rechnung_id, status, netto, ust, brutto, waehrung, zahlungsart, notiz, erstellt_von, erstellt_am)
+       VALUES (${placeholders(tx.dialect, 13)})
        RETURNING id`,
       [
         uuid,
         eingabe.benutzerId,
         eingabe.kundeId ?? null,
+        rechnungId,
         "OFFEN",
         netto,
         ust,
@@ -252,7 +269,7 @@ export async function legeKassenVorgangAn(db: Db, eingabe: KasseVorgangEingabe):
       benutzer: eingabe.benutzerName,
       aktion: "KASSE_VORGANG_ANGELEGT",
       objekt: `kasse_vorgang:${id}`,
-      detail: { uuid, brutto, zahlungsart },
+      detail: { uuid, brutto, zahlungsart, rechnungId },
     });
     return { id, uuid, brutto };
   });
@@ -269,8 +286,16 @@ export async function finalisiereKassenVorgang(
   vorgangId: number,
   wer: string,
 ): Promise<{ status: string; transaktionsnummer: string; signatur: string }> {
-  const vorgang = await db.one<{ id: number; status: string; uuid: string; brutto: number | string; kunde_id: number | null }>(
-    `SELECT id, status, uuid, brutto, kunde_id FROM kasse_vorgang WHERE id = ${placeholderAt(db.dialect, 1)}`,
+  const vorgang = await db.one<{
+    id: number;
+    status: string;
+    uuid: string;
+    brutto: number | string;
+    kunde_id: number | null;
+    rechnung_id: number | null;
+    zahlungsart: string;
+  }>(
+    `SELECT id, status, uuid, brutto, kunde_id, rechnung_id, zahlungsart FROM kasse_vorgang WHERE id = ${placeholderAt(db.dialect, 1)}`,
     [vorgangId],
   );
   if (!vorgang) throw new KasseZustandsFehler("Kassen-Vorgang nicht gefunden");
@@ -357,11 +382,45 @@ export async function finalisiereKassenVorgang(
       `UPDATE kasse_vorgang SET status = 'ABGESCHLOSSEN', finalisiert_am = ${placeholderAt(tx.dialect, 1)} WHERE id = ${placeholderAt(tx.dialect, 2)}`,
       [nowIso(), vorgangId],
     );
+
+    // Kanonische Zahlung in der gemeinsamen `zahlung`-Tabelle (eine Quelle
+    // der Wahrheit). `importlauf` markiert die Zahlungsart: 'KASSE' = Bargeld
+    // (geht ins Kassenbuch / Kassenstand), 'KASSE-EC'/'KASSE-UEBERWEISUNG' =
+    // nicht als Bargeldbestand (Plan 1.7). Die Rechnungszuordnung passiert
+    // der Buchhaltung-Consumer ueber das Event (zahlungId + rechnungId).
+    const zahlArt = (vorgang.zahlungsart || "BAR") as Zahlungsart;
+    const importlauf = zahlArt === "BAR" ? "KASSE" : `KASSE-${zahlArt}`;
+    let empfaenger = "";
+    if (vorgang.kunde_id) {
+      const kunde = await tx.one<{ vorname: string; nachname: string }>(
+        `SELECT vorname, nachname FROM kunde WHERE id = ${placeholderAt(tx.dialect, 1)}`,
+        [vorgang.kunde_id],
+      );
+      if (kunde) empfaenger = `${kunde.vorname} ${kunde.nachname}`.trim();
+    }
+    let zweck = `Kassenverkauf ${vorgang.uuid}`;
+    if (vorgang.rechnung_id) {
+      const rechnung = await tx.one<{ nummer: string | null }>(
+        `SELECT nummer FROM rechnung WHERE id = ${placeholderAt(tx.dialect, 1)}`,
+        [vorgang.rechnung_id],
+      );
+      if (rechnung?.nummer) zweck = `Kassenzahlung ${rechnung.nummer}`;
+    }
+    const zahlungInserted = await tx.one<{ id: number }>(
+      `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
+       VALUES (${placeholders(tx.dialect, 9)})
+       RETURNING id`,
+      [`KASSE-${vorgang.uuid}`, nowIso().slice(0, 10), empfaenger, zweck, Number(vorgang.brutto), importlauf, nowIso(), wer, "KASSE"],
+    );
+    const zahlungId = zahlungInserted?.id ?? 0;
+
     await enqueueEvent(tx, EVENTS.KASSEN_VORGANG_ABGESCHLOSSEN, {
       vorgangId,
       uuid: vorgang.uuid,
       brutto: Number(vorgang.brutto),
       kundeId: vorgang.kunde_id,
+      rechnungId: vorgang.rechnung_id,
+      zahlungId,
       benutzer: wer,
       positionen: positionen.map((p) => ({
         artikelId: p.artikel_id,

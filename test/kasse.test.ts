@@ -234,11 +234,172 @@ describe("Kasse (Stub-TSE)", () => {
     });
     expect(sluss.statusCode).toBe(200);
     await events.dispatchPending(db);
-    const kasse = await db.all<{ betrag: number | string; quelle: string }>(
-      "SELECT betrag, quelle FROM zahlung WHERE quelle = 'KASSE'",
+    const kasse = await db.all<{ betrag: number | string; quelle: string; importlauf: string }>(
+      "SELECT betrag, quelle, importlauf FROM zahlung WHERE quelle = 'KASSE'",
     );
     expect(kasse.length).toBe(1);
     expect(Number(kasse[0]!.betrag)).toBeCloseTo(23.8, 2);
+    // Bargeld => importlauf 'KASSE' (geht in den Bargeldbestand).
+    expect(kasse[0]!.importlauf).toBe("KASSE");
+  });
+
+  // ---- Rechnungszahlung an der Kasse (Plan 1.5) ----
+
+  /** Legt Kunde + finalisierte Rechnung an und gibt ihre IDs zurueck. */
+  async function legeKundeUndRechnung(brutto: number): Promise<{ kundeId: number; rechnungId: number }> {
+    const jetzt = new Date().toISOString();
+    const tag = jetzt.slice(0, 10);
+    const netto = Math.round((brutto / 1.19) * 100) / 100;
+    const ust = Math.round((brutto - netto) * 100) / 100;
+    const kunde = await db.one<{ id: number }>(
+      "INSERT INTO kunde (nachname, erstellt_am, erstellt_von) VALUES (?, ?, ?) RETURNING id",
+      ["Testkuend", jetzt, "admin"],
+    );
+    const rechnung = await db.one<{ id: number }>(
+      `INSERT INTO rechnung (nummer, jahr, kunde_id, datum, faellig, status, druck_status,
+                             zahlungsstatus, mahnstufe, netto, ust, brutto, waehrung, notiz,
+                             erstellt_von, erstellt_am)
+       VALUES (?, ?, ?, ?, ?, 'FINALISIERT', 'OFFEN', 'OFFEN', 0, ?, ?, ?, 'EUR', '', 'admin', ?)
+       RETURNING id`,
+      ["HN-2026-00001", 2026, kunde!.id, tag, tag, netto, ust, brutto, jetzt],
+    );
+    return { kundeId: kunde!.id, rechnungId: rechnung!.id };
+  }
+
+  it("Rechnungszahlung (voll) => Zahlungsstatus BEZAHLT + bestaetigte Zuordnung", async () => {
+    const { kundeId, rechnungId } = await legeKundeUndRechnung(23.8);
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        kunde_id: kundeId,
+        rechnung_id: rechnungId,
+        positionen: [{ bezeichnung: "Rechnungszahlung", menge: 1, einzelpreis: 20, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 23.8 }],
+      },
+    });
+    expect(anlage.statusCode).toBe(201);
+    const { id } = anlage.json();
+    const sluss = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(sluss.statusCode).toBe(200);
+    await events.dispatchPending(db);
+
+    const rechnung = await db.one<{ zahlungsstatus: string }>(
+      "SELECT zahlungsstatus FROM rechnung WHERE id = ?",
+      [rechnungId],
+    );
+    expect(rechnung!.zahlungsstatus).toBe("BEZAHLT");
+    const zuordnung = await db.one<{ bestaetigt: number; betrag: number | string; art: string }>(
+      "SELECT bestaetigt, betrag, art FROM zahlung_zuordnung WHERE rechnung_id = ?",
+      [rechnungId],
+    );
+    expect(zuordnung).toBeTruthy();
+    expect(Number(zuordnung!.bestaetigt)).toBe(1);
+    expect(Number(zuordnung!.betrag)).toBeCloseTo(23.8, 2);
+    expect(zuordnung!.art).toBe("MANUELL");
+    // Zweck der Kasse-Zahlung traegt die Rechnungsnummer (Nachvollziehbarkeit).
+    const zahlung = await db.one<{ zweck: string; importlauf: string }>(
+      "SELECT zweck, importlauf FROM zahlung WHERE externe_id LIKE 'KASSE-%'",
+    );
+    expect(zahlung!.zweck).toContain("HN-2026-00001");
+    expect(zahlung!.importlauf).toBe("KASSE");
+  });
+
+  it("Rechnungszahlung (Teil) => Zahlungsstatus TEILBEZAHLT", async () => {
+    const { kundeId, rechnungId } = await legeKundeUndRechnung(100);
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        kunde_id: kundeId,
+        rechnung_id: rechnungId,
+        positionen: [{ bezeichnung: "Teilzahlung", menge: 1, einzelpreis: 20, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 23.8 }],
+      },
+    });
+    const { id } = anlage.json();
+    const sluss = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(sluss.statusCode).toBe(200);
+    await events.dispatchPending(db);
+
+    const rechnung = await db.one<{ zahlungsstatus: string }>(
+      "SELECT zahlungsstatus FROM rechnung WHERE id = ?",
+      [rechnungId],
+    );
+    expect(rechnung!.zahlungsstatus).toBe("TEILBEZAHLT");
+  });
+
+  it("Rechnung im Entwurf => Kasse lehnt ab (400)", async () => {
+    const jetzt = new Date().toISOString();
+    const tag = jetzt.slice(0, 10);
+    const kunde = await db.one<{ id: number }>(
+      "INSERT INTO kunde (nachname, erstellt_am, erstellt_von) VALUES (?, ?, ?) RETURNING id",
+      ["Entwurfkuend", jetzt, "admin"],
+    );
+    const rechnung = await db.one<{ id: number }>(
+      `INSERT INTO rechnung (nummer, jahr, kunde_id, datum, faellig, status, druck_status,
+                             zahlungsstatus, mahnstufe, netto, ust, brutto, waehrung, notiz,
+                             erstellt_von, erstellt_am)
+       VALUES (?, ?, ?, ?, ?, 'ENTWURF', 'OFFEN', 'OFFEN', 0, 100, 19, 119, 'EUR', '', 'admin', ?)
+       RETURNING id`,
+      ["HN-2026-00002", 2026, kunde!.id, tag, tag, jetzt],
+    );
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        rechnung_id: rechnung!.id,
+        positionen: [{ bezeichnung: "Test", menge: 1, einzelpreis: 119, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 119 }],
+      },
+    });
+    // KasseZustandsFehler beim Anlegen => 400 (Konvention der Route, wie bei
+    // Zahlungssummen-Abweichung).
+    expect(anlage.statusCode).toBe(400);
+    expect(anlage.json().fehler).toBeTruthy();
+  });
+
+  it("EC-Verkauf ohne Rechnung => importlauf 'KASSE-EC' (kein Bargeldbestand)", async () => {
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "EC-Test", menge: 1, einzelpreis: 50, ustSatz: 19 }],
+        zahlungen: [{ art: "EC", betrag: 59.5 }],
+      },
+    });
+    const { id } = anlage.json();
+    const sluss = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(sluss.statusCode).toBe(200);
+    await events.dispatchPending(db);
+    const zahlung = await db.one<{ importlauf: string }>(
+      "SELECT importlauf FROM zahlung WHERE externe_id LIKE 'KASSE-%'",
+    );
+    expect(zahlung!.importlauf).toBe("KASSE-EC");
+    // Bargeldbestand zaehlt nur importlauf='KASSE' => 0 fuer diesen EC-Verkauf.
+    const bargeld = await db.one<{ saldo: number | string }>(
+      "SELECT COALESCE(SUM(betrag), 0) AS saldo FROM zahlung WHERE quelle='KASSE' AND importlauf='KASSE'",
+    );
+    expect(Number(bargeld!.saldo)).toBe(0);
   });
 
   it("EC-Zahlung => Terminal-Referenz wird festgeschrieben", async () => {

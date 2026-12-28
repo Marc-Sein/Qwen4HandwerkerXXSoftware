@@ -1,7 +1,8 @@
 # HandwerksPro Kassensystem — Entwicklungsplan
 
-Stand: 28.12.2026, Rev. 3 (Umsetzung läuft: Kasse-Modul + TSE-Kern
-gebaut, Siehe CHANGELOG 0.20.0). Grundlage:
+Stand: 28.12.2026, Rev. 4 (Umsetzung läuft: Kasse-Modul + TSE-Kern +
+Lager + Kassenmaske + Rechnungszahlung gebaut, Siehe CHANGELOG 0.20.0).
+Grundlage:
 Handout des externen Beraters + eigene Prüfung des Bestandes +
 Nutzer-Entscheidungen vom 28.12.2026. Das Handout ist Richtung, kein
 Befehl — diese Abweichungen sind bewusst:
@@ -112,6 +113,23 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
 - 1.5 Rechnungszahlung über die Kasse: Verknüpfung mit `rechnung` +
   `zahlung_zuordnung`, Zahlungsstatus (TEILBEZAHLT/BEZAHLT), Dedup gegen
   Bank-Import (Referenz/Betrag/Zeitfenster + Markierung).
+  — **ERLEDIGT (Rev. 4):** Migration `0002_kasse_rechnung` (`rechnung_id`
+  an `kasse_vorgang`); `legeKassenVorgangAn` akzeptiert/validiert
+  `rechnungId` (nur finalisierte Rechnungen). Der Kassen-Abschluss schreibt
+  die **kanonische Zahlung** in die gemeinsame `zahlung`-Tabelle
+  (`quelle='KASSE'`, `externe_id='KASSE-<uuid>'`, `importlauf='KASSE'`
+  fuer Bargeld bzw. `'KASSE-EC'/'KASSE-UEBERWEISUNG'` fuer Nicht-Bargeld,
+  Zweck `Kassenzahlung <Nummer>` bzw. `Kassenverkauf <uuid>`). Das Event
+  traegt `zahlungId` + `rechnungId`; der Buchhaltung-Consumer ordnet die
+  Zahlung der Rechnung zu (bestaetigt, art MANUELL), setzt den
+  Zahlungsstatus (OFFEN/TEILBEZAHLT/BEZAHLT via `aktualisiereZahlungsstatus`)
+  und sendet `ZahlungZugeordnet` (Mahnwesen => Erledigt). Idempotent via
+  Existence-Check. UI: Kundenwahl laedt offene Rechnungen
+  (`GET /api/rechnungen?kunde_id=X&offen=1`), Auswahl verknuepft die
+  Zahlung. Dedup: Kasse-Zahlung ist markiert (`externe_id='KASSE-…'`);
+  Bank-Import-Einzahlungen matchen nur `zahlungsstatus <> 'BEZAHLT'`,
+  daher keine Doppelbuchung gegen die Rechnung. Tests in
+  `test/kasse.test.ts` (voll/Teil/Entwurf/EC-importlauf).
 - 1.6 **EC-Terminal-Integration (erster Schliff):**
   ZahlungsterminalService-Schnittstelle; die Kasse schickt den Betrag
   an das Terminal, wartet auf die Bestätigung und speichert die
@@ -125,11 +143,14 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   SUMUP?) — Geraete-Protokoll noch offen.
 - 1.7 Kassenbuch-Anbindung über Events: Bareinnahmen/Barausgaben,
   Einlagen/Entnahmen; EC/Überweisung nicht als Bargeldbestand.
-  — **ERLEDIGT (Rev. 3):** Kassenbuch-Modul abonniert
-  `KassenVorgangAbgeschlossen`; BAR-Summe wird als Eintrag mit
-  `quelle='KASSE'` in die gemeinsame `zahlung`-Tabelle geschrieben
-  (eine Quelle der Wahrheit). EC/UEBERWEISUNG laufen ueber Terminal/
-  Bank-Import, nicht als Bargeldbestand. Tests in `test/kasse.test.ts`.
+  — **ERLEDIGT (Rev. 4):** Der Kassen-Modul schreibt die kanonische Zahlung
+  bei Abschluss selbst in die gemeinsame `zahlung`-Tabelle (`quelle='KASSE'`,
+  `importlauf='KASSE'` = Bargeldbestand, `'KASSE-EC'/'KASSE-UEBERWEISUNG'` =
+  nicht als Bargeld). Das Kassenbuch zeigt Eintraege mit `importlauf='KASSE'`
+  (manuelle Eintraege + Kasse-BAR) und den Bargeldbestand; EC/Ueberweisung
+  bleiben aussen vor. Der fruehere Kassenbuch-Event-Consumer ist entfallen
+  (eine Quelle der Wahrheit, keine Doppelbuchung). Tests in
+  `test/kasse.test.ts` + `test/kassenbuch.test.ts`.
 - 1.8 Beleg-PDF (ohne TSE-Felder) + Druck über das Druck-Modul;
   **E-Rechnung-Option für B2B-Kunden** (nutzt das Export-Modul).
 - 1.9 Basis-Tagesabschluss: Summen je Zahlungsart, Vorgangsliste.

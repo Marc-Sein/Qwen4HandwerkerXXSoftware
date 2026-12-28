@@ -528,6 +528,60 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
     });
   });
 
+  // Kassen-Vorgang abgeschlossen (Plan 1.5): Der Kasse-Modul hat die
+  // kanonische Zahlung (ahlungId) angelegt. Ist der Vorgang mit einer
+  // Rechnung verknuepft, wird sie hier zugeordnet (bestaetigt) und der
+  // Zahlungsstatus gesetzt — danach markiert ZahlungZugeordnet die Mahnung
+  // als erledigt. Idempotent (Re-Dispatch) via existence-Check.
+  events.subscribe(EVENTS.KASSEN_VORGANG_ABGESCHLOSSEN, async (payload) => {
+    const p = payload as {
+      rechnungId?: unknown;
+      zahlungId?: unknown;
+      benutzer?: unknown;
+    };
+    const rechnungId = Number(p?.rechnungId);
+    const zahlungId = Number(p?.zahlungId);
+    if (!Number.isInteger(rechnungId) || rechnungId <= 0) return;
+    if (!Number.isInteger(zahlungId) || zahlungId <= 0) return;
+    const wer = typeof p?.benutzer === "string" && p.benutzer.length > 0 ? p.benutzer : "SYSTEM";
+    await db.transaction(async (tx) => {
+      const vorhanden = await tx.one<{ id: number }>(
+        `SELECT id FROM zahlung_zuordnung WHERE zahlung_id = ${placeholderAt(tx.dialect, 1)}`,
+        [zahlungId],
+      );
+      if (vorhanden) return;
+      const zahlung = await tx.one<{ betrag: number | string }>(
+        `SELECT betrag FROM zahlung WHERE id = ${placeholderAt(tx.dialect, 1)}`,
+        [zahlungId],
+      );
+      if (!zahlung) return;
+      const rechnung = await tx.one<{ status: string }>(
+        `SELECT status FROM rechnung WHERE id = ${placeholderAt(tx.dialect, 1)}`,
+        [rechnungId],
+      );
+      if (!rechnung || rechnung.status === "STORNIERT" || rechnung.status === "ENTWURF") return;
+      await tx.run(
+        `INSERT INTO zahlung_zuordnung (zahlung_id, rechnung_id, betrag, art, bestaetigt, bestaetigt_von, bestaetigt_am, erstellt_am)
+         VALUES (${placeholders(tx.dialect, 8)})`,
+        [zahlungId, rechnungId, Number(zahlung.betrag), "MANUELL", 1, wer, nowIso(), nowIso()],
+      );
+      const zahlungsstatus = await aktualisiereZahlungsstatus(tx, rechnungId);
+      const terminIds = await terminIdsVonRechnung(tx, rechnungId);
+      await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
+        zahlungId,
+        rechnungId,
+        terminIds,
+        zahlungsstatus,
+      });
+    });
+    await logAudit({
+      benutzer: wer,
+      aktion: "KASSE_RECHNUNG_ZUGEORDNET",
+      objekt: `zahlung:${zahlungId}`,
+      detail: { rechnungId, kasse: true },
+    });
+  });
+
   // E-Rechnung per Email-Anhang erkannt (Phase 4): Original unveraendert
   // speichern (GoBD), erkannte Felder als Vorschlag (Status ERKANNT).
   events.subscribe(EVENTS.E_RECHNUNG_EMPFANGEN, async (payload) => {

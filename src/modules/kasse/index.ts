@@ -18,6 +18,7 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import { placeholderAt } from "../../kernel/db/driver.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kasse.js";
+import * as m0002 from "./migrations/0002_kasse_rechnung.js";
 import {
   KasseZustandsFehler,
   TseFehler,
@@ -34,6 +35,7 @@ const ZAHUNGSARTEN = ["BAR", "EC", "UEBERWEISUNG", "SONSTIG"] as const;
 
 const VorgangSchema = z.object({
   kunde_id: z.number().int().positive().optional(),
+  rechnung_id: z.number().int().positive().optional(),
   notiz: z.string().max(2000).optional(),
   positionen: z
     .array(
@@ -87,6 +89,7 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
         benutzerId,
         benutzerName: wer,
         kundeId: parsed.data.kunde_id ?? null,
+        rechnungId: parsed.data.rechnung_id ?? null,
         positionen: parsed.data.positionen.map((p) => ({
           artikelId: p.artikel_id ?? null,
           bezeichnung: p.bezeichnung,
@@ -216,6 +219,9 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
 
 export const kasseModul: HandwerkerModul = {
   manifest: manifest as unknown as HandwerkerModul["manifest"],
-  migrationen: [{ name: m0001.name, sql: m0001.sql }],
+  migrationen: [
+    { name: m0001.name, sql: m0001.sql },
+    { name: m0002.name, sql: m0002.sql },
+  ],
   register: registerKasseModul,
 };

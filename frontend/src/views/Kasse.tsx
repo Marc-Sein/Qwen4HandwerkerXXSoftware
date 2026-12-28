@@ -74,6 +74,13 @@ interface KundeOpt {
   name: string;
 }
 
+interface RechnungOpt {
+  id: number;
+  nummer: string;
+  brutto: number;
+  zahlungsstatus: string;
+}
+
 const ZAHLUNGSART_OPTIONEN = [
   { wert: "BAR", titel: "Bar" },
   { wert: "EC", titel: "EC" },
@@ -93,6 +100,8 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [zahlungsart, setZahlungsart] = useState("BAR");
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
+  const [rechnungen, setRechnungen] = useState<RechnungOpt[]>([]);
+  const [rechnungId, setRechnungId] = useState<number | null>(null);
 
   const [artikelSuche, setArtikelSuche] = useState("");
   const [artikelTreffer, setArtikelTreffer] = useState<Artikel[]>([]);
@@ -145,6 +154,35 @@ export default function KasseView({ admin }: AnsichtProps) {
     };
   }, [artikelSuche]);
 
+  // Offene Rechnungen des gewaehlten Kunden (Rechnungszahlung an der Kasse,
+  // Plan 1.5). Bei Kundenwechsel wird die Rechnungsauswahl zurueckgesetzt.
+  useEffect(() => {
+    if (kundeId === null) {
+      setRechnungen([]);
+      setRechnungId(null);
+      return;
+    }
+    let lebt = true;
+    api<RechnungOpt[]>(`/api/rechnungen?kunde_id=${kundeId}&offen=1`)
+      .then((r) => {
+        if (!lebt) return;
+        setRechnungen(
+          r.map((x) => ({
+            id: Number(x.id),
+            nummer: String(x.nummer ?? ""),
+            brutto: Number(x.brutto ?? 0),
+            zahlungsstatus: String(x.zahlungsstatus ?? ""),
+          })),
+        );
+      })
+      .catch(() => {
+        if (lebt) setRechnungen([]);
+      });
+    return () => {
+      lebt = false;
+    };
+  }, [kundeId]);
+
   const netto = positionen.reduce((s, p) => s + p.menge * p.einzelpreis, 0);
   const ust = positionen.reduce((s, p) => s + p.menge * p.einzelpreis * (p.ustSatz / 100), 0);
   const brutto = netto + ust;
@@ -192,6 +230,7 @@ export default function KasseView({ admin }: AnsichtProps) {
     try {
       const anlage = await api<{ id: number }>("/api/kasse/vorgang", "POST", {
         kunde_id: kundeId ?? undefined,
+        rechnung_id: rechnungId ?? undefined,
         positionen: positionen.map((p) => ({
           artikel_id: p.artikel_id ?? undefined,
           bezeichnung: p.bezeichnung,
@@ -212,6 +251,7 @@ export default function KasseView({ admin }: AnsichtProps) {
       );
       setPositionen([]);
       setKundeId(null);
+      setRechnungId(null);
       setZahlungsart("BAR");
       laden();
     } catch (e) {
@@ -410,6 +450,21 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </option>
               ))}
             </select>
+            {rechnungen.length > 0 && (
+              <select
+                className={cx(eingabeKlasse, "w-64")}
+                value={rechnungId ?? ""}
+                onChange={(e) => setRechnungId(e.target.value ? Number(e.target.value) : null)}
+                title="Offene Rechnung dieses Kunden zur Kasse tragen"
+              >
+                <option value="">Keine Rechnung (Verkauf)</option>
+                {rechnungen.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.nummer} — {money(r.brutto)} offen
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="flex-1" />
             <Button icon={ReceiptText} onClick={abschliessen} lade={lade}>
               Kassieren &amp; signieren

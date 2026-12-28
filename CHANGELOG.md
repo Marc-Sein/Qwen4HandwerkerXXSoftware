@@ -66,6 +66,21 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   mit allen TSE-/EC-Feldern. SW-Cache v68. Browser-Smoke: kompletter
   Verkauf (Artikel suchen => hinzufuegen => kassieren => "Abgeschlossen")
   läuft durch.
+- **Rechnungszahlung an der Kasse (Plan 1.5):** Migration
+  `0002_kasse_rechnung` (`rechnung_id` an `kasse_vorgang`). Der Kassen-
+  Abschluss schreibt die **kanonische Zahlung** in die gemeinsame
+  `zahlung`-Tabelle (`quelle='KASSE'`, `externe_id='KASSE-<uuid>'`,
+  `importlauf='KASSE'` = Bargeldbestand, `'KASSE-EC'/'KASSE-UEBERWEISUNG'`
+  = nicht als Bargeld — Plan 1.7). Ist der Vorgang mit einer Rechnung
+  verknüpft, ordnet der Buchhaltung-Consumer die Zahlung zu (bestaetigt,
+  art MANUELL), setzt den Zahlungsstatus (OFFEN/TEILBEZAHLT/BEZAHLT) und
+  sendet `ZahlungZugeordnet` (Mahnwesen => Erledigt); idempotent via
+  Existence-Check. Der fruehere Kassenbuch-Event-Consumer ist entfallen
+  (das Kassenbuch zeigt `importlauf='KASSE'`, keine Doppelbuchung).
+  `GET /api/rechnungen` ganha `kunde_id`- und `offen`-Filter; die
+  Kassenmaske laedt bei Kundenwahl die offenen Rechnungen und verknuepft
+  die Zahlung. Tests: `test/kasse.test.ts` +4 (voll/Teil/Entwurf/EC-
+  importlauf). Gesamtsuite: 203 Tests.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und

@@ -27,7 +27,6 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import type { Db } from "../../kernel/db/driver.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import { holeFirmendaten } from "../../kernel/settings/service.js";
-import { EVENTS } from "../../kernel/events/bus.js";
 import manifest from "./module.json" with { type: "json" };
 
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,7 +97,7 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
             (SELECT COUNT(*) FROM zahlung_zuordnung zz
              WHERE zz.zahlung_id = z.id AND zz.bestaetigt = 1) AS hatZuordnung
        FROM zahlung z
-      WHERE z.quelle = 'KASSE'
+      WHERE z.quelle = 'KASSE' AND z.importlauf = 'KASSE'
         AND z.buchungsdatum >= ${placeholderAt(db.dialect, 1)}
         AND z.buchungsdatum <= ${placeholderAt(db.dialect, 2)}
       ORDER BY z.buchungsdatum ASC, z.id ASC`,
@@ -108,14 +107,14 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
     `SELECT COALESCE(SUM(CASE WHEN z.betrag > 0 THEN z.betrag ELSE 0 END), 0) AS einnahmen,
             COALESCE(SUM(CASE WHEN z.betrag < 0 THEN -z.betrag ELSE 0 END), 0) AS ausgaben
        FROM zahlung z
-      WHERE z.quelle = 'KASSE'
+      WHERE z.quelle = 'KASSE' AND z.importlauf = 'KASSE'
         AND z.buchungsdatum >= ${placeholderAt(db.dialect, 1)}
         AND z.buchungsdatum <= ${placeholderAt(db.dialect, 2)}`,
     [von, bis],
   );
   const standBis = await db.one<{ saldo: number | string }>(
     `SELECT COALESCE(SUM(betrag), 0) AS saldo FROM zahlung
-      WHERE quelle = 'KASSE' AND buchungsdatum <= ${placeholderAt(db.dialect, 1)}`,
+      WHERE quelle = 'KASSE' AND importlauf = 'KASSE' AND buchungsdatum <= ${placeholderAt(db.dialect, 1)}`,
     [bis],
   );
 
@@ -209,36 +208,15 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
 }
 
 export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext): void {
-  const { db, logAudit, einstellung, events } = ctx;
+  const { db, logAudit, einstellung } = ctx;
 
-  // ---- Automatik: Kassen-Verkauf => Bareinnahme im Kassenbuch (Plan 1.7) ----
-  // Nur BAR-Zahlungen werden als Bargeldbestand gebucht; EC/UEBERWEISUNG
-  // laufen ueber das EC-Terminal bzw. Bank-Import und kommen nicht hierher.
-  events.subscribe(EVENTS.KASSEN_VORGANG_ABGESCHLOSSEN, async (payload) => {
-    const p = payload as {
-      vorgangId?: unknown;
-      uuid?: unknown;
-      benutzer?: unknown;
-      zahlungen?: Array<{ art?: unknown; betrag?: unknown }>;
-    };
-    const barSumme = (p?.zahlungen ?? [])
-      .filter((z) => z.art === "BAR")
-      .reduce((s, z) => s + Number(z.betrag ?? 0), 0);
-    if (barSumme <= 0) return;
-    const wer = typeof p?.benutzer === "string" && p.benutzer.length > 0 ? p.benutzer : "SYSTEM";
-    const inserted = await db.one<{ id: number }>(
-      `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
-       VALUES (${placeholders(db.dialect, 9)})
-       RETURNING id`,
-      [null, nowIso().slice(0, 10), "", `Kassenverkauf ${p?.uuid ?? p?.vorgangId ?? ""}`, barSumme, "KASSE", nowIso(), wer, "KASSE"],
-    );
-    await logAudit({
-      benutzer: wer,
-      aktion: "KASSE_EINTRAG_ANGELEGT",
-      objekt: `zahlung:${inserted?.id}`,
-      detail: { quelle: "KASSEN_VORGANG", vorgangId: p?.vorgangId, betrag: barSumme },
-    });
-  });
+  // ---- Kassen-Verkaeufe (Plan 1.7) ----
+  // Der Kasse-Modul schreibt die kanonische Zahlung bei Abschluss selbst in
+  // die gemeinsame `zahlung`-Tabelle (quelde 'KASSE', `importlauf` =
+  // 'KASSE' fuer Bargeld bzw. 'KASSE-EC'/'KASSE-UEBERWEISUNG' fuer
+  // Nicht-Bargeld). Dieser Consumer ist daher nicht mehr noetig — das
+  // Kassenbuch zeigt Eintraege mit `importlauf = 'KASSE'` (Bargeldbestand),
+  // EC/Ueberweisung bleiben aussen vor (kein Bargeldbestand).
 
   // ---- Liste + Summen ----
   app.get("/api/kassenbuch", async (req) => {
@@ -247,8 +225,11 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
     const bis = qs.bis && NUR_DATUM.test(qs.bis) ? qs.bis : null;
 
     // Dynamisches WHERE — jeder Placeholder-Index wird genau einmal
-    // verwendet (SQLite-Parameter sind positional).
-    const cond: string[] = ["z.quelle = 'KASSE'"];
+    // verwendet (SQLite-Parameter sind positional). Bargeldbestand =
+    // `importlauf='KASSE'` (manuelle Eintraege + Kasse-BAR); EC/UEBERWEISUNG
+    // aus dem Kasse-Modul (importlauf 'KASSE-EC'/'KASSE-UEBERWEISUNG') sind
+    // kein Bargeld (Plan 1.7) und bleiben aussen vor.
+    const cond: string[] = ["z.quelle = 'KASSE'", "z.importlauf = 'KASSE'"];
     const params: unknown[] = [];
     if (von) {
       params.push(von);
@@ -279,7 +260,7 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
     );
 
     const kassenstand = await db.one<{ saldo: number }>(
-      "SELECT COALESCE(SUM(betrag), 0) AS saldo FROM zahlung WHERE quelle = 'KASSE'",
+      "SELECT COALESCE(SUM(betrag), 0) AS saldo FROM zahlung WHERE quelle = 'KASSE' AND importlauf = 'KASSE'",
     );
 
     return {
