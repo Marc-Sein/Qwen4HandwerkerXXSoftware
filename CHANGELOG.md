@@ -97,6 +97,22 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - **Server-Fehler-Handler**: ehrliche Statuscodes — Fastify-Werfer (z. B.
   kaputtes JSON => 400) behalten ihren Statuscode; nur echte interne Fehler
   bleiben 500 (zuvor verdeckte der Handler alle Fehler mit 500).
+- **Globales Farbschema auf Blaugrau umgestellt (Nutzer-Vorgabe
+  28.12.2026)**: Das schwarze/grau Theme (`#000000`, `#1c1c1e`, `#2c2c2e`)
+  weicht einem ruhigen Blaugrau-Schema — Hintergrund `#172333`, Zellen
+  `#202d3d`, Kopfzeile `#253347`, Rahmen `#344255`, Hover `#304158`, Text
+  `#e5eaf0`, Sekundaer-text `#9aa9ba`. Ampel- und Orange-Akzentfarben
+  bleiben unveraendert. Heute-Markierung dezent in neuen Farben (der
+  Blau/Gruen-Edelstein entfaellt). Kalender-Kopfzeile `#253347`,
+  Heute-Akzente orange. Login-Gradient und Sekundaer-Button-Hover an die
+  neue Palette angepasst.
+- **Service-Worker- und Cache-Fixes**: Ein Syntaxfehler am Dateianfang von
+  `sw.js` verhinderte saemtliche SW-Updates — behoben; Cache auf v46
+  angehoben; Auto-Reload bei `controllerchange` eingebaut (`main.tsx`),
+  damit SW-Updates sofort greifen. Server-Cache-Header: CSS jetzt
+  `no-cache` (zuvor `max-age=300`, hielt die alte graue Shell bis 5 Minuten
+  fest). Zusaetzlich `<meta name="color-scheme" content="dark">` in der
+  `index.html`, damit Dark-Reader die dunkle Seite respektieren.
 
 ## [0.17.0] - 2026-12-25
 
