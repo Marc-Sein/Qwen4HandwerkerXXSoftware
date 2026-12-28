@@ -9,8 +9,10 @@
  * - POST /api/kalender/sync      — bidirektionaler CalDAV-Sync (Memo 0.16.0 Phase 4)
  *
  * Ampelsystem (automatisch, nie von Hand — Plan Kap. 4.1):
- * - RechnungFinalisiert { terminIds } => ROT wird GELB
- * - ZahlungZugeordnet   { terminIds } => wird GRUEN
+ * - RechnungFinalisiert { terminIds }                 => ROT wird GELB
+ * - ZahlungZugeordnet   { terminIds, zahlungsstatus } => GRUEN nur bei BEZAHLT
+ *   (Teilzahlung laesst GELB stehen — der Vorgang ist erst bei vollstaendiger
+ *   Zahlung fertig; Nutzer-Entscheidung 28.12.2026)
  * Producer-Module Rechnung/Zahlung folgen in Phase 3/4; das Abonnement steht
  * bereits —ereignisgesteuert nach Plan Kap. 3.1 (Transactional-Outbox).
  */
@@ -131,6 +133,14 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
   events.subscribe(EVENTS.ZAHLUNG_ZUGEORDNET, async (payload) => {
     const terminIds = extractTerminIds(payload);
     if (terminIds.length === 0) return;
+    // GRUEN erst bei vollstaendiger Bezahlung: TEILBEZAHLT laesst den Termin
+    // auf GELB — der Vorgang ist erst mit voller Zahlung fertig. Der Status
+    // steht im Event-Payload (Buchhaltung haengt ihn bei jeder Zuordnung an).
+    const zahlungsstatus =
+      typeof payload === "object" && payload !== null
+        ? String((payload as { zahlungsstatus?: unknown }).zahlungsstatus ?? "")
+        : "";
+    if (zahlungsstatus !== "BEZAHLT") return;
     await db.run(
       `UPDATE termin SET farbe = 'GRUEN' WHERE id IN (${inListe(db.dialect, terminIds.length)})`,
       terminIds,

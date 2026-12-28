@@ -46,6 +46,16 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Kunden-Saldo-Konsistenz und Nummern-Kontrolle am Ende.
 
 ### Geändert
+- **Ampelsystem (Nutzer-Entscheidung 28.12.2026)**: GRUEN gibt es jetzt erst
+  bei vollstaendiger Bezahlung (BEZAHLT) — eine Teilzahlung (TEILBEZAHLT)
+  laesst den Termin auf GELB, weil der Vorgang erst mit voller Zahlung
+  fertig ist. Das Zahlungs-Event `ZahlungZugeordnet` traegt zusaetzlich
+  `zahlungsstatus`; der Kalender-Handler faerbt nur bei BEZAHLT GRUEN. Das
+  Mahnwesen hatte diese Logik bereits (es liest den Status und beendet die
+  Mahnung erst bei BEZAHLT) — damit sind beide Event-Konsumenten konsistent.
+  Tests: `kalender.test.ts` (Teilzahlung laesst GELB stehen),
+  `buchhaltung.test.ts` (manuelle Teilzahlung => GELB), `kette.test.ts`
+  (Ampel-Check mitten in der Kette).
 - **Mahnwesen**: Der Audit-Eintrag eines Mahnvorschlags passiert jetzt in
   `createVorschlagFuerRechnung` (nicht mehr nur im HTTP-Route) — auch der
   automatische Scan hinterlässt damit eine Audit-Spur
@@ -54,13 +64,6 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   (überleben den Jahreswechsel); der Bank-Test („unerreichbare Bank => 502")
   bekommt ein explizites 20s-Timeout — DNS-Auflösung von `fints.invalid`
   kann unter Parallel-Last die 5s-Defaultmarke sprengen (Flake-Härtung).
-
-### Known
-- Bei TEILBEZAHLT setzt das Ampelsystem den Termin trotzdem GRUEN
-  (bestehendes Verhalten, in `buchhaltung.test.ts`/`kalender.test.ts`
-  verankert): `ZahlungZugeordnet` färbt unconditional GRUEN. Beobachtung
-  für den Nutzer — Umstellung auf „GRUEN erst bei BEZAHLT" wäre eine
-  bewusste Verhaltensänderung.
 
 ## [0.17.0] - 2026-12-25
 

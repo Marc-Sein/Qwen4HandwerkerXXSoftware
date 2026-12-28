@@ -5,10 +5,11 @@
  *
  *   Kalender (Termin) -> Zeiterfassung -> Rechnung (zeitUEbernahme) ->
  *   Finalisierung (Ampel ROT=>GELB) -> Zahlungseingang (CSV-Import,
- *   AUTO-Zuordnung, Ampel =>GRUEN, Duplikatschutz) -> Teilzahlung (manuell) ->
+ *   AUTO-Zuordnung, volle Zahlung => Ampel GRUEN, Duplikatschutz) ->
+ *   Teilzahlung (manuell, Ampel bleibt GELB) ->
  *   Mahnwesen (Scan, Vorschlag, Bestaetigung, Eskalations-Gate) ->
- *   Restzahlung => Mahnung ERLEDIGT -> Kundenakte + Dashboard (eine Quelle
- *   der Wahrheit: gleiche Salden).
+ *   Restzahlung => Mahnung ERLEDIGT, Ampel GRUEN -> Kundenakte + Dashboard
+ *   (eine Quelle der Wahrheit: gleiche Salden).
  *
  * Alle Betraege sind deterministisch; Daten relativ zum heutigen Tag, damit
  * der Test auch ueber den Jahreswechsel laufen kann.
@@ -308,6 +309,16 @@ describe("Integration: die komplette Geschaefts-Kette", () => {
     const gemeldet = await pruefeMahnfaellig(db, events);
     expect(gemeldet).toBe(1);
     await events.dispatchPending(db);
+
+    // Ampel-Check: das Teilzahlung-Event (100 von 238) ist jetzt verarbeitet —
+    // der Termin von Rechnung 2 bleibt GELB. GRUEN gibt es erst bei
+    // vollstaendiger Bezahlung (Nutzer-Entscheidung 28.12.2026).
+    const terminNachTeilzahlung = await app.inject({
+      method: "GET",
+      url: `/api/termine/${termin2Id}`,
+      headers: { cookie },
+    });
+    expect(terminNachTeilzahlung.json().farbe).toBe("GELB");
 
     const mahnungen = await app.inject({ method: "GET", url: "/api/mahnwesen", headers: { cookie } });
     expect(mahnungen.statusCode).toBe(200);

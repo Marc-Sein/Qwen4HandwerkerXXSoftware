@@ -240,7 +240,12 @@ async function findeZuordnung(
 }
 
 /** Zahlungsstatus einer Rechnung aus bestaetigten Zuordnungen neu berechnen. */
-async function aktualisiereZahlungsstatus(tx: Db, rechnungId: number): Promise<void> {
+/**
+ * Zahlungsstatus der Rechnung neu berechnen und zurueckgeben
+ * ("OFFEN" | "TEILBEZAHLT" | "BEZAHLT"). Das Ampelsystem braucht den Status
+ * im Event-Payload: GRUEN gibt es erst bei vollstaendiger Bezahlung.
+ */
+async function aktualisiereZahlungsstatus(tx: Db, rechnungId: number): Promise<string> {
   const summen = await tx.one<{ summe: number; brutto: number }>(
     `SELECT COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
                         WHERE z.rechnung_id = ${placeholderAt(tx.dialect, 1)} AND z.bestaetigt = 1), 0) AS summe,
@@ -248,7 +253,7 @@ async function aktualisiereZahlungsstatus(tx: Db, rechnungId: number): Promise<v
      FROM rechnung r WHERE r.id = ${placeholderAt(tx.dialect, 2)}`,
     [rechnungId, rechnungId],
   );
-  if (!summen) return;
+  if (!summen) return "OFFEN";
   let status = "OFFEN";
   if (summen.summe >= summen.brutto - 0.005) status = "BEZAHLT";
   else if (summen.summe > 0) status = "TEILBEZAHLT";
@@ -257,6 +262,7 @@ async function aktualisiereZahlungsstatus(tx: Db, rechnungId: number): Promise<v
      WHERE id = ${placeholderAt(tx.dialect, 2)}`,
     [status, rechnungId],
   );
+  return status;
 }
 
 /** Termin-IDs einer Rechnung (fuer das Event-Payload ans Ampelsystem). */
@@ -345,12 +351,13 @@ async function importiereUmsaetze(
           // selben Lauf nicht ueber die offene Summe hinaus zugeordnet werden.
           const ziel = offene.find((r) => r.id === vorschlag.rechnungId);
           if (ziel) ziel.offen = Math.max(0, ziel.offen - vorschlag.betrag);
-          await aktualisiereZahlungsstatus(tx, vorschlag.rechnungId);
+          const zahlungsstatus = await aktualisiereZahlungsstatus(tx, vorschlag.rechnungId);
           const terminIds = await terminIdsVonRechnung(tx, vorschlag.rechnungId);
           await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
             zahlungId,
             rechnungId: vorschlag.rechnungId,
             terminIds,
+            zahlungsstatus,
           });
         }
         zuordnungen.push({
@@ -550,12 +557,13 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
          VALUES (${placeholders(db.dialect, 8)})`,
         [parsed.data.zahlungId, parsed.data.rechnungId, betrag, "MANUELL", 1, wer, nowIso(), nowIso()],
       );
-      await aktualisiereZahlungsstatus(tx, parsed.data.rechnungId);
+      const zahlungsstatus = await aktualisiereZahlungsstatus(tx, parsed.data.rechnungId);
       const terminIds = await terminIdsVonRechnung(tx, parsed.data.rechnungId);
       await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
         zahlungId: parsed.data.zahlungId,
         rechnungId: parsed.data.rechnungId,
         terminIds,
+        zahlungsstatus,
       });
     });
 
@@ -614,12 +622,13 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
          WHERE id = ${placeholderAt(db.dialect, 3)}`,
         [wer, nowIso(), id],
       );
-      await aktualisiereZahlungsstatus(tx, zuordnung.rechnung_id);
+      const zahlungsstatus = await aktualisiereZahlungsstatus(tx, zuordnung.rechnung_id);
       const terminIds = await terminIdsVonRechnung(tx, zuordnung.rechnung_id);
       await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
         zahlungId: zuordnung.zahlung_id,
         rechnungId: zuordnung.rechnung_id,
         terminIds,
+        zahlungsstatus,
       });
     });
 

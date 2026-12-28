@@ -165,7 +165,7 @@ describe("Modul Kalender", () => {
     expect(schlecht.statusCode).toBe(400);
   });
 
-  it("Ampelsystem: Rechnung finalisiert => GELB; Zahlung zugeordnet => GRUEN; GRUEN fällt nicht zurück", async () => {
+  it("Ampelsystem: finalisiert => GELB; Teilzahlung bleibt GELB; volle Zahlung => GRUEN; GRUEN faellt nicht zurueck", async () => {
     const id = await legeTerminAn({ kundeId, titel: "Wartung", beginn: "2026-12-23T09:00", ende: "2026-12-23T10:00" });
 
     // Rechnung finalisiert (Event über Outbox, wie in Phase 3 vorgesehen)
@@ -176,9 +176,27 @@ describe("Modul Kalender", () => {
     let termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
     expect(termin.json().farbe).toBe("GELB");
 
-    // Zahlung zugeordnet
+    // Teilzahlung zugeordnet => bleibt GELB (GRUEN erst bei voller Zahlung)
     await db.transaction(async (tx) => {
-      await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, { zahlungId: 1, rechnungId: 1, terminIds: [id] });
+      await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
+        zahlungId: 1,
+        rechnungId: 1,
+        terminIds: [id],
+        zahlungsstatus: "TEILBEZAHLT",
+      });
+    });
+    await events.dispatchPending(db);
+    termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(termin.json().farbe).toBe("GELB");
+
+    // Vollständige Zahlung => GRUEN
+    await db.transaction(async (tx) => {
+      await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
+        zahlungId: 2,
+        rechnungId: 1,
+        terminIds: [id],
+        zahlungsstatus: "BEZAHLT",
+      });
     });
     await events.dispatchPending(db);
     termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });

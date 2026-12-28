@@ -219,7 +219,9 @@ describe("Modul Buchhaltung", () => {
       url: `/api/termine/${terminId}`,
       headers: { cookie },
     });
-    expect(termin.json().farbe).toBe("GRUEN");
+    // Teilzahlung (100 von 202.30) => Termin bleibt GELB; GRUEN erst bei
+    // vollstaendiger Bezahlung (Nutzer-Entscheidung 28.12.2026).
+    expect(termin.json().farbe).toBe("GELB");
   });
 
   it("Modus 'Wer hat bezahlt?' zeigt offene und bezahlte Betrage je Kunde", async () => {
