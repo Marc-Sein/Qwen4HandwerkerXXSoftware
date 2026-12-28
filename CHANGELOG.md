@@ -146,6 +146,17 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Hauptdatei). Zudem brach die Docker-Pruefung auf Maschinen ohne laufenden
   Docker-Daemon mit NativeCommandError ab — sie faengt das jetzt ab und waehlt
   den SQLite-Pfad. Verifiziert: Backup 28.12.2026, Kopie vollstaendig.
+- **Kalender-Layout (Nutzer-Meldung 28.12.2026)**: Monatsansicht nahm nur die
+  halbe Seite ein, Woche/Tag waren groesser als der Monitor — behoben. Die
+  App-Shell ist auf Desktop fixiert (`md:h-screen` + `md:overflow-hidden`,
+  `main` scrollt intern), die Kalender-Wurzel fuellt per Flex-Kette exakt
+  die uebrige Hoehe — keine Pixel-Konstanten. Monat: das Raster dehnt sich
+  auf die Resthoehe (`grid-rows-[repeat(6,minmax(92px,1fr))]`, Mindestzelle
+  92px, interner Scroll bei knapper Hoehe). Woche/Tag: das Zeit-Raster
+  scrollt intern in der Kartenhoehe, die Tageskoepfe bleiben fix. Mobil
+  unveraendert (Seitenscroll). Verifiziert im Browser (1280x800): Monat
+  vollstaendig ohne Ueberlauf, Woche passt (Seitenscroll 0/800), internes
+  Scrollen funktioniert, Dashboard bleibt intakt.
 
 ## [0.17.0] - 2026-12-25
 

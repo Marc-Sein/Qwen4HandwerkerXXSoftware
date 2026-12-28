@@ -226,13 +226,19 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    // Nutzer-Wunsch 28.12.2026: Alle drei Ansichten nutzen maximal den
+    // Bildschirm — ohne Pixel-Konstanten: main ist ein Flex-Container und
+    // diese Wurzel fuellt per Flex-Kette exakt die uebrige Viewport-Hoehe
+    // (auf jedem Monitor). Das Monats-Raster zieht die Zellen hoch, das
+    // Zeit-Raster scrollt intern, statt laenger als der Monitor zu werden.
+    // Mobil bleibt alles natuerlich (Inhalte scrollen auf Seitenebene).
+    <div className="flex flex-col gap-3 md:min-h-0 md:flex-1">
       {/* Toolbar — Zeile 1: Navigation, Ansicht, Zoom und Aktions-Buttons
           (ICS/NAS-Sync/Neuer Termin sitzen neben den Zoom-Buttons in der
           ersten Zeile — Nutzer-Wunsch 28.12.2026). Zeile 2: Suche in voller
           Breite (vorforcepte w-full aus eingabeKlasse zwang das frueher auf
           drei Zeilen). */}
-      <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
+      <div className="flex flex-none flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
         <div className="flex flex-wrap items-center gap-2">
           <IconButton label="Früher" icon={ChevronLeft} onClick={() => schritt(-1)} />
           <IconButton label="Später" icon={ChevronRight} onClick={() => schritt(1)} />
@@ -450,15 +456,18 @@ function MonatAnsicht({
   const selected = typeof window !== "undefined" ? "" : "";
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-      <div className="grid grid-cols-7 border-b border-line bg-[#253347]">
+    <div className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:min-h-0 md:flex-1">
+      <div className="grid flex-none grid-cols-7 border-b border-line bg-[#253347]">
         {WOCHE_KURZ.map((t) => (
           <div key={t} className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted">
             {t}
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7">
+      {/* Auf Desktop fuellt das Raster die Resthoehe (6 gleich grosse Zeilen,
+          mindestens 92px); bei knapper Hoehe scrollt dieser Wrapper intern. */}
+      <div className="overflow-y-auto md:min-h-0 md:flex-1">
+        <div className="grid h-full grid-cols-7 grid-rows-[repeat(6,minmax(92px,1fr))]">
         {Array.from({ length: 42 }).map((_, i) => {
           const d = addTage(start, i);
           const key = tagSchluessel(d);
@@ -472,7 +481,7 @@ function MonatAnsicht({
               key={key}
               onClick={() => aufTagKlick(key)}
               className={cx(
-                "min-h-[92px] cursor-pointer border-b border-r border-line p-1.5 transition",
+                "cursor-pointer overflow-hidden border-b border-r border-line p-1.5 transition",
                 weekend && "bg-surface-soft/60",
                 !imMonat && "opacity-45",
                 key === heute && "heute-glas",
@@ -522,6 +531,7 @@ function MonatAnsicht({
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );
@@ -568,9 +578,12 @@ function ZeitAnsicht({
   }, [setZoom]);
 
   return (
-    <div ref={rasterRef} className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+    <div
+      ref={rasterRef}
+      className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:min-h-0 md:flex-1"
+    >
       <div
-        className="grid border-b border-line bg-[#253347]"
+        className="grid flex-none border-b border-line bg-[#253347]"
         style={{ gridTemplateColumns: `56px repeat(${tage.length}, 1fr)` }}
       >
         <div />
@@ -588,7 +601,10 @@ function ZeitAnsicht({
           </button>
         ))}
       </div>
-      <div className="flex">
+      {/* Auf Desktop scrollt das Zeit-Raster intern in der Kartenhoehe,
+          statt laenger als der Monitor zu werden (Nutzer-Wunsch 28.12.2026). */}
+      <div className="overflow-y-auto md:min-h-0 md:flex-1">
+        <div className="flex">
         {/* Zeitachse */}
         <div className="relative w-14 flex-none" style={{ height: (ENDE_STUNDE - START_STUNDE) * STUNDEN_HOEHE }}>
           {Array.from({ length: ENDE_STUNDE - START_STUNDE + 1 }).map((_, i) => (
@@ -694,6 +710,7 @@ function ZeitAnsicht({
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );

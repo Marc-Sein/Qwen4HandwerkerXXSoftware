@@ -295,7 +295,9 @@ function Shell({
   }, []);
 
   return (
-    <div className="flex min-h-screen">
+    // Auf Desktop ist die Shell fixiert (kopf und Seitenleiste bleiben
+    // stehen, main scrollt intern); mobil scrollt die Seite wie bisher.
+    <div className="flex min-h-screen md:h-screen md:overflow-hidden">
       {/* Sidebar (Desktop) */}
       <aside className="kein-druck vibrant sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-white/8 md:flex">
         <div className="flex items-center gap-2 px-4 pb-4 pt-5 text-[15px] font-semibold tracking-tight">
@@ -380,7 +382,11 @@ function Shell({
           <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
         </header>
 
-        <main className="flex-1 px-3 pb-24 pt-4 md:px-5 md:pb-8">
+        {/* Der Hauptbereich ist ein Flex-Container: Ansichten fuellen die
+            Resthoehe deterministisch (Kalender). Auf Desktop scrollt main
+            intern (Kopf/Seitenleiste bleiben fix), mobil bleibt es wie
+            bisher auf Seitenebene. */}
+        <main className="flex min-h-0 flex-1 flex-col px-3 pb-24 pt-4 md:px-5 md:pb-8 md:overflow-y-auto">
           <Ansichten route={route} benutzer={benutzer} admin={admin} />
         </main>
 
