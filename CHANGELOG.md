@@ -141,6 +141,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   GET `/api/lager/niedrig` (Unterbestand-Warnung). Tests:
   `test/lager.test.ts` (9 Tests). Gesamtsuite: 195 Tests.
 
+### Behoben
+- **Service-Worker-Updates propagierten nicht zuverlässig**: der Cache-First-
+  Fetch-Handler in `public/sw.js` fing auch den eigenen Update-Check ab und
+  servierte `sw.js` aus dem Cache, wodurch neue SW-Versionen bei installierten
+  Clients nie erkannt/installiert wurden. `sw.js` ist jetzt aus dem Handler
+  ausgenommen (Update-Check kommt immer frisch vom Netz); Cache-Version auf v77
+  angehoben.
+
 ## [0.19.0] - 2026-12-28
 
 ### HinzugefÃ¼gt

@@ -1,5 +1,5 @@
 /* HandwerksPro PWA — Service Worker: Shell offline-faehig machen. */
-const CACHE = "handwerkspro-shell-v75";
+const CACHE = "handwerkspro-shell-v77";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -18,6 +18,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return; // API immer live
+  if (url.pathname === "/sw.js") return; // SW selbst nie cache-n: Update-Check muss frisch vom Netz kommen
   event.respondWith(
     caches.match(event.request).then((getroffen) => {
       if (getroffen) return getroffen;
