@@ -274,7 +274,13 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
   app.setErrorHandler((err, req, reply) => {
     req.log.error(err);
     if (!reply.sent) {
-      void reply.code(500).send({ fehler: "Interner Serverfehler" });
+      // Ehrliche Statuscodes: Fastify-Werfer (z. B. kaputtes JSON => 400)
+      // behalten ihren Code; echte interne Fehler (kein statusCode) bleiben 500.
+      const roh = (err as { statusCode?: unknown }).statusCode;
+      const code = Number.isInteger(roh) ? (roh as number) : 500;
+      const meldung =
+        code === 500 ? "Interner Serverfehler" : String((err as Error).message ?? "Fehler");
+      void reply.code(code).send({ fehler: meldung });
     }
   });
 
