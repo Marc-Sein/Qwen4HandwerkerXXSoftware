@@ -63,6 +63,12 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Ergebnis steht im Audit (`RECHNUNG_PDF_ERSTELLT`).
 
 ### Geändert
+- **Kunden: unteres Drittel als Drei-Segmente (Nutzer-Wunsch 28.12.2026)**:
+  Links die Trefferliste, Mitte die Vorgänge des gewählten Kunden, rechts
+  das Detail des gewählten Vorgangs (Rechnung mit Positionen/Summen oder
+  Mahnung). Ein Klick auf einen Kunden wählt ihn (Vorgänge erscheinen in
+  der Mitte); der Bleistift-Knopf je Zeile öffnet weiterhin den
+  Bearbeitungs-Drawer.
 - **Kunden-Maske umgestellt (Nutzer-Wunsch 28.12.2026)**: "Neuer Kunde" und
   "Felder zurücksetzen" stehen ganz links ("Neuer Kunde" zuerst), der
   Hinweistext rechts. Die Eingabefelder beschränken sich auf die linke

@@ -7,7 +7,7 @@
  * Bearbeitungs-Drawer.
  */
 import { useEffect, useState } from "react";
-import { Heart, Mail, Phone, Plus, RefreshCw, Search, UserPlus } from "lucide-react";
+import { Heart, Mail, Pencil, Phone, Plus, RefreshCw, Search, UserPlus } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { datum, money } from "../format";
@@ -34,6 +34,22 @@ interface Saldo {
   anzahlOffen: number;
   ueberfaellig: boolean;
 }
+
+/** Vorgänge eines Kunden (Rechnungen + Mahnungen) für das Mittelsegment. */
+type VorgaengeBundle = {
+  rechnungen: Array<Record<string, unknown>>;
+  mahnungen: Array<Record<string, unknown>>;
+};
+
+type RechnungPosition = { pos_nr: number; beschreibung: string; menge: number; einzelpreis: number; ust_satz: number };
+
+/** Vollständige Rechnungs-Details (GET /api/rechnungen/:id) für das rechte Segment. */
+type RechnungDetailDaten = {
+  rechnung: Record<string, unknown>;
+  kunde: Record<string, unknown>;
+  positionen: RechnungPosition[];
+  termine: Array<{ id: number; titel: string; beginn: string }>;
+};
 
 /** Die Felder der Maske — gleichzeitig Suchfilter UND Eingabefelder für
  *  "Neuer Kunde" (der Knopf übernimmt diese Werte ohne Popup). */
@@ -170,7 +186,18 @@ export default function Kunden({ query }: AnsichtProps) {
   const [laden, setLaden] = useState(true);
   const [aktualisierung, setAktualisierung] = useState(0);
   const [auswahl, setAuswahl] = useState<Kunde | null>(null);
+  const [bearbeitung, setBearbeitung] = useState<Kunde | null>(null);
   const [neuLade, setNeuLade] = useState(false);
+  // Mittelsegment: Vorgänge des gewählten Kunden.
+  const [vorgaenge, setVorgaenge] = useState<VorgaengeBundle | null>(null);
+  const [vorgangAuswahl, setVorgangAuswahl] = useState<{
+    typ: "rechnung" | "mahnung";
+    id: number;
+    mahnungDaten?: Record<string, unknown>;
+  } | null>(null);
+  // Rechtssegment: Detail der gewählten Rechnung.
+  const [rechnungDetail, setRechnungDetail] = useState<RechnungDetailDaten | null>(null);
+  const [rechnungLade, setRechnungLade] = useState(false);
 
   // Salden (offene Beträge) einmalig laden — für die Badges in der Liste.
   useEffect(() => {
@@ -211,6 +238,37 @@ export default function Kunden({ query }: AnsichtProps) {
       .finally(() => setLaden(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [felderAbgewartet, sortierung, aktualisierung, anredeBeruehrt]);
+
+  // Mittelsegment: Beim Wechsel des gewählten Kunden dessen Vorgänge laden.
+  useEffect(() => {
+    setVorgaenge(null);
+    setVorgangAuswahl(null);
+    setRechnungDetail(null);
+    if (!auswahl) return;
+    api<VorgaengeBundle>(`/api/kunden/${auswahl.id}/vorgaenge`)
+      .then(setVorgaenge)
+      .catch(() => {});
+  }, [auswahl]);
+
+  // Rechtssegment: Detail der gewählten Rechnung laden (Mahnungen bringen ihre
+  // Angaben schon im Listenwert mit und brauchen keinen zusätzlichen Abruf).
+  useEffect(() => {
+    setRechnungDetail(null);
+    if (!vorgangAuswahl || vorgangAuswahl.typ !== "rechnung") return;
+    let aktiv = true;
+    setRechnungLade(true);
+    api<RechnungDetailDaten>(`/api/rechnungen/${vorgangAuswahl.id}`)
+      .then((d) => {
+        if (aktiv) setRechnungDetail(d);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (aktiv) setRechnungLade(false);
+      });
+    return () => {
+      aktiv = false;
+    };
+  }, [vorgangAuswahl]);
 
   // Ob irgendein Feld eine Suche ausloest: die Anrede zaehlt nur bei manueller
   // Wahl (der Standard "Herr/Frau" groundet nicht).
@@ -342,97 +400,281 @@ export default function Kunden({ query }: AnsichtProps) {
         </div>
       </section>
 
-      {/* Ergebnisliste — unteres Drittel (ca. 1/3, maximal), per Klick sortierbar */}
-      <section className="flex min-h-0 flex-[1] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-        <div className="flex-none flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
-          <span className="text-[12.5px] font-semibold text-muted">
-            {laden ? "Suche läuft …" : `${ergebnisse.length} Treffer`}
-          </span>
-          <div className="flex items-center gap-1" role="group" aria-label="Sortierung">
-            {SORTIERSPALTEN.map((s) => (
-              <button
-                key={s.feld}
-                onClick={() => sortiere(s.feld)}
-                aria-pressed={sortierung?.feld === s.feld}
-                className={cx(
-                  "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-medium os-spring cursor-pointer",
-                  sortierung?.feld === s.feld
-                    ? "bg-accent-soft text-accent-ink"
-                    : "text-muted hover:bg-surface-soft",
-                )}
-              >
-                {s.label}
-                <span aria-hidden>{pfeil(s.feld)}</span>
-              </button>
-            ))}
+      {/* Unteres Drittel in drei Segmente (Nutzer-Wunsch 28.12.2026): links die
+          Trefferliste, Mitte die Vorgänge des gewählten Kunden, rechts das
+          Detail des gewählten Vorgangs (Rechnung oder Mahnung). */}
+      <section className="flex min-h-0 flex-[1] overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+        <div className="grid h-full grid-cols-1 divide-x divide-line md:grid-cols-3">
+          {/* ---- Segment 1: Trefferliste ---- */}
+          <div className="flex min-h-0 flex-col overflow-hidden">
+            <div className="flex-none flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+              <span className="text-[12.5px] font-semibold text-muted">
+                {laden ? "Suche läuft …" : `${ergebnisse.length} Treffer`}
+              </span>
+              <div className="flex items-center gap-1" role="group" aria-label="Sortierung">
+                {SORTIERSPALTEN.map((s) => (
+                  <button
+                    key={s.feld}
+                    onClick={() => sortiere(s.feld)}
+                    aria-pressed={sortierung?.feld === s.feld}
+                    className={cx(
+                      "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-medium os-spring cursor-pointer",
+                      sortierung?.feld === s.feld
+                        ? "bg-accent-soft text-accent-ink"
+                        : "text-muted hover:bg-surface-soft",
+                    )}
+                  >
+                    {s.label}
+                    <span aria-hidden>{pfeil(s.feld)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto">
+              {laden ? (
+                <div className="p-3">
+                  <Skeleton anzahl={3} hoehe="h-12" />
+                </div>
+              ) : ergebnisse.length === 0 ? (
+                <div className="p-3">
+                  <Leerzustand
+                    icon={Search}
+                    titel="Keine Treffer"
+                    text={
+                      gesetzt
+                        ? "Für die eingegebene Felderkombination wurde nichts gefunden."
+                        : "Bitte mindestens ein Suchfeld ausfüllen."
+                    }
+                  />
+                </div>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {ergebnisse.map((k) => {
+                    const s = salden.get(k.id);
+                    const gewaehlt = auswahl?.id === k.id;
+                    return (
+                      <li key={k.id} className={cx("flex items-stretch", gewaehlt && "bg-accent-soft")}>
+                        <button
+                          onClick={() => setAuswahl(k)}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left transition hover:bg-surface-soft"
+                        >
+                          <Avatar name={`${k.vorname} ${k.nachname}`} />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                              {k.nachname}, {k.vorname}
+                              {k.vip === 1 && <Heart size={11} className="fill-danger text-danger" aria-label="VIP" />}
+                            </span>
+                            <span className="block truncate text-[11.5px] text-muted">
+                              {[k.strasse, k.hsnummer, k.plz, k.ort].filter(Boolean).join(" ")}
+                            </span>
+                          </span>
+                          {s && s.anzahlOffen > 0 && (
+                            <span
+                              className={cx(
+                                "flex-none self-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                                s.ueberfaellig ? "bg-danger-soft text-danger" : "bg-amber-soft text-amber",
+                              )}
+                            >
+                              {s.ueberfaellig ? "überfällig " : "offen "}
+                              {money(s.offenerBetrag)}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          onClick={() => setBearbeitung(k)}
+                          aria-label={`${k.vorname} ${k.nachname} bearbeiten`}
+                          title="Bearbeiten"
+                          className="flex-none px-2.5 text-muted transition hover:bg-surface-soft hover:text-ink"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div className="min-h-0 flex-1 overflow-auto">
-          {laden ? (
-            <div className="p-3">
-              <Skeleton anzahl={3} hoehe="h-12" />
+          {/* ---- Segment 2: Vorgänge des gewählten Kunden ---- */}
+          <div className="flex min-h-0 flex-col overflow-hidden">
+            <div className="flex-none border-b border-line px-3 py-2">
+              <span className="block truncate text-[12.5px] font-semibold text-muted">
+                {auswahl ? `Vorgänge — ${auswahl.vorname} ${auswahl.nachname}` : "Vorgänge"}
+              </span>
             </div>
-          ) : ergebnisse.length === 0 ? (
-            <div className="p-3">
-              <Leerzustand
-                icon={Search}
-                titel="Keine Treffer"
-                text={
-                  gesetzt
-                    ? "Für die eingegebene Felderkombination wurde nichts gefunden."
-                    : "Bitte mindestens ein Suchfeld ausfüllen."
-                }
-              />
-            </div>
-          ) : (
-            <ul className="divide-y divide-line">
-              {ergebnisse.map((k) => {
-                const s = salden.get(k.id);
-                return (
-                  <li key={k.id}>
-                    <button
-                      onClick={() => setAuswahl(k)}
-                      className="flex w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-surface-soft"
-                    >
-                      <Avatar name={`${k.vorname} ${k.nachname}`} />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ink">
-                          {k.nachname}, {k.vorname}
-                          {k.vip === 1 && <Heart size={12} className="fill-danger text-danger" aria-label="VIP" />}
-                        </span>
-                        <span className="block truncate text-[12px] text-muted">
-                          {[k.strasse, k.hsnummer, k.plz, k.ort].filter(Boolean).join(" ")}
-                        </span>
-                      </span>
-                      {s && s.anzahlOffen > 0 && (
-                        <span
+            <div className="min-h-0 flex-1 overflow-auto p-2.5">
+              {!auswahl ? (
+                <p className="px-1 text-[12.5px] text-muted">Kunden links auswählen, um die Vorgänge zu sehen.</p>
+              ) : !vorgaenge ? (
+                <div className="p-1">
+                  <Skeleton anzahl={2} hoehe="h-10" />
+                </div>
+              ) : (
+                <ul className="flex flex-col gap-1.5">
+                  {(vorgaenge.rechnungen ?? []).map((r) => {
+                    const gewaehlt = vorgangAuswahl !== null && vorgangAuswahl.typ === "rechnung" && vorgangAuswahl.id === Number(r.id);
+                    return (
+                      <li key={`r-${String(r.id)}`}>
+                        <button
+                          onClick={() => setVorgangAuswahl({ typ: "rechnung", id: Number(r.id) })}
                           className={cx(
-                            "rounded-full px-2 py-0.5 text-[11.5px] font-semibold",
-                            s.ueberfaellig ? "bg-danger-soft text-danger" : "bg-amber-soft text-amber",
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition",
+                            gewaehlt ? "bg-accent-soft text-accent-ink" : "hover:bg-surface-soft",
                           )}
                         >
-                          {s.ueberfaellig ? "überfällig " : "offen "}
-                          {money(s.offenerBetrag)}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                          <span className="truncate font-medium">
+                            {String(r.nummer ?? "Entwurf")} · {datum(String(r.datum))}
+                          </span>
+                          <span className="tabular-nums">{money(Number(r.brutto))}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {(vorgaenge.mahnungen ?? []).map((m) => {
+                    const gewaehlt = vorgangAuswahl !== null && vorgangAuswahl.typ === "mahnung" && vorgangAuswahl.id === Number(m.id);
+                    return (
+                      <li key={`m-${String(m.id)}`}>
+                        <button
+                          onClick={() => setVorgangAuswahl({ typ: "mahnung", id: Number(m.id), mahnungDaten: m })}
+                          className={cx(
+                            "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition",
+                            gewaehlt ? "bg-accent-soft" : "hover:bg-surface-soft",
+                          )}
+                        >
+                          <StatusPill status={String(m.status)} />
+                          <span className="truncate">
+                            Mahnung {String(m.nummer ?? "")} · Stufe {String(m.stufe)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {(vorgaenge.rechnungen ?? []).length === 0 && (vorgaenge.mahnungen ?? []).length === 0 && (
+                    <li className="px-1 text-[12.5px] text-muted">Keine Vorgänge.</li>
+                  )}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          {/* ---- Segment 3: Detail des gewählten Vorgangs ---- */}
+          <div className="flex min-h-0 flex-col overflow-hidden">
+            <div className="flex-none border-b border-line px-3 py-2">
+              <span className="text-[12.5px] font-semibold text-muted">Detail</span>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto p-3">
+              {!vorgangAuswahl ? (
+                <p className="text-[12.5px] text-muted">Vorgang in der Mitte auswählen, um das Detail zu sehen.</p>
+              ) : vorgangAuswahl.typ === "mahnung" ? (
+                <MahnungDetailAnsicht mahnung={vorgangAuswahl.mahnungDaten} />
+              ) : rechnungLade ? (
+                <div>
+                  <Skeleton anzahl={3} hoehe="h-10" />
+                </div>
+              ) : rechnungDetail ? (
+                <RechnungDetailAnsicht daten={rechnungDetail} />
+              ) : (
+                <p className="text-[12.5px] text-muted">Keine Details verfügbar.</p>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
       <KundenDrawer
-        auswahl={auswahl}
-        onSchliessen={() => setAuswahl(null)}
+        auswahl={bearbeitung}
+        onSchliessen={() => setBearbeitung(null)}
         onGespeichert={() => {
-          setAuswahl(null);
+          setBearbeitung(null);
           setAktualisierung((n) => n + 1);
         }}
       />
+    </div>
+  );
+}
+
+/** Rechts-Panel: Detail einer gewählten Rechnung — Kopf, Kunde, Positionen,
+ *  Summen und verknüpfte Termine (GET /api/rechnungen/:id). */
+function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
+  const r = daten.rechnung;
+  const k = daten.kunde;
+  return (
+    <div className="flex flex-col gap-3 text-[12.5px]">
+      <div>
+        <p className="text-[14px] font-semibold text-ink">{String(r.nummer ?? "Entwurf")}</p>
+        <p className="mt-0.5 text-muted">
+          Datum {datum(String(r.datum))} · Fällig {datum(String(r.faellig))}
+        </p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <StatusPill status={String(r.status)} />
+          <StatusPill status={String(r.zahlungsstatus)} />
+        </div>
+      </div>
+      <div className="rounded-xl border border-line bg-surface-soft p-2.5">
+        <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Kunde</p>
+        <p className="font-medium text-ink">{[k.anrede, k.vorname, k.nachname].filter(Boolean).join(" ")}</p>
+        <p className="text-muted">{[k.strasse, k.hsnummer, k.plz, k.ort].filter(Boolean).join(" ")}</p>
+      </div>
+      <div>
+        <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Positionen</p>
+        {daten.positionen.length === 0 ? (
+          <p className="text-muted">Keine Positionen.</p>
+        ) : (
+          <table className="w-full text-left text-[12px]">
+            <thead>
+              <tr className="text-muted">
+                <th className="pb-1 pr-2 font-medium">Beschreibung</th>
+                <th className="pb-1 text-right font-medium">Menge</th>
+                <th className="pb-1 text-right font-medium">Einzelpreis</th>
+              </tr>
+            </thead>
+            <tbody>
+              {daten.positionen.map((p) => (
+                <tr key={p.pos_nr} className="border-t border-line align-top">
+                  <td className="py-1 pr-2">{p.beschreibung}</td>
+                  <td className="py-1 text-right tabular-nums">{p.menge}</td>
+                  <td className="py-1 text-right tabular-nums">{money(p.einzelpreis)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-2">
+        <span className="text-muted">Netto {money(Number(r.netto))}</span>
+        <span className="text-muted">USt {money(Number(r.ust))}</span>
+        <span className="font-semibold text-ink">Brutto {money(Number(r.brutto))}</span>
+      </div>
+      {r.notiz ? <p className="whitespace-pre-wrap text-muted">Notiz: {String(r.notiz)}</p> : null}
+      {daten.termine.length > 0 && (
+        <div>
+          <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Termine</p>
+          <ul className="flex flex-col gap-1 text-muted">
+            {daten.termine.map((t) => (
+              <li key={t.id}>
+                {t.titel} · {datum(t.beginn)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Rechts-Panel: Detail einer gewählten Mahnung (Angaben aus der Vorgangsliste). */
+function MahnungDetailAnsicht({ mahnung }: { mahnung?: Record<string, unknown> }) {
+  if (!mahnung) return <p className="text-[12.5px] text-muted">Keine Angaben.</p>;
+  return (
+    <div className="flex flex-col gap-2 text-[12.5px]">
+      <p className="text-[14px] font-semibold text-ink">Mahlung {String(mahnung.nummer ?? "")}</p>
+      <div className="flex items-center gap-2">
+        <StatusPill status={String(mahnung.status)} />
+        <span className="text-muted">Stufe {String(mahnung.stufe)}</span>
+      </div>
+      <p className="text-muted">Datum {datum(String(mahnung.datum))}</p>
+      <p className="text-muted">Frist ab {datum(String(mahnung.frist_ab))}</p>
     </div>
   );
 }
