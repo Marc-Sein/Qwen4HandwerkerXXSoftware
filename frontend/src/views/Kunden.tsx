@@ -1,9 +1,9 @@
 /**
- * Kunden â€” eine Maske, zwei Zwecke (Nutzer-Wunsch 28.12.2026): Die Felder
- * filtern live serverseitig Ã¼ber die GESAMTE Datenbank (UND-VerknÃ¼pfung) und
- * sind gleichzeitig die Eingabefelder fÃ¼r "Neuer Kunde" â€” der Knopf legt den
- * Kunden direkt aus diesen Feldern an (ohne Popup; Pflicht: Nachname, StraÃŸe,
- * PLZ, Telefon). Darunter die sortierbare Ergebnisliste; ein Klick Ã¶ffnet den
+ * Kunden — eine Maske, zwei Zwecke (Nutzer-Wunsch 28.12.2026): Die Felder
+ * filtern live serverseitig über die GESAMTE Datenbank (UND-Verknüpfung) und
+ * sind gleichzeitig die Eingabefelder für "Neuer Kunde" — der Knopf legt den
+ * Kunden direkt aus diesen Feldern an (ohne Popup; Pflicht: Nachname, Straße,
+ * PLZ, Telefon). Darunter die sortierbare Ergebnisliste; ein Klick öffnet den
  * Bearbeitungs-Drawer.
  */
 import { useEffect, useState } from "react";
@@ -33,7 +33,7 @@ interface Saldo {
   ueberfaellig: boolean;
 }
 
-/** VorgÃ¤nge eines Kunden (Rechnungen + Mahnungen) fÃ¼r das Mittelsegment. */
+/** Vorgänge eines Kunden (Rechnungen + Mahnungen) für das Mittelsegment. */
 type VorgaengeBundle = {
   rechnungen: Array<Record<string, unknown>>;
   mahnungen: Array<Record<string, unknown>>;
@@ -41,7 +41,7 @@ type VorgaengeBundle = {
 
 type RechnungPosition = { pos_nr: number; beschreibung: string; menge: number; einzelpreis: number; ust_satz: number };
 
-/** VollstÃ¤ndige Rechnungs-Details (GET /api/rechnungen/:id) fÃ¼r das rechte Segment. */
+/** Vollständige Rechnungs-Details (GET /api/rechnungen/:id) für das rechte Segment. */
 type RechnungDetailDaten = {
   rechnung: Record<string, unknown>;
   kunde: Record<string, unknown>;
@@ -49,8 +49,8 @@ type RechnungDetailDaten = {
   termine: Array<{ id: number; titel: string; beginn: string }>;
 };
 
-/** Die Felder der Maske â€” gleichzeitig Suchfilter UND Eingabefelder fÃ¼r
- *  "Neuer Kunde" (der Knopf Ã¼bernimmt diese Werte ohne Popup). */
+/** Die Felder der Maske — gleichzeitig Suchfilter UND Eingabefelder für
+ *  "Neuer Kunde" (der Knopf übernimmt diese Werte ohne Popup). */
 type Suchfelder = {
   nummer: string;
   anrede: string;
@@ -71,7 +71,7 @@ type Suchfelder = {
 
 /** Anrede-Auswahlliste (Nutzer-Wunsch 28.12.2026): "Herr/Frau" ist der
  *  Standard. In der Maske filtert die Anrede die Suche erst, wenn sie vom
- *  Nutzer gewaehlt wurde â€” der Standard groundet die Suche nicht. */
+ *  Nutzer gewaehlt wurde — der Standard groundet die Suche nicht. */
 const ANREDE_OPTIONEN: string[] = ["Herr/Frau", "Firma", "Herr", "Frau", "Familie", "Delfin", "Pflanze"];
 const ANREDE_STANDARD = "Herr/Frau";
 
@@ -103,11 +103,11 @@ type FeldDef = {
   optionen?: ReadonlyArray<{ wert: string; label: string }>;
   /** Mehrzeilige Eingabe (Notizen). */
   multiline?: boolean;
-  /** Breitenklasse â€” die Felder haben bewusst unterschiedliche GrÃ¶ÃŸen. */
+  /** Breitenklasse — die Felder haben bewusst unterschiedliche Größen. */
   breite: string;
 };
 
-/** Die Felder, Zeile fÃ¼r Zeile angeordnet. Jede Zeile wird als flex-wrap
+/** Die Felder, Zeile für Zeile angeordnet. Jede Zeile wird als flex-wrap
  *  gerendert; die Breitenklassen bleiben bewusst unterschiedlich. */
 const SUCHZEILEN: FeldDef[][] = [
   [
@@ -118,7 +118,7 @@ const SUCHZEILEN: FeldDef[][] = [
       label: "VIP",
       breite: "w-28",
       optionen: [
-        { wert: "", label: "â€”" },
+        { wert: "", label: "—" },
         { wert: "0", label: "Nein" },
         { wert: "1", label: "Ja" },
       ],
@@ -129,7 +129,7 @@ const SUCHZEILEN: FeldDef[][] = [
     { key: "vorname", label: "Vorname", breite: "flex-1" },
   ],
   [
-    { key: "strasse", label: "StraÃŸe", breite: "flex-1" },
+    { key: "strasse", label: "Straße", breite: "flex-1" },
     { key: "hsnummer", label: "Nr.", maxLaenge: 20, breite: "w-20" },
   ],
   [
@@ -151,20 +151,20 @@ const SUCHZEILEN: FeldDef[][] = [
 /** Flache Liste aller Felder (zum Aufbau der Such-Query). */
 const ALLE_FELDER: FeldDef[] = SUCHZEILEN.flat();
 
-/** Pflichtangaben fÃ¼r die Neuanlage Ã¼ber den Knopf (Nutzer-Vorgabe
+/** Pflichtangaben für die Neuanlage über den Knopf (Nutzer-Vorgabe
  *  28.12.2026): ohne diese vier Felder wird nichts angelegt, sondern
- *  gemeldet â€” Nachname, StraÃŸe, PLZ und Telefon. */
+ *  gemeldet — Nachname, Straße, PLZ und Telefon. */
 const PFLICHT_FELDER: ReadonlyArray<[keyof Suchfelder, string]> = [
   ["name", "Nachname"],
-  ["strasse", "StraÃŸe"],
+  ["strasse", "Straße"],
   ["plz", "PLZ"],
   ["telefon", "Telefon"],
 ];
 
-/** Spalten, Ã¼ber die die Ergebnisliste per Klick sortierbar ist. */
+/** Spalten, über die die Ergebnisliste per Klick sortierbar ist. */
 const SORTIERSPALTEN: Array<{ feld: string; label: string }> = [
   { feld: "nachname", label: "Name" },
-  { feld: "strasse", label: "StraÃŸe" },
+  { feld: "strasse", label: "Straße" },
   { feld: "ort", label: "Ort" },
 ];
 
@@ -175,7 +175,7 @@ export default function Kunden({ query }: AnsichtProps) {
   // Startfeld aus ?q= vorbelegen (Globale Suche kann hierher verweisen).
   const [felder, setFelder] = useState<Suchfelder>(() => ({ ...LEERE_FELDER, name: query.get("q") ?? "" }));
   const felderAbgewartet = useDebounced(felder, 300);
-  // True, sobald die Anrede manuell gewaehlt wurde â€” erst dann filtert die
+  // True, sobald die Anrede manuell gewaehlt wurde — erst dann filtert die
   // Suche nach der Anrede (der Standard "Herr/Frau" groundet nicht).
   const [anredeBeruehrt, setAnredeBeruehrt] = useState(false);
   const [sortierung, setSortierung] = useState<Sortierung>(null);
@@ -186,27 +186,27 @@ export default function Kunden({ query }: AnsichtProps) {
   const [auswahl, setAuswahl] = useState<Kunde | null>(null);
   const [neuLade, setNeuLade] = useState(false);
   const [updatelade, setUpdatelade] = useState(false);
-  // Mittelsegment: VorgÃ¤nge des gewÃ¤hlten Kunden.
+  // Mittelsegment: Vorgänge des gewählten Kunden.
   const [vorgaenge, setVorgaenge] = useState<VorgaengeBundle | null>(null);
   const [vorgangAuswahl, setVorgangAuswahl] = useState<{
     typ: "rechnung" | "mahnung";
     id: number;
     mahnungDaten?: Record<string, unknown>;
   } | null>(null);
-  // Rechtssegment: Detail der gewÃ¤hlten Rechnung.
+  // Rechtssegment: Detail der gewählten Rechnung.
   const [rechnungDetail, setRechnungDetail] = useState<RechnungDetailDaten | null>(null);
   const [rechnungLade, setRechnungLade] = useState(false);
 
-  // Salden (offene BetrÃ¤ge) einmalig laden â€” fÃ¼r die Badges in der Liste.
+  // Salden (offene Beträge) einmalig laden — für die Badges in der Liste.
   useEffect(() => {
     api<Saldo[]>("/api/buchhaltung/wer-hat-bezahlt")
       .then((s) => setSalden(new Map(s.map((x) => [x.kundeId, x]))))
       .catch(() => {});
   }, []);
 
-  // Server-Suche: lÃ¤uft bei jeder Ã„nderung der Felder oder der Sortierung. Das
-  // Backend durchsucht die gesamte Datenbank Ã¼ber die ausgefÃ¼llten Felder (UND),
-  // dadurch auch Treffer auÃŸerhalb der ersten 200 EintrÃ¤ge.
+  // Server-Suche: läuft bei jeder Änderung der Felder oder der Sortierung. Das
+  // Backend durchsucht die gesamte Datenbank über die ausgefüllten Felder (UND),
+  // dadurch auch Treffer außerhalb der ersten 200 Einträge.
   useEffect(() => {
     // Bearbeitungsmodus: Ist ein Kunde gewaehlt, werden dessen Daten in die
     // Maske geschrieben. Die Suche pausiert dann, damit die Ergebnisliste beim
@@ -217,7 +217,7 @@ export default function Kunden({ query }: AnsichtProps) {
     for (const f of ALLE_FELDER) {
       const wert = felderAbgewartet[f.key].trim();
       if (!wert) continue;
-      // Anrede: der Standard "Herr/Frau" groundet die Suche nicht â€” erst eine
+      // Anrede: der Standard "Herr/Frau" groundet die Suche nicht — erst eine
       // manuelle Wahl filtert nach der Anrede.
       if (f.key === "anrede" && !anredeBeruehrt) continue;
       qs.set(f.key, wert);
@@ -241,7 +241,7 @@ export default function Kunden({ query }: AnsichtProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [felderAbgewartet, sortierung, aktualisierung, anredeBeruehrt, auswahl]);
 
-  // Mittelsegment: Beim Wechsel des gewÃ¤hlten Kunden dessen VorgÃ¤nge laden.
+  // Mittelsegment: Beim Wechsel des gewählten Kunden dessen Vorgänge laden.
   useEffect(() => {
     setVorgaenge(null);
     setVorgangAuswahl(null);
@@ -252,8 +252,8 @@ export default function Kunden({ query }: AnsichtProps) {
       .catch(() => {});
   }, [auswahl]);
 
-  // Rechtssegment: Detail der gewÃ¤hlten Rechnung laden (Mahnungen bringen ihre
-  // Angaben schon im Listenwert mit und brauchen keinen zusÃ¤tzlichen Abruf).
+  // Rechtssegment: Detail der gewählten Rechnung laden (Mahnungen bringen ihre
+  // Angaben schon im Listenwert mit und brauchen keinen zusätzlichen Abruf).
   useEffect(() => {
     setRechnungDetail(null);
     if (!vorgangAuswahl || vorgangAuswahl.typ !== "rechnung") return;
@@ -280,7 +280,7 @@ export default function Kunden({ query }: AnsichtProps) {
   });
 
   const setzen = (key: keyof Suchfelder, wert: string) => {
-    // Anrede: jede manuelle Wahl markiert das Feld als benutzt â€” erst dann
+    // Anrede: jede manuelle Wahl markiert das Feld als benutzt — erst dann
     // filtert die Suche nach der Anrede (der Standard groundet nicht).
     if (key === "anrede") setAnredeBeruehrt(true);
     setFelder((f) => ({ ...f, [key]: wert }));
@@ -291,9 +291,9 @@ export default function Kunden({ query }: AnsichtProps) {
     setAuswahl(null);
   };
 
-  // Klick auf einen Treffer (Nutzer-Wunsch 28.12.2026): die VorgÃ¤nge laden
-  // unten (ueber die Auswahl) und die vollstaendigen Kundendaten â€” inklusive
-  // Telefon â€” in die obere Maske, damit der Kunde direkt bearbeitet werden kann.
+  // Klick auf einen Treffer (Nutzer-Wunsch 28.12.2026): die Vorgänge laden
+  // unten (ueber die Auswahl) und die vollstaendigen Kundendaten — inklusive
+  // Telefon — in die obere Maske, damit der Kunde direkt bearbeitet werden kann.
   const kundeWaehle = (k: Kunde) => {
     setAuswahl(k);
     setFelder({
@@ -350,15 +350,15 @@ export default function Kunden({ query }: AnsichtProps) {
     }
   };
 
-  // "Neuer Kunde" ohne Popup (Nutzer-Wunsch 28.12.2026): Der Knopf Ã¼bernimmt
+  // "Neuer Kunde" ohne Popup (Nutzer-Wunsch 28.12.2026): Der Knopf übernimmt
   // die aktuellen Feldwerte als Eingabe und legt den Kunden direkt an. Pflicht:
-  // Nachname, StraÃŸe, PLZ, Telefon â€” fehlende Felder werden gemeldet. Die
+  // Nachname, Straße, PLZ, Telefon — fehlende Felder werden gemeldet. Die
   // Felder bleiben danach stehen (das Ergebnisliste-Refresh zeigt den neuen
-  // Kunden); "Felder zurÃ¼cksetzen" rÃ¤umt auf.
+  // Kunden); "Felder zurücksetzen" räumt auf.
   const neuenKunden = async () => {
     const fehlend = PFLICHT_FELDER.filter(([k]) => felder[k].trim().length === 0).map(([, label]) => label);
     if (fehlend.length > 0) {
-      toast(`Bitte zuerst ausfÃ¼llen: ${fehlend.join(", ")}.`, true);
+      toast(`Bitte zuerst ausfüllen: ${fehlend.join(", ")}.`, true);
       return;
     }
     setNeuLade(true);
@@ -390,26 +390,26 @@ export default function Kunden({ query }: AnsichtProps) {
 
   const sortiere = (feld: string) =>
     setSortierung((s) => (s && s.feld === feld ? { feld, dir: s.dir === "asc" ? "desc" : "asc" } : { feld, dir: "asc" }));
-  const pfeil = (feld: string) => (sortierung?.feld === feld ? (sortierung.dir === "asc" ? " â–²" : " â–¼") : "");
+  const pfeil = (feld: string) => (sortierung?.feld === feld ? (sortierung.dir === "asc" ? " ▲" : " ▼") : "");
 
   return (
     <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-3">
       {/* Eine Maske, zwei Zwecke: Die Felder filtern live die Ergebnisliste UND
-          sind die Eingabefelder fÃ¼r "Neuer Kunde" â€” der Knopf legt den Kunden
+          sind die Eingabefelder für "Neuer Kunde" — der Knopf legt den Kunden
           direkt aus diesen Werten an (ohne Popup). */}
       <section className="flex min-h-0 flex-[2] flex-col overflow-auto rounded-2xl border border-line bg-surface p-5 shadow-card">
         <div className="mb-4">
           <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
-          {/* KnÃ¶pfe ganz links (Nutzer-Wunsch 28.12.2026): "Neuer Kunde" zuerst,
-              daneben "Felder zurÃ¼cksetzen". Der Hinweistext steht rechts â€” an
-              der bisherigen Stelle der KnÃ¶pfe. */}
+          {/* Knöpfe ganz links (Nutzer-Wunsch 28.12.2026): "Neuer Kunde" zuerst,
+              daneben "Felder zurücksetzen". Der Hinweistext steht rechts — an
+              der bisherigen Stelle der Knöpfe. */}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-none items-center gap-2">
               <Button icon={UserPlus} lade={neuLade} onClick={neuenKunden}>
                 Neuer Kunde
               </Button>
               <Button klein variante="sekundaer" icon={RefreshCw} onClick={zuruecksetzen} disabled={!gesetzt}>
-                Felder zurÃ¼cksetzen
+                Felder zurücksetzen
               </Button>
               {auswahl && (
                 <Button icon={Save} lade={updatelade} onClick={kundenUpdaten}>
@@ -418,14 +418,14 @@ export default function Kunden({ query }: AnsichtProps) {
               )}
             </div>
             <p className="max-w-md text-[12.5px] text-muted">
-              Jedes ausgefÃ¼llte Feld filtert die gesamte Datenbank (UND-VerknÃ¼pfung).
-              Klick auf einen Treffer lÃ¤dt den Kunden hierher zum Bearbeiten;
+              Jedes ausgefüllte Feld filtert die gesamte Datenbank (UND-Verknüpfung).
+              Klick auf einen Treffer lädt den Kunden hierher zum Bearbeiten;
               "Kunde updaten" speichert. "Neuer Kunde" legt direkt aus diesen
-              Feldern an â€” Pflicht: Nachname, StraÃŸe, PLZ und Telefon.
+              Feldern an — Pflicht: Nachname, Straße, PLZ und Telefon.
             </p>
           </div>
         </div>
-        {/* Eingabefelder nur in der linken HÃ¤lfte (Nutzer-Wunsch 28.12.2026). */}
+        {/* Eingabefelder nur in der linken Hälfte (Nutzer-Wunsch 28.12.2026). */}
         <div className="flex min-h-0 flex-1 flex-col gap-5 md:w-1/2">
           {SUCHZEILEN.map((zeile, zi) => (
             <div key={zi} className={zeile.some((f) => f.multiline) ? "flex min-h-0 flex-1" : "flex flex-wrap gap-4"}>
@@ -469,15 +469,15 @@ export default function Kunden({ query }: AnsichtProps) {
       </section>
 
       {/* Unteres Drittel in drei Segmente (Nutzer-Wunsch 28.12.2026): links die
-          Trefferliste, Mitte die VorgÃ¤nge des gewÃ¤hlten Kunden, rechts das
-          Detail des gewÃ¤hlten Vorgangs (Rechnung oder Mahnung). */}
+          Trefferliste, Mitte die Vorgänge des gewählten Kunden, rechts das
+          Detail des gewählten Vorgangs (Rechnung oder Mahnung). */}
       <section className="min-h-0 flex-[1] overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
         <div className="grid h-full w-full grid-cols-1 divide-x divide-line md:grid-cols-3">
           {/* ---- Segment 1: Trefferliste ---- */}
           <div className="flex min-h-0 flex-col overflow-hidden">
             <div className="flex-none flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
               <span className="text-[12.5px] font-semibold text-muted">
-                {laden ? "Suche lÃ¤uft â€¦" : `${ergebnisse.length} Treffer`}
+                {laden ? "Suche läuft …" : `${ergebnisse.length} Treffer`}
               </span>
               <div className="flex items-center gap-1" role="group" aria-label="Sortierung">
                 {SORTIERSPALTEN.map((s) => (
@@ -510,8 +510,8 @@ export default function Kunden({ query }: AnsichtProps) {
                     titel="Keine Treffer"
                     text={
                       gesetzt
-                        ? "FÃ¼r die eingegebene Felderkombination wurde nichts gefunden."
-                        : "Bitte mindestens ein Suchfeld ausfÃ¼llen."
+                        ? "Für die eingegebene Felderkombination wurde nichts gefunden."
+                        : "Bitte mindestens ein Suchfeld ausfüllen."
                     }
                   />
                 </div>
@@ -543,7 +543,7 @@ export default function Kunden({ query }: AnsichtProps) {
                                 s.ueberfaellig ? "bg-danger-soft text-danger" : "bg-amber-soft text-amber",
                               )}
                             >
-                              {s.ueberfaellig ? "Ã¼berfÃ¤llig " : "offen "}
+                              {s.ueberfaellig ? "überfällig " : "offen "}
                               {money(s.offenerBetrag)}
                             </span>
                           )}
@@ -556,16 +556,16 @@ export default function Kunden({ query }: AnsichtProps) {
             </div>
           </div>
 
-          {/* ---- Segment 2: VorgÃ¤nge des gewÃ¤hlten Kunden ---- */}
+          {/* ---- Segment 2: Vorgänge des gewählten Kunden ---- */}
           <div className="flex min-h-0 flex-col overflow-hidden">
             <div className="flex-none border-b border-line px-3 py-2">
               <span className="block truncate text-[12.5px] font-semibold text-muted">
-                {auswahl ? `VorgÃ¤nge â€” ${auswahl.vorname} ${auswahl.nachname}` : "VorgÃ¤nge"}
+                {auswahl ? `Vorgänge — ${auswahl.vorname} ${auswahl.nachname}` : "Vorgänge"}
               </span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-2.5">
               {!auswahl ? (
-                <p className="px-1 text-[12.5px] text-muted">Kunden links auswÃ¤hlen, um die VorgÃ¤nge zu sehen.</p>
+                <p className="px-1 text-[12.5px] text-muted">Kunden links auswählen, um die Vorgänge zu sehen.</p>
               ) : !vorgaenge ? (
                 <div className="p-1">
                   <Skeleton anzahl={2} hoehe="h-10" />
@@ -584,7 +584,7 @@ export default function Kunden({ query }: AnsichtProps) {
                           )}
                         >
                           <span className="truncate font-medium">
-                            {String(r.nummer ?? "Entwurf")} Â· {datum(String(r.datum))}
+                            {String(r.nummer ?? "Entwurf")} · {datum(String(r.datum))}
                           </span>
                           <span className="tabular-nums">{money(Number(r.brutto))}</span>
                         </button>
@@ -604,28 +604,28 @@ export default function Kunden({ query }: AnsichtProps) {
                         >
                           <StatusPill status={String(m.status)} />
                           <span className="truncate">
-                            Mahnung {String(m.nummer ?? "")} Â· Stufe {String(m.stufe)}
+                            Mahnung {String(m.nummer ?? "")} · Stufe {String(m.stufe)}
                           </span>
                         </button>
                       </li>
                     );
                   })}
                   {(vorgaenge.rechnungen ?? []).length === 0 && (vorgaenge.mahnungen ?? []).length === 0 && (
-                    <li className="px-1 text-[12.5px] text-muted">Keine VorgÃ¤nge.</li>
+                    <li className="px-1 text-[12.5px] text-muted">Keine Vorgänge.</li>
                   )}
                 </ul>
               )}
             </div>
           </div>
 
-          {/* ---- Segment 3: Detail des gewÃ¤hlten Vorgangs ---- */}
+          {/* ---- Segment 3: Detail des gewählten Vorgangs ---- */}
           <div className="flex min-h-0 flex-col overflow-hidden">
             <div className="flex-none border-b border-line px-3 py-2">
               <span className="text-[12.5px] font-semibold text-muted">Detail</span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-3">
               {!vorgangAuswahl ? (
-                <p className="text-[12.5px] text-muted">Vorgang in der Mitte auswÃ¤hlen, um das Detail zu sehen.</p>
+                <p className="text-[12.5px] text-muted">Vorgang in der Mitte auswählen, um das Detail zu sehen.</p>
               ) : vorgangAuswahl.typ === "mahnung" ? (
                 <MahnungDetailAnsicht mahnung={vorgangAuswahl.mahnungDaten} />
               ) : rechnungLade ? (
@@ -635,7 +635,7 @@ export default function Kunden({ query }: AnsichtProps) {
               ) : rechnungDetail ? (
                 <RechnungDetailAnsicht daten={rechnungDetail} />
               ) : (
-                <p className="text-[12.5px] text-muted">Keine Details verfÃ¼gbar.</p>
+                <p className="text-[12.5px] text-muted">Keine Details verfügbar.</p>
               )}
             </div>
           </div>
@@ -645,8 +645,8 @@ export default function Kunden({ query }: AnsichtProps) {
   );
 }
 
-/** Rechts-Panel: Detail einer gewÃ¤hlten Rechnung â€” Kopf, Kunde, Positionen,
- *  Summen und verknÃ¼pfte Termine (GET /api/rechnungen/:id). */
+/** Rechts-Panel: Detail einer gewählten Rechnung — Kopf, Kunde, Positionen,
+ *  Summen und verknüpfte Termine (GET /api/rechnungen/:id). */
 function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
   const r = daten.rechnung;
   const k = daten.kunde;
@@ -655,7 +655,7 @@ function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
       <div>
         <p className="text-[14px] font-semibold text-ink">{String(r.nummer ?? "Entwurf")}</p>
         <p className="mt-0.5 text-muted">
-          Datum {datum(String(r.datum))} Â· FÃ¤llig {datum(String(r.faellig))}
+          Datum {datum(String(r.datum))} · Fällig {datum(String(r.faellig))}
         </p>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           <StatusPill status={String(r.status)} />
@@ -704,7 +704,7 @@ function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
           <ul className="flex flex-col gap-1 text-muted">
             {daten.termine.map((t) => (
               <li key={t.id}>
-                {t.titel} Â· {datum(t.beginn)}
+                {t.titel} · {datum(t.beginn)}
               </li>
             ))}
           </ul>
@@ -714,7 +714,7 @@ function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
   );
 }
 
-/** Rechts-Panel: Detail einer gewÃ¤hlten Mahnung (Angaben aus der Vorgangsliste). */
+/** Rechts-Panel: Detail einer gewählten Mahnung (Angaben aus der Vorgangsliste). */
 function MahnungDetailAnsicht({ mahnung }: { mahnung?: Record<string, unknown> }) {
   if (!mahnung) return <p className="text-[12.5px] text-muted">Keine Angaben.</p>;
   return (
