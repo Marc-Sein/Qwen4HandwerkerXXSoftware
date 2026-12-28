@@ -3,12 +3,14 @@
  * filtern live serverseitig über die GESAMTE Datenbank (UND-Verknüpfung) und
  * sind gleichzeitig die Eingabefelder für "Neuer Kunde" — der Knopf legt den
  * Kunden direkt aus diesen Feldern an (ohne Popup; Pflicht: Nachname, Straße,
- * PLZ, Telefon). Darunter die sortierbare Ergebnisliste; ein Klick öffnet den
- * Bearbeitungs-Drawer.
+ * PLZ, Telefon). Darunter die sortierbare Ergebnisliste; ein Klick füllt die
+ * Maske zum Bearbeiten — "Kunde updaten" speichert, "Rechnung schreiben"
+ * öffnet das Rechnungen-Modul mit vorausgewähltem Kunden.
  */
 import { useEffect, useState } from "react";
-import { Heart, RefreshCw, Save, Search, UserPlus } from "lucide-react";
+import { FileText, Heart, RefreshCw, Save, Search, UserPlus } from "lucide-react";
 import { api } from "../api";
+import { navigate } from "../router";
 import { datum, money } from "../format";
 import {
   Avatar,
@@ -404,7 +406,7 @@ export default function Kunden({ query }: AnsichtProps) {
               daneben "Felder zurücksetzen". Der Hinweistext steht rechts — an
               der bisherigen Stelle der Knöpfe. */}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-none items-center gap-2">
+            <div className="flex flex-none flex-wrap items-center gap-2">
               <Button icon={UserPlus} lade={neuLade} onClick={neuenKunden}>
                 Neuer Kunde
               </Button>
@@ -412,16 +414,30 @@ export default function Kunden({ query }: AnsichtProps) {
                 Felder zurücksetzen
               </Button>
               {auswahl && (
-                <Button icon={Save} lade={updatelade} onClick={kundenUpdaten}>
-                  Kunde updaten
-                </Button>
+                <>
+                  <Button icon={Save} lade={updatelade} onClick={kundenUpdaten}>
+                    Kunde updaten
+                  </Button>
+                  {/* "Rechnung schreiben" rechts neben "Kunde updaten"
+                      (Nutzer-Wunsch 28.12.2026): Rechnung ohne vorherigen
+                      Termin schreiben — das Rechnungen-Modul öffnet mit
+                      vorausgewähltem Kunden. */}
+                  <Button
+                    variante="sekundaer"
+                    icon={FileText}
+                    onClick={() => navigate("rechnungen", { kunde: String(auswahl.id) })}
+                  >
+                    Rechnung schreiben
+                  </Button>
+                </>
               )}
             </div>
             <p className="max-w-md text-[12.5px] text-muted">
               Jedes ausgefüllte Feld filtert die gesamte Datenbank (UND-Verknüpfung).
               Klick auf einen Treffer lädt den Kunden hierher zum Bearbeiten;
-              "Kunde updaten" speichert. "Neuer Kunde" legt direkt aus diesen
-              Feldern an — Pflicht: Nachname, Straße, PLZ und Telefon.
+              "Kunde updaten" speichert, "Rechnung schreiben" schreibt für
+              diesen Kunden. "Neuer Kunde" legt direkt aus diesen Feldern an —
+              Pflicht: Nachname, Straße, PLZ und Telefon.
             </p>
           </div>
         </div>

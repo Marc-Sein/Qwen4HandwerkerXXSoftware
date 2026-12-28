@@ -63,6 +63,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Ergebnis steht im Audit (`RECHNUNG_PDF_ERSTELLT`).
 
 ### Geändert
+- **Kunden/Rechnungen: "Rechnung schreiben"-Knopf neben "Kunde updaten"
+  (Nutzer-Wunsch 28.12.2026)**: Wählt im Kunden-Modul einen Treffer, erscheint
+  rechts neben "Kunde updaten" ein "Rechnung schreiben"-Knopf. Er wechselt ins
+  Rechnungen-Modul (`#rechnungen?kunde=<id>`) und wählt den Kunden voraus —
+  Empfänger, Adressblock und Kundennummer sind sofort gefüllt; eine Rechnung
+  ist damit ohne vorherigen Termin möglich. Das Rechnungen-Modul lädt den
+  Vorausgewählten zusätzlich per `GET /api/kunden/:id`, damit er verfügbar ist,
+  auch wenn er nicht zu den ersten 200 der sortierten Liste gehört (LIMIT).
 - **Kunden: Treffer-Klick füllt die Maske, "Kunde updaten" speichert
   (Nutzer-Wunsch 28.12.2026)**: Der Bleistift-Knopf je Trefferzeile und der
   Bearbeitungs-Drawer entfallen. Ein Klick auf einen Kunden lädt dessen

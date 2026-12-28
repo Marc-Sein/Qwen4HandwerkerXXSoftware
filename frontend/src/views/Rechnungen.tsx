@@ -29,11 +29,23 @@ export default function Rechnungen({ query }: AnsichtProps) {
   const [editId, setEditId] = useState<number | null>(query.get("edit") ? Number(query.get("edit")) : null);
 
   useEffect(() => {
-    api<Kunde[]>("/api/kunden")
-      .then(setKunden)
-      .catch(() => {})
+    const vorausId = query.get("kunde");
+    Promise.all([
+      api<Kunde[]>("/api/kunden").catch(() => [] as Kunde[]),
+      vorausId ? api<Kunde>(`/api/kunden/${vorausId}`).catch(() => null) : Promise.resolve(null),
+    ])
+      .then(([liste, extra]) => {
+        const kunden = Array.isArray(liste) ? liste : [];
+        // Der Vorausgewählte kann außerhalb der ersten 200 liegen (LIMIT +
+        // Sortierung) — ihn zusätzlich einzeln laden, damit Empfänger und
+        // Adressblock zuverlässig gefüllt werden.
+        if (extra && !kunden.some((k) => k.id === extra.id)) {
+          kunden.unshift(extra);
+        }
+        setKunden(kunden);
+      })
       .finally(() => setLaden(false));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const istAngebot = art === "ANGEBOT";
   const titel =
