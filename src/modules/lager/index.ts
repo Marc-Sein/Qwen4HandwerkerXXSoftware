@@ -17,6 +17,7 @@ import { EVENTS } from "../../kernel/events/bus.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_lager.js";
 import * as m0002 from "./migrations/0002_lager_preise.js";
+import * as m0003 from "./migrations/0003_lager_lieferant.js";
 import {
   LagerFehler,
   aendereArtikel,
@@ -37,6 +38,7 @@ const ArtikelSchema = z.object({
   bezeichnung: z.string().min(1).max(200),
   beschreibung: z.string().max(2000).optional(),
   kategori: z.string().max(100).optional(),
+  lieferant: z.string().max(200).optional(),
   verkaufspreis: z.number().min(0),
   ustSatz: UstSatzSchema,
   ekPreis: z.number().min(0).optional(),
@@ -48,6 +50,7 @@ const AenderungSchema = z.object({
   bezeichnung: z.string().min(1).max(200).optional(),
   beschreibung: z.string().max(2000).optional(),
   kategori: z.string().max(100).optional(),
+  lieferant: z.string().max(200).optional(),
   verkaufspreis: z.number().min(0).optional(),
   ustSatz: UstSatzSchema.optional(),
   ekPreis: z.number().min(0).optional(),
@@ -122,6 +125,7 @@ export function registerLagerModul(app: FastifyInstance, ctx: ModulKontext): voi
       sku: text(query.sku),
       bezeichnung: text(query.bezeichnung),
       kategori: text(query.kategori),
+      lieferant: text(query.lieferant),
       vkVon: zahl(query.vkVon),
       vkBis: zahl(query.vkBis),
       ekVon: zahl(query.ekVon),
@@ -242,6 +246,7 @@ export const lagerModul: HandwerkerModul = {
   migrationen: [
     { name: m0001.name, sql: m0001.sql },
     { name: m0002.name, sql: m0002.sql },
+    { name: m0003.name, sql: m0003.sql },
   ],
   register: registerLagerModul,
 };

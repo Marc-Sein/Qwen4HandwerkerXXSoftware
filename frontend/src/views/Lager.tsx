@@ -40,6 +40,7 @@ interface Artikel {
   bezeichnung: string;
   beschreibung: string;
   kategori: string;
+  lieferant: string;
   verkaufspreis: number;
   ust_satz: number;
   ek_preis: number;
@@ -83,10 +84,11 @@ type Suchfelder = {
   bezeichnung: string;
   kategori: string;
   vk: string;
-  ust: string;
   ek: string;
   uvp: string;
+  ust: string;
   min: string;
+  lieferant: string;
   beschreibung: string;
 };
 
@@ -95,10 +97,11 @@ const LEERE_FELDER: Suchfelder = {
   bezeichnung: "",
   kategori: "",
   vk: "",
-  ust: "",
   ek: "",
   uvp: "",
+  ust: "19",
   min: "",
+  lieferant: "",
   beschreibung: "",
 };
 
@@ -113,7 +116,10 @@ type FeldDef = {
   breite: string;
 };
 
-/** Die Felder, Zeile für Zeile angeordnet (linke Hälfte). */
+/** Die Felder, Zeile für Zeile angeordnet (linke Hälfte) — Anordnung nach
+ *  Nutzer-Wunsch 29.12.2026: Zeile 1 SKU/Bezeichnung/Kategorie, Zeile 2
+ *  VK/EK/UVP, Zeile 3 USt (fest 19 %)/Mindestbestand/Lieferant, Zeile 4 das
+ *  große Beschreibungsfeld. */
 const SUCHZEILEN: FeldDef[][] = [
   [
     { key: "sku", label: "SKU / Artikelnummer", maxLaenge: 40, breite: "w-40" },
@@ -122,23 +128,13 @@ const SUCHZEILEN: FeldDef[][] = [
   ],
   [
     { key: "vk", label: "VK netto €", inputMode: "numeric", breite: "w-28" },
-    {
-      key: "ust",
-      label: "USt-Satz",
-      breite: "w-28",
-      optionen: [
-        { wert: "", label: "—" },
-        { wert: "0", label: "0 %" },
-        { wert: "5", label: "5 %" },
-        { wert: "7", label: "7 %" },
-        { wert: "19", label: "19 %" },
-      ],
-    },
-    { key: "min", label: "Mindestbestand", inputMode: "numeric", breite: "w-28" },
-  ],
-  [
     { key: "ek", label: "Einkaufspreis (EK) €", inputMode: "numeric", breite: "w-28" },
     { key: "uvp", label: "UVP €", inputMode: "numeric", breite: "w-28" },
+  ],
+  [
+    { key: "ust", label: "USt-Satz (fest)", breite: "w-28" },
+    { key: "min", label: "Mindestbestand", inputMode: "numeric", breite: "w-28" },
+    { key: "lieferant", label: "Lieferant", maxLaenge: 200, breite: "flex-1" },
   ],
   [{ key: "beschreibung", label: "Beschreibung", maxLaenge: 1000, multiline: true, breite: "w-full" }],
 ];
@@ -191,7 +187,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
       else if (f.key === "ek") qs.set("ekVon", String(zahl(wert)));
       else if (f.key === "uvp") qs.set("uvpVon", String(zahl(wert)));
       else if (f.key === "min") qs.set("minVon", String(zahl(wert)));
-      else if (f.key === "ust") qs.set("ust", String(zahl(wert)));
+      else if (f.key === "ust") continue;
       else qs.set(f.key, wert);
     }
     let lebt = true;
@@ -233,22 +229,24 @@ export default function LagerView({ admin, query }: AnsichtProps) {
       bezeichnung: a.bezeichnung,
       kategori: a.kategori ?? "",
       vk: String(a.verkaufspreis),
-      ust: String(a.ust_satz),
       ek: a.ek_preis > 0 ? String(a.ek_preis) : "",
       uvp: a.uvp_preis > 0 ? String(a.uvp_preis) : "",
+      ust: String(a.ust_satz),
       min: a.mindestbestand > 0 ? String(a.mindestbestand) : "",
+      lieferant: a.lieferant ?? "",
       beschreibung: a.beschreibung ?? "",
     });
   };
 
-  /** Feldwerte -> API-Payload (fuer Neuanlage und Update). */
+  /** Feldwerte -> API-Payload (fuer Neuanlage und Update). USt fest 19 %. */
   const payloadAusFeldern = () => ({
     sku: felder.sku.trim(),
     bezeichnung: felder.bezeichnung.trim(),
     beschreibung: felder.beschreibung.trim(),
     kategori: felder.kategori.trim(),
+    lieferant: felder.lieferant.trim(),
     verkaufspreis: zahl(felder.vk),
-    ustSatz: (felder.ust === "" ? 19 : zahl(felder.ust)) as 0 | 5 | 7 | 19,
+    ustSatz: 19 as 0 | 5 | 7 | 19,
     ekPreis: zahl(felder.ek),
     uvpPreis: zahl(felder.uvp),
     mindestbestand: zahl(felder.min),
@@ -288,6 +286,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
         bezeichnung: d.bezeichnung,
         beschreibung: d.beschreibung,
         kategori: d.kategori,
+        lieferant: d.lieferant,
         verkaufspreis: d.verkaufspreis,
         ust_satz: d.ustSatz,
         ek_preis: d.ekPreis,
@@ -408,7 +407,14 @@ export default function LagerView({ admin, query }: AnsichtProps) {
               <div key={zi} className={zeile.some((f) => f.multiline) ? "flex mb-4" : "mb-4 flex flex-wrap gap-4"}>
                 {zeile.map((f) => (
                   <Feld key={f.key} label={f.label} className={f.breite}>
-                    {f.optionen ? (
+                    {f.key === "ust" ? (
+                      <input
+                        className={cx(eingabeKlasse, "cursor-not-allowed opacity-70")}
+                        value="19 %"
+                        disabled
+                        readOnly
+                      />
+                    ) : f.optionen ? (
                       <select
                         className={eingabeKlasse}
                         value={felder[f.key]}
@@ -422,7 +428,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
                       </select>
                     ) : f.multiline ? (
                       <textarea
-                        className={cx(eingabeKlasse, "min-h-16")}
+                        className={cx(eingabeKlasse, f.key === "beschreibung" ? "min-h-40" : "min-h-16")}
                         value={felder[f.key]}
                         onChange={(e) => setzen(f.key, e.target.value)}
                         maxLength={f.maxLaenge}
@@ -485,6 +491,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
                           <span className="block truncate text-[11.5px] text-muted">
                             {a.sku}
                             {a.kategori ? ` · ${a.kategori}` : ""}
+                            {a.lieferant ? ` · ${a.lieferant}` : ""}
                           </span>
                         </span>
                         <span className="flex-none text-right">
