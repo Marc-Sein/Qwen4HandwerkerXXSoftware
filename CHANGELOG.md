@@ -145,6 +145,12 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   (`GET /api/kasse/dsfinvk/bestand`: Anzahl Vorgaenge, Summe, TSE-Abdeckung,
   Ausfall/Storno) und XLSX-Export mit Audit-Protokoll (`DSFINVK_EXPORT`).
   Tests in `test/kasse.test.ts`. Gesamtsuite: 216 Tests.
+- **Storno mit eigener TSE-Transaktion** (KASSENSYSTEM-PLAN Phase 3.1):
+  Voll- und Teilrueckerstattung erhalten jetzt eine EIGENE, signierte
+  TSE-Transaktion (Start A => Abschluss C => Signatur in `kasse_tse_transaktion`,
+  ProcessData `Beleg^<negativ>...`). Strikte KassenSichV: der Storno gilt erst
+  mit Signatur als gebucht — ein TSE-Fehler rollt die gesamte Storno-Transaktion
+  zurueck (Endpunkt liefert 502). Gesamtsuite: 217 Tests.
 
 ### Behoben
 - **Service-Worker-Updates propagierten nicht zuverlässig**: der Cache-First-

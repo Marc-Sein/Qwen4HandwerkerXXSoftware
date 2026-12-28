@@ -493,11 +493,12 @@ export async function abbrecheKassenVorgang(db: Db, vorgangId: number, wer: stri
  */
 export async function storniereKassenVorgang(
   db: Db,
+  tse: TSEService,
   vorgangId: number,
   wer: string,
   benutzerId: number,
   opts?: { betrag?: number },
-): Promise<{ id: number; uuid: string; stornoBrutto: number; teil: boolean }> {
+): Promise<{ id: number; uuid: string; stornoBrutto: number; teil: boolean; tseTransaktionsnummer: string }> {
   const vorgang = await db.one<{
     id: number;
     status: string;
@@ -565,6 +566,24 @@ export async function storniereKassenVorgang(
   const uuid = crypto.randomUUID();
   const jetzt = nowIso();
   const zahlungsart = (vorgang.zahlungsart || "BAR") as Zahlungsart;
+
+  // Storno-ProcessData + TSE-Client. Strikte KassenSichV (Phase 3.1): der
+  // Storno bekommt eine EIGENE TSE-Transaktion (Start A => Abschluss C =>
+  // Signatur), damit auch die Rueckerstattung signiert und nachweisbar ist.
+  const clientId = (await holeEinstellung(db, "tse_client_id")).trim() || "kasse-0001";
+  const prozessTyp = "Kassenbeleg-V1";
+  let ustSummen: Record<number, number>;
+  let stornoZahlungen: Array<{ art: Zahlungsart; betrag: number }>;
+  if (teil) {
+    ustSummen = { 19: ust, 7: 0, 5: 0, 0: 0 };
+    stornoZahlungen = [{ art: zahlungsart, betrag: stornoBrutto }];
+  } else {
+    ustSummen = ustSummenAusPositionen(
+      positionen.map((p) => ({ menge: -p.menge, einzelpreis: p.einzelpreis, ustSatz: p.ust_satz })),
+    );
+    stornoZahlungen = zahlungen.map((z) => ({ art: z.art as Zahlungsart, betrag: -Number(z.betrag) }));
+  }
+  const prozessdaten = baueKassenbelegProcessData(stornoBrutto, ustSummen, stornoZahlungen);
 
   return db.transaction(async (tx) => {
     const inserted = await tx.one<{ id: number }>(
@@ -642,6 +661,42 @@ export async function storniereKassenVorgang(
     );
     const zahlungId = zahlungInserted?.id ?? 0;
 
+    // Eigene TSE-Transaktion fuer den Storno (Phase 3.1, strikte KassenSichV).
+    // Grundregel wie beim Verkauf: Schliessen erst, wenn die Signatur vorliegt.
+    // Ein TSE-Fehler wirft => die gesamte Storno-Transaktion rollt zurueck
+    // (der Storno gilt erst mit Signatur als buchungsrelevant).
+    let tseStart: TseTransaktionsStart;
+    try {
+      tseStart = await tse.startTransaktion(clientId);
+    } catch (err) {
+      throw new TseFehler(err instanceof Error ? err.message : String(err));
+    }
+    await tx.run(
+      `INSERT INTO kasse_tse_transaktion (vorgang_id, tse_anbieter, client_id, transaktionsnummer, status, prozess_typ, prozessdaten, start_zeit, erstellt_am)
+       VALUES (${placeholders(tx.dialect, 9)})`,
+      [stornoId, tse.name, clientId, tseStart.transaktionsnummer, "GESTARTET", prozessTyp, prozessdaten, tseStart.zeit, jetzt],
+    );
+    let stornoSignatur: TseSignatur;
+    try {
+      stornoSignatur = await tse.abschliessen(clientId, tseStart.transaktionsnummer, prozessTyp, prozessdaten);
+    } catch (err) {
+      await tx.run(
+        `UPDATE kasse_tse_transaktion SET status = 'FEHLER' WHERE vorgang_id = ${placeholderAt(tx.dialect, 1)} AND status = 'GESTARTET'`,
+        [stornoId],
+      );
+      throw new TseFehler(err instanceof Error ? err.message : String(err));
+    }
+    let stornoSeriennummer = "";
+    try {
+      stornoSeriennummer = await tse.seriennummer();
+    } catch { /* best effort */ }
+    await tx.run(
+      `UPDATE kasse_tse_transaktion
+       SET status = 'ABGESCHLOSSEN', end_zeit = ${placeholderAt(tx.dialect, 1)}, signatur_zahler = ${placeholderAt(tx.dialect, 2)}, signatur = ${placeholderAt(tx.dialect, 3)}, tse_seriennummer = ${placeholderAt(tx.dialect, 4)}
+       WHERE vorgang_id = ${placeholderAt(tx.dialect, 5)} AND status = 'GESTARTET'`,
+      [stornoSignatur.zeit, stornoSignatur.signaturZaehler, stornoSignatur.signatur, stornoSeriennummer, stornoId],
+    );
+
     await enqueueEvent(tx, EVENTS.KASSEN_VORGANG_ABGESCHLOSSEN, {
       vorgangId: stornoId,
       uuid,
@@ -673,7 +728,7 @@ export async function storniereKassenVorgang(
         hinweis: teil ? "USt-Anteil ueber 19% genaehert" : undefined,
       },
     });
-    return { id: stornoId, uuid, stornoBrutto, teil };
+    return { id: stornoId, uuid, stornoBrutto, teil, tseTransaktionsnummer: tseStart.transaktionsnummer };
   });
 }
 

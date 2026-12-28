@@ -246,14 +246,20 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
     }
     const wer = req.benutzer?.name ?? "unbekannt";
     const benutzerId = req.benutzer?.id ?? 0;
+    const tse = await holeTseService(db);
     try {
-      const resultat = await storniereKassenVorgang(db, id, wer, benutzerId, {
+      const resultat = await storniereKassenVorgang(db, tse, id, wer, benutzerId, {
         betrag: parsed.data.betrag,
       });
       return { storniert: true, ...resultat };
     } catch (err) {
       if (err instanceof KasseZustandsFehler) {
         return reply.code(409).send({ fehler: err.message });
+      }
+      if (err instanceof TseFehler) {
+        return reply
+          .code(502)
+          .send({ fehler: `TSE nicht abgeschlossen — Storno gilt als NICHT gebucht: ${err.message}` });
       }
       throw err;
     }

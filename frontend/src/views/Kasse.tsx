@@ -353,8 +353,15 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   async function storniere(id: number) {
     try {
-      await api(`/api/kasse/vorgang/${id}/stornieren`, "POST", {});
-      toast(`Vorgang #${id} storniert — Umkehrung gebucht.`, false);
+      const res = await api<{ tseTransaktionsnummer: string }>(
+        `/api/kasse/vorgang/${id}/stornieren`,
+        "POST",
+        {},
+      );
+      toast(
+        `Vorgang #${id} storniert — Umkehrung TSE-signiert (Transaktion ${res.tseTransaktionsnummer}).`,
+        false,
+      );
       laden();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Storno fehlgeschlagen.", true);

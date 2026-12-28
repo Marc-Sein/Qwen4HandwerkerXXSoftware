@@ -224,8 +224,12 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   zurück), negative kanonische Zahlung mindert den Bargeldbestand,
   Rechnungsbezug kehrt via negativer Zuordnung um. Route
   `POST /api/kasse/vorgang/:id/stornieren`. Doppelstorno => 409.
-  Eigene Storno-TSE-Transaktion (strict KassenSichV) ist Ausbaustufe —
-  der Storno bezieht sich auf den TSE-signierten Ursprung.
+  — **ERLEDIGT (Rev. 5, Phase 3.1):** Der Storno (Voll + Teil) bekommt jetzt
+  eine EIGENE, signierte TSE-Transaktion (`kasse_tse_transaktion`: Start A =>
+  Abschluss C => Signatur, ProcessData `Beleg^<negativ>...`). Strikte
+  KassenSichV: der Storno gilt erst mit Signatur als gebucht — ein TSE-Fehler
+  rollt die gesamte Storno-Transaktion zurueck (Endpunkt => 502). Tests in
+  `test/kasse.test.ts`.
 - 3.2 Teilrückerstattung.
   — **ERLEDIGT (Rev. 4):** `POST .../stornieren` mit optionalem `betrag`
   (< brutto) => Teilrückstattung als eine Position "Teilrückstattung"

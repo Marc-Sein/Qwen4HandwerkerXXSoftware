@@ -738,6 +738,47 @@ describe("Kasse (Stub-TSE)", () => {
     expect(zweiter.statusCode).toBe(409);
   });
 
+  it("Storno => eigene TSE-Transaktion (strikte KassenSichV, Phase 3.1)", async () => {
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "TSE-Storno-Test", menge: 1, einzelpreis: 30, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 35.7 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    await events.dispatchPending(db);
+
+    const st = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/stornieren`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(st.statusCode).toBe(200);
+    const storno = st.json();
+    expect(storno.tseTransaktionsnummer).toBeTruthy();
+
+    // Storno-Vorgang hat eine EIGENE, abgeschlossene TSE-Transaktion mit Signatur.
+    const tse = await db.all<{ status: string; signatur: string; prozessdaten: string }>(
+      "SELECT status, signatur, prozessdaten FROM kasse_tse_transaktion WHERE vorgang_id = ?",
+      [storno.id],
+    );
+    expect(tse.length).toBe(1);
+    expect(tse[0]!.status).toBe("ABGESCHLOSSEN");
+    expect(tse[0]!.signatur).toBeTruthy();
+    expect(tse[0]!.prozessdaten).toContain("Beleg^");
+    expect(tse[0]!.prozessdaten).toContain("-35.70");
+  });
+
   // ---- Kassensturz (Plan 3.3) ----
 
   it("Kassensturz => Differenz gegen rechnerischen Bestand", async () => {
