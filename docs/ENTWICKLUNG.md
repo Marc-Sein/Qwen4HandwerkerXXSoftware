@@ -194,6 +194,7 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | POST | `/api/kasse/vorgang/:id/stornieren` | Storno/Teilrückstattung (optional `betrag`); STORNIERT-Vorgang mit Bezug, Umkehrung gebucht | ADMIN |
 | GET | `/api/kasse/kassensturz` | Rechnerischer Bargeldbestand + bisherige Kassenstürze | angemeldet |
 | POST | `/api/kasse/kassensturz` | Kassensturz erfassen (`gezaeht`); Differenz gegen rechnerischen Stand | ADMIN |
+| GET | `/api/kasse/ausfall` | Ausfallbetrieb: TSE-Status + Vorgänge mit unvollständiger TSE (BMF) | angemeldet |
 | GET | `/api/kasse/tagesabschluss[?von=&bis=]` | Basis-Tagesabschluss (Summen je Zahlungsart, Default heute) | angemeldet |
 | GET | `/api/kasse/tse/status` | TSE-Status + Meldedaten (§ 146a Abs. 4 AO) | angemeldet |
 | GET | `/api/lager/artikel[?suche=&nurAktive=0]` | Artikel listen (Suche per SKU/Bezeichnung) | angemeldet |

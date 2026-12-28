@@ -922,3 +922,75 @@ export async function holeTagesabschluss(db: Db, von: string, bis: string): Prom
     storniertSumme: Math.round(Number(storno?.summe ?? 0) * 100) / 100,
   };
 }
+
+// ---- Ausfallbetrieb (Plan 2.5, BMF-Vorgaben) ----
+
+export interface AusfallVorgang {
+  id: number;
+  uuid: string;
+  erstelltAm: string;
+  brutto: number;
+  zahlungsart: string;
+  vorgangStatus: string;
+  tseStatus: string;
+}
+
+export interface AusfallReport {
+  tse: {
+    anbieter: string;
+    zertifiziert: boolean;
+    erreichbar: boolean;
+    meldung: string;
+  };
+  /** Vorgaenge, deren TSE-Transaktion nicht abgeschlossen ist (Ausfall). */
+  betroffeneVorgaenge: AusfallVorgang[];
+  anzahl: number;
+}
+
+/**
+ * Ausfallbetrieb (BMF): Wenn die TSE ausfaellt, arbeitet die Kasse weiter
+ * (Offline-Fallback), aber betroffene Vorgaenge muessen dokumentierbar
+ * sein. Der Report lists alle Vorgaenge, deren TSE-Transaktion NICHT
+ * abgeschlossen ist (Status FEHLER oder GESTARTET — keine Signatur),
+ * plus den aktuellen TSE-Status. Ausfallbeginn/-ende als eigene Zeiträume
+ * (dedizierte Tabelle) ist eine spaetere Ausbaustufe — die affected-
+ * Vorgaenge + der Live-TSE-Status sind der erste Schliff.
+ */
+export async function holeAusfallReport(db: Db): Promise<AusfallReport> {
+  const tse = await holeKassenStatus(db);
+  const vorgaenge = await db.all<{
+    id: number;
+    uuid: string;
+    erstellt_am: string;
+    brutto: number | string;
+    zahlungsart: string;
+    vorgang_status: string;
+    tse_status: string;
+  }>(
+    `SELECT v.id, v.uuid, v.erstellt_am, v.brutto, v.zahlungsart,
+            v.status AS vorgang_status, t.status AS tse_status
+       FROM kasse_vorgang v
+       JOIN kasse_tse_transaktion t ON t.vorgang_id = v.id
+      WHERE t.status IN ('FEHLER', 'GESTARTET')
+      ORDER BY v.id DESC
+      LIMIT 200`,
+  );
+  return {
+    tse: {
+      anbieter: tse.anbieter,
+      zertifiziert: tse.zertifiziert,
+      erreichbar: tse.erreichbar,
+      meldung: tse.meldung,
+    },
+    betroffeneVorgaenge: vorgaenge.map((v) => ({
+      id: v.id,
+      uuid: v.uuid,
+      erstelltAm: v.erstellt_am,
+      brutto: Math.round(Number(v.brutto) * 100) / 100,
+      zahlungsart: v.zahlungsart,
+      vorgangStatus: v.vorgang_status,
+      tseStatus: v.tse_status,
+    })),
+    anzahl: vorgaenge.length,
+  };
+}

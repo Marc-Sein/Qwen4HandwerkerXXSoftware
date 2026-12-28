@@ -6,7 +6,11 @@
  * - GET    /api/kasse/vorgang/:id            — Details + TSE-Daten
  * - POST   /api/kasse/vorgang/:id/abschliessen — TSE-Flow (A -> C)
  * - POST   /api/kasse/vorgang/:id/abbrechen    — Abbruch
+ * - POST   /api/kasse/vorgang/:id/stornieren   — Storno/Teilrückstattung
  * - GET    /api/kasse/tse/status             — TSE-Status + Meldedaten
+ * - GET    /api/kasse/tagesabschluss         — Tagesabschluss (Plan 1.9)
+ * - GET/POST /api/kasse/kassensturz          — Kassensturz (Plan 3.3)
+ * - GET    /api/kasse/ausfall                — Ausfallbetrieb (Plan 2.5)
  *
  * Beim Start: offene TSE-Transaktionen wiederherstellen
  * (`stelleTseWiederHer`) — Handout §15: keine unklare Situation nach
@@ -25,6 +29,7 @@ import {
   TseFehler,
   abbrecheKassenVorgang,
   finalisiereKassenVorgang,
+  holeAusfallReport,
   holeKassenstand,
   holeKassenStatus,
   holeTagesabschluss,
@@ -289,6 +294,13 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
     const wer = req.benutzer?.name ?? "unbekannt";
     const stichtag = parsed.data.stichtag ?? nowIso().slice(0, 10);
     return legeKassensturzAn(db, stichtag, parsed.data.gezaeht, wer, parsed.data.notiz);
+  });
+
+  // ---- Ausfallbetrieb (Plan 2.5, BMF) ----
+  // TSE-Status + alle Vorgaenge, deren TSE-Transaktion nicht abgeschlossen
+  // ist (Ausfall-Folge) — dokumentierbar fuer das Finanzamt.
+  app.get("/api/kasse/ausfall", async () => {
+    return holeAusfallReport(db);
   });
 }
 

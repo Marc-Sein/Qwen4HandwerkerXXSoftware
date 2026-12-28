@@ -782,4 +782,36 @@ describe("Kasse (Stub-TSE)", () => {
     const nach = await app.inject({ method: "GET", url: "/api/kasse/kassensturz", headers: { cookie } });
     expect(nach.json().kassenstuerze.length).toBe(1);
   });
+
+  // ---- Ausfallbetrieb (Plan 2.5) ----
+
+  it("Ausfall-Report => listet Vorgaenge mit unvollstaendiger TSE", async () => {
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "Ausfall-Test", menge: 1, einzelpreis: 10, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 11.9 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    // TSE-Transaktion als FEHLER markieren (Ausfall simulieren).
+    await db.run("UPDATE kasse_tse_transaktion SET status = 'FEHLER' WHERE vorgang_id = ?", [id]);
+
+    const report = await app.inject({ method: "GET", url: "/api/kasse/ausfall", headers: { cookie } });
+    expect(report.statusCode).toBe(200);
+    const data = report.json();
+    expect(data.tse).toHaveProperty("anbieter");
+    expect(data.anzahl).toBeGreaterThanOrEqual(1);
+    const betroffen = data.betroffeneVorgaenge.find((x: { id: number }) => x.id === id);
+    expect(betroffen).toBeDefined();
+    expect(betroffen.tseStatus).toBe("FEHLER");
+  });
 });

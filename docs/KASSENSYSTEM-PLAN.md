@@ -202,6 +202,11 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   ausgewiesen); bei echter Hardware-TSE die echte Signatur.
 - 2.5 Ausfallbetrieb: Ausfallbeginn/-ende + betroffene Vorgänge
   dokumentieren (BMF-Vorgaben).
+  — **ERLEDIGT (erster Schliff, Rev. 4):** `holeAusfallReport` lists alle
+  Vorgaenge, deren TSE-Transaktion NICHT abgeschlossen ist (Status FEHLER
+  oder GESTARTET — keine Signatur), plus den aktuellen TSE-Status. Route
+  `GET /api/kasse/ausfall`. Ausfallbeginn/-ende als eigene Zeiträume
+  (dedizierte Tabelle) ist eine spaetere Ausbaustufe.
 - 2.6 Serverumzug (DGX Spark): USB-TSE-Gerät mitziehen bzw. neu
   registrieren; Kassenlogik und abgeschlossene Buchungen bleiben
   unverändert; Seriennummern-Zuordnung bleibt erhalten.

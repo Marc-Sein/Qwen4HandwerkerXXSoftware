@@ -113,6 +113,10 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   "Technische Sicherheitseinrichtung"-Block auf den Kassenbeleg. Stub-TSE
   deterministisch (nicht zertifiziert, honest ausgewiesen); echte
   Hardware-TSE liefert die echte Signatur.
+- **Ausfallbetrieb (Plan 2.5, BMF):** `holeAusfallReport` listet alle
+  Vorgaenge, deren TSE-Transaktion nicht abgeschlossen ist (Status FEHLER
+  oder GESTARTET — keine Signatur), plus den aktuellen TSE-Status. Route
+  `GET /api/kasse/ausfall`. Tests +1. Gesamtsuite: 211 Tests.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und
