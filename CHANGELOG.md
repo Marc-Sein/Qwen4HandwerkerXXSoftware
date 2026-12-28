@@ -81,12 +81,19 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   und fokussierter. Termine ausserhalb dieses Fensters werden in der
   Zeitansicht abgeschnitten, bleiben in Monats- und Agenda-Ansicht aber
   weiter sichtbar.
-- **Heute-Markierung im Kalender**: die bisherige braune Fläche
-  (`accent-soft`) wirkte wie „Durchfall nach indischem Curry" — ersetzt durch
-  ein dezentes Accent-Tint. Der heutige Tag bleibt klar erkennbar über die
-  orange Datumszahl (Monat) bzw. den orangen Tageskopf-Button (Woche). Der
-  Service-Worker-Cache wurde auf v40 angehoben, damit das neue Frontend
-  sofort ausgeliefert wird.
+- **Kalender-Toolbar umgebaut (Nutzer-Wunsch 28.12.2026)**: ICS, NAS-Sync
+  und Neuer Termin stehen jetzt in der ersten Zeile direkt neben den Zoom-
+  Buttons (größer/kleiner) — keine zweite UntermZeile mehr. Die Suche zieht
+  in eine eigene Zeile voller Breite (ihre `w-full`-Breite erzwang zuvor ein
+  dreizeiliges Umbrechen). Der Wochen-Titel lässt das Jahr weg
+  („28.12. – 03.01."), damit alle Bedienelemente in eine Zeile passen.
+- **Heute-Markierung im Kalender — Blau/Grün-Edelstein (Nutzer-Wunsch
+  28.12.2026)**: die braune Accent-Fläche („Durchfall nach indischem Curry")
+  ist fort. Heute ist ein Blau/Grün-Glas-Look (`heute-glas` in styles.css):
+  heller Spekular-Glanz oben, Blau→Türkis→Grün-Verlauf, Glow und Glas-Blur —
+  wie ein Edelstein. Die Datumszahl (Monat) wird zum Neon→Grün-Verlauf, der
+  Tageskopf (Woche) und die Agenda in Neon-Blau gefärbt. Der
+  Service-Worker-Cache wurde auf v44 angehoben.
 - **Server-Fehler-Handler**: ehrliche Statuscodes — Fastify-Werfer (z. B.
   kaputtes JSON => 400) behalten ihren Statuscode; nur echte interne Fehler
   bleiben 500 (zuvor verdeckte der Handler alle Fehler mit 500).

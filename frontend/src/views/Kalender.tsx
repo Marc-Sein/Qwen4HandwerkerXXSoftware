@@ -163,11 +163,18 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
     ansicht === "monat"
       ? zeiger.toLocaleDateString("de-DE", { month: "long", year: "numeric" })
       : ansicht === "woche"
-        ? `${datumKurz(addTage(zeiger, -((zeiger.getDay() + 6) % 7)))} – ${datumKurz(addTage(zeiger, -(zeiger.getDay() + 6) % 7 + 6))}`
+        ? `${datumKurzOhneJahr(addTage(zeiger, -((zeiger.getDay() + 6) % 7)))} – ${datumKurzOhneJahr(addTage(zeiger, -(zeiger.getDay() + 6) % 7 + 6))}`
         : datumKurz(zeiger);
 
   function datumKurz(d: Date) {
     return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
+  }
+
+  /* Kompaktes Format ohne Jahr fuer den Wochen-Titel: spart Platz, damit die
+     Aktions-Buttons (ICS/NAS-Sync/Neuer Termin) in Zeile 1 neben den Zoom-
+     Buttons bleiben (Nutzer-Wunsch 28.12.2026). */
+  function datumKurzOhneJahr(d: Date) {
+    return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
   }
 
   const schritt = (richtung: number) => {
@@ -220,84 +227,90 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
-        <IconButton label="Früher" icon={ChevronLeft} onClick={() => schritt(-1)} />
-        <IconButton label="Später" icon={ChevronRight} onClick={() => schritt(1)} />
-        <Button variante="sekundaer" klein onClick={() => { setZeiger(new Date()); setAnsicht("tag"); }}>
-          Heute
-        </Button>
-        <span className="mx-2 text-[14px] font-semibold tracking-tight">{titel}</span>
-        <Segmented
-          ariaLabel="Kalenderansicht"
-          wert={ansicht}
-          onWaehle={(w) => setAnsicht(w as typeof ansicht)}
-          optionen={[
-            { wert: "monat", titel: "Monat" },
-            { wert: "woche", titel: "Woche" },
-            { wert: "tag", titel: "Tag" },
-          ]}
-        />
-        {ansicht !== "monat" && (
-          <div
-            className="flex items-center gap-0.5 rounded-xl border border-line bg-surface-soft px-1 py-0.5"
-            role="group"
-            aria-label="Kalender zoom"
-          >
-            <IconButton label="Raster verkleinern" icon={Minus} onClick={() => zoom(-8)} />
-            <span className="w-14 text-center text-[11px] tabular-nums text-muted">{stundenhoehe} px/h</span>
-            <IconButton label="Raster vergroessern" icon={Plus} onClick={() => zoom(8)} />
-          </div>
-        )}
+      {/* Toolbar — Zeile 1: Navigation, Ansicht, Zoom und Aktions-Buttons
+          (ICS/NAS-Sync/Neuer Termin sitzen neben den Zoom-Buttons in der
+          ersten Zeile — Nutzer-Wunsch 28.12.2026). Zeile 2: Suche in voller
+          Breite (vorforcepte w-full aus eingabeKlasse zwang das frueher auf
+          drei Zeilen). */}
+      <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
+        <div className="flex flex-wrap items-center gap-2">
+          <IconButton label="Früher" icon={ChevronLeft} onClick={() => schritt(-1)} />
+          <IconButton label="Später" icon={ChevronRight} onClick={() => schritt(1)} />
+          <Button variante="sekundaer" klein onClick={() => { setZeiger(new Date()); setAnsicht("tag"); }}>
+            Heute
+          </Button>
+          <span className="mx-2 text-[14px] font-semibold tracking-tight">{titel}</span>
+          <Segmented
+            ariaLabel="Kalenderansicht"
+            wert={ansicht}
+            onWaehle={(w) => setAnsicht(w as typeof ansicht)}
+            optionen={[
+              { wert: "monat", titel: "Monat" },
+              { wert: "woche", titel: "Woche" },
+              { wert: "tag", titel: "Tag" },
+            ]}
+          />
+          <span className="flex-1" />
+          {ansicht !== "monat" && (
+            <div
+              className="flex items-center gap-0.5 rounded-xl border border-line bg-surface-soft px-1 py-0.5"
+              role="group"
+              aria-label="Kalender zoom"
+            >
+              <IconButton label="Raster verkleinern" icon={Minus} onClick={() => zoom(-8)} />
+              <span className="w-14 text-center text-[11px] tabular-nums text-muted">{stundenhoehe} px/h</span>
+              <IconButton label="Raster vergroessern" icon={Plus} onClick={() => zoom(8)} />
+            </div>
+          )}
+          <Button variante="sekundaer" klein icon={Download} onClick={() => (location.href = "/api/termine/export.ics")}>
+            ICS
+          </Button>
+          {admin && (
+            <Button
+              variante="sekundaer"
+              klein
+              icon={RefreshCw}
+              onClick={async () => {
+                try {
+                  const r = await api<{
+                    importiert: number;
+                    exportiert: number;
+                    aktualisiert: number;
+                    uebertragen: number;
+                    storniert: number;
+                  }>("/api/kalender/sync", "POST");
+                  toast(
+                    `NAS-Sync: ${r.importiert} importiert, ${r.exportiert} exportiert, ` +
+                      `${r.aktualisiert} aktualisiert, ${r.uebertragen} übertragen, ${r.storniert} storniert.`,
+                  );
+                  neuLaden();
+                } catch (e) {
+                  toast(e instanceof Error ? e.message : "Sync fehlgeschlagen.", true);
+                }
+              }}
+            >
+              NAS-Sync
+            </Button>
+          )}
+          {admin && (
+            <Button
+              klein
+              icon={Plus}
+              onClick={() => {
+                setVorbelegung(null);
+                setBearbeitung("neu");
+              }}
+            >
+              Neuer Termin
+            </Button>
+          )}
+        </div>
         <input
-          className={cx(eingabeKlasse, "h-9 w-40 text-[13px]")}
+          className={cx(eingabeKlasse, "h-9 text-[13px]")}
           placeholder="Kunde/Titel filtern"
           value={suche}
           onChange={(e) => setSuche(e.target.value)}
         />
-        <span className="flex-1" />
-        <Button variante="sekundaer" klein icon={Download} onClick={() => (location.href = "/api/termine/export.ics")}>
-          ICS
-        </Button>
-        {admin && (
-          <Button
-            variante="sekundaer"
-            klein
-            icon={RefreshCw}
-            onClick={async () => {
-              try {
-                const r = await api<{
-                  importiert: number;
-                  exportiert: number;
-                  aktualisiert: number;
-                  uebertragen: number;
-                  storniert: number;
-                }>("/api/kalender/sync", "POST");
-                toast(
-                  `NAS-Sync: ${r.importiert} importiert, ${r.exportiert} exportiert, ` +
-                    `${r.aktualisiert} aktualisiert, ${r.uebertragen} übertragen, ${r.storniert} storniert.`,
-                );
-                neuLaden();
-              } catch (e) {
-                toast(e instanceof Error ? e.message : "Sync fehlgeschlagen.", true);
-              }
-            }}
-          >
-            NAS-Sync
-          </Button>
-        )}
-        {admin && (
-          <Button
-            klein
-            icon={Plus}
-            onClick={() => {
-              setVorbelegung(null);
-              setBearbeitung("neu");
-            }}
-          >
-            Neuer Termin
-          </Button>
-        )}
       </div>
 
       {laden ? (
@@ -462,7 +475,7 @@ function MonatAnsicht({
                 "min-h-[92px] cursor-pointer border-b border-r border-line p-1.5 transition",
                 weekend && "bg-surface-soft/60",
                 !imMonat && "opacity-45",
-                key === heute && "bg-accent/10",
+                key === heute && "heute-glas",
                 "hover:bg-surface-soft",
               )}
             >
@@ -470,7 +483,7 @@ function MonatAnsicht({
                 <span
                   className={cx(
                     "flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold",
-                    key === heute ? "bg-accent text-white" : "text-ink-soft",
+                    key === heute ? "bg-gradient-to-br from-neon to-success text-bg" : "text-ink-soft",
                   )}
                 >
                   {d.getDate()}
@@ -567,7 +580,7 @@ function ZeitAnsicht({
             onClick={() => aufTagKlick(tagSchluessel(d))}
             className={cx(
               "px-2 py-2 text-center text-[12.5px] font-semibold",
-              tagSchluessel(d) === heute ? "text-accent" : "text-ink-soft",
+              tagSchluessel(d) === heute ? "text-neon" : "text-ink-soft",
             )}
           >
             {WOCHE_KURZ[(d.getDay() + 6) % 7]} {String(d.getDate()).padStart(2, "0")}.
@@ -594,7 +607,7 @@ function ZeitAnsicht({
           return (
             <div
               key={key}
-              className={cx("relative flex-1 border-r border-line", key === heute && "bg-accent/10")}
+              className={cx("relative flex-1 border-r border-line", key === heute && "heute-glas")}
               style={{ height: (ENDE_STUNDE - START_STUNDE) * STUNDEN_HOEHE }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -712,11 +725,11 @@ function AgendaAnsicht({
           <div key={key} className="rounded-2xl border border-line bg-surface p-3 shadow-card">
             <button
               onClick={() => aufTagKlick(key)}
-              className={cx("mb-2 flex items-center gap-2 text-[13.5px] font-semibold", key === heute && "text-accent")}
+              className={cx("mb-2 flex items-center gap-2 text-[13.5px] font-semibold", key === heute && "text-neon")}
             >
               <CalendarDays size={14} />
               {d.toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "long" })}
-              {key === heute && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">heute</span>}
+              {key === heute && <span className="rounded-full bg-neon/15 px-2 py-0.5 text-[11px] font-medium text-neon">heute</span>}
             </button>
             {liste.length === 0 ? (
               <p className="text-[12.5px] text-muted">Keine Termine.</p>
