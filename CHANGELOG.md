@@ -64,16 +64,23 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   (überleben den Jahreswechsel); der Bank-Test („unerreichbare Bank => 502")
   bekommt ein explizites 20s-Timeout — DNS-Auflösung von `fints.invalid`
   kann unter Parallel-Last die 5s-Defaultmarke sprengen (Flake-Härtung).
-- **Terminkalender (Nutzer-Wunsch 28.12.2026)**: Die Wochen-/Tagesansicht
-  bekommt ein höheres, feineres Zeitachsenraster — 96 px pro Stunde (zuvor
-  56 px), Linien im 15-Minuten-Takt (Stundenlinie dunkler, Viertelstunden
-  hell), und Klicks sowie Drag-&-Drop snapen jetzt auf 15 Minuten (zuvor
-  30 Minuten). Ein Klick auf einen freien Slot öffnet den Neuen-Termin-Dialog
-  mit Tag und Uhrzeit vorbelegt; in der Monats- und der mobilen
-  Agenda-Ansicht öffnet ein Klick auf einen freien Tag direkt denselben
-  Dialog (zuvor: eine leere Tagesliste). Der leere Tages-Dialog bekommt
-  zusätzlich einen „Neuen Termin anlegen"-Button. Der Service-Worker-Cache
-  wurde auf v39 angehoben, damit das neue Frontend sofort ausgeliefert wird.
+- **Terminkalender (Nutzer-Wünsche 28.12.2026)**: Die Wochen-/Tagesansicht
+  bekommt ein höheres, ruhigeres und **zoombares** Zeitachsenraster —
+  standardmäßig 120 px pro Stunde (zuvor 56 px), anpassbar per „+/−"-Buttons
+  in der Toolbar oder Strg+Mausrad (80–240 px, der Wert wird im Browser
+  gemerkt). Stundenlinien bleiben immer sichtbar; die 15-Minuten-Linien
+  kommen erst beim Reinzoomen (ab 128 px/Stunde) — bei normaler Zoomstufe
+  ein ruhiges Bild ohne die vielen hellen Linien. Klicks und Drag-&-Drop
+  snapen auf 15 Minuten (zuvor 30 Minuten), unabhängig vom Zoom. Ein Klick
+  auf einen freien Slot öffnet den Neuen-Termin-Dialog mit Tag und Uhrzeit
+  vorbelegt; in der Monats- und der mobilen Agenda-Ansicht öffnet ein Klick
+  auf einen freien Tag direkt denselben Dialog (zuvor: eine leere Tagesliste).
+- **Heute-Markierung im Kalender**: die bisherige braune Fläche
+  (`accent-soft`) wirkte wie „Durchfall nach indischem Curry" — ersetzt durch
+  ein dezentes Accent-Tint. Der heutige Tag bleibt klar erkennbar über die
+  orange Datumszahl (Monat) bzw. den orangen Tageskopf-Button (Woche). Der
+  Service-Worker-Cache wurde auf v40 angehoben, damit das neue Frontend
+  sofort ausgeliefert wird.
 - **Server-Fehler-Handler**: ehrliche Statuscodes — Fastify-Werfer (z. B.
   kaputtes JSON => 400) behalten ihren Statuscode; nur echte interne Fehler
   bleiben 500 (zuvor verdeckte der Handler alle Fehler mit 500).

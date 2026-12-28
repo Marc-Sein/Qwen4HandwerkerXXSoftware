@@ -1,6 +1,6 @@
 /** Kalender — Monat/Woche/Tag mit Zeitachse, Ampel-Chips, Drag&Drop, Tages-Dialog. */
-import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, CloudUpload, Download, Pencil, Plus, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, CloudUpload, Download, Minus, Pencil, Plus, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import { navigate, useRoute } from "../router";
 import { money, tagSchluessel, zeit } from "../format";
@@ -24,9 +24,14 @@ import { FeldSheet } from "./Feld";
 
 const START_STUNDE = 6;
 const ENDE_STUNDE = 22;
-// 96px pro Stunde => 24px pro Viertelstunde. Hoeheres Raster auf Nutzer-Wunsch
-// (28.12.2026): 15-Minuten-Slots werden dadurch klickbar und gut lesbar.
-const STUNDEN_HOEHE = 96;
+// Kalender-Zoom (Pixel pro Stunde). Standard groesser (Nutzer-Wunsch 28.12.2026:
+// "zu klein zum lesen"), per +/-Buttons oder Strg+Mausrad anpassbar und persistiert.
+const STUNDEN_HOEHE_DEFAULT = 120;
+const ZOOM_MIN = 80;
+const ZOOM_MAX = 240;
+// Viertelstunden-Linien erst bei dieser Stundenhoehe zeigen — bei normaler
+// Zoomstufe nur Stundenlinien (ruhigeres Bild), beim Reinzoomen das 15-Minuten-Raster.
+const VIERTELSTUNDEN_AB = 128;
 
 const WOCHE_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -61,6 +66,17 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
   const [termine, setTermine] = useState<Termin[]>([]);
   const [kunden, setKunden] = useState<Kunde[]>([]);
   const [laden, setLaden] = useState(true);
+
+  // Kalender-Zoom (Pixel pro Stunde) — persistiert (Nutzer-Wunsch 28.12.2026).
+  const [stundenhoehe, setStundenhoehe] = useState(() => {
+    const g = Number(localStorage.getItem("hp-kalender-zoom"));
+    return g >= ZOOM_MIN && g <= ZOOM_MAX ? g : STUNDEN_HOEHE_DEFAULT;
+  });
+  useEffect(() => {
+    localStorage.setItem("hp-kalender-zoom", String(stundenhoehe));
+  }, [stundenhoehe]);
+  const zoom = (delta: number) =>
+    setStundenhoehe((z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z + delta)));
 
   // Tages-Dialog (Deep-Link #termine?tag=…)
   const [tagDialog, setTagDialog] = useState<string | null>(null);
@@ -219,6 +235,17 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
             { wert: "tag", titel: "Tag" },
           ]}
         />
+        {ansicht !== "monat" && (
+          <div
+            className="flex items-center gap-0.5 rounded-xl border border-line bg-surface-soft px-1 py-0.5"
+            role="group"
+            aria-label="Kalender zoom"
+          >
+            <IconButton label="Raster verkleinern" icon={Minus} onClick={() => zoom(-8)} />
+            <span className="w-14 text-center text-[11px] tabular-nums text-muted">{stundenhoehe} px/h</span>
+            <IconButton label="Raster vergroessern" icon={Plus} onClick={() => zoom(8)} />
+          </div>
+        )}
         <input
           className={cx(eingabeKlasse, "h-9 w-40 text-[13px]")}
           placeholder="Kunde/Titel filtern"
@@ -298,6 +325,8 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
           }
           perTag={perTag}
           admin={admin}
+          stundenhoehe={stundenhoehe}
+          setZoom={zoom}
           aufTagKlick={(tag) => setTagDialog(tag)}
           aufVerschieben={verschieben}
           aufFreiKlick={(tag, minute) => {
@@ -430,8 +459,8 @@ function MonatAnsicht({
                 "min-h-[92px] cursor-pointer border-b border-r border-line p-1.5 transition",
                 weekend && "bg-surface-soft/60",
                 !imMonat && "opacity-45",
-                key === heute && "bg-accent-soft/50",
-                "hover:bg-accent-soft/40",
+                key === heute && "bg-accent/10",
+                "hover:bg-surface-soft",
               )}
             >
               <div className="mb-1 flex items-center justify-between px-0.5">
@@ -488,6 +517,8 @@ function ZeitAnsicht({
   tage,
   perTag,
   admin,
+  stundenhoehe,
+  setZoom,
   aufTagKlick,
   aufVerschieben,
   aufFreiKlick,
@@ -495,15 +526,33 @@ function ZeitAnsicht({
   tage: Date[];
   perTag: Map<string, Termin[]>;
   admin: boolean;
+  stundenhoehe: number;
+  setZoom: (delta: number) => void;
   aufTagKlick: (tag: string) => void;
   aufVerschieben: (id: number, tag: string, minute: number | null) => void;
   aufFreiKlick: (tag: string, minute: number) => void;
 }) {
+  const STUNDEN_HOEHE = stundenhoehe; // Zoom-Wert (Nutzer-anpassbar, persistiert)
   const heute = tagSchluessel(new Date());
   const jetztMin = new Date().getHours() * 60 + new Date().getMinutes();
 
+  // Strg + Mausrad zoomt das Zeit-Raster. Non-passiver Listener, damit
+  // preventDefault das Browser-/Seiten-Zoomen unterdrueckt.
+  const rasterRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rasterRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom(e.deltaY < 0 ? 8 : -8);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [setZoom]);
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+    <div ref={rasterRef} className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
       <div
         className="grid border-b border-line bg-surface-soft"
         style={{ gridTemplateColumns: `56px repeat(${tage.length}, 1fr)` }}
@@ -542,7 +591,7 @@ function ZeitAnsicht({
           return (
             <div
               key={key}
-              className={cx("relative flex-1 border-r border-line", key === heute && "bg-accent-soft/30")}
+              className={cx("relative flex-1 border-r border-line", key === heute && "bg-accent/10")}
               style={{ height: (ENDE_STUNDE - START_STUNDE) * STUNDEN_HOEHE }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -562,18 +611,27 @@ function ZeitAnsicht({
                 aufFreiKlick(key, minute);
               }}
             >
-              {/* Linien im 15-Minuten-Takt (Nutzer-Wunsch 28.12.2026); die
-                  Stundenlinie bleibt dunkler, die Viertelstunden hell. */}
-              {Array.from({ length: (ENDE_STUNDE - START_STUNDE) * 4 }).map((_, i) => (
+              {/* Stundenlinien (immer) — ruhigeres Grundraster. */}
+              {Array.from({ length: ENDE_STUNDE - START_STUNDE }).map((_, i) => (
                 <div
-                  key={i}
-                  className={cx(
-                    "pointer-events-none absolute inset-x-0 border-t",
-                    i % 4 === 0 ? "border-line/60" : "border-line/25",
-                  )}
-                  style={{ top: (i * STUNDEN_HOEHE) / 4 }}
+                  key={`h${i}`}
+                  className="pointer-events-none absolute inset-x-0 border-t border-line/60"
+                  style={{ top: i * STUNDEN_HOEHE }}
                 />
               ))}
+              {/* 15-Minuten-Linien nur beim Reinzoomen (Nutzer-Wunsch 28.12.2026:
+                  bei normaler Zoomstufe weniger Linien = ruhigeres Bild). Das
+                  15-Minuten-Snapping bei Klick/Drop gilt unabhaengig vom Zoom. */}
+              {stundenhoehe >= VIERTELSTUNDEN_AB &&
+                Array.from({ length: (ENDE_STUNDE - START_STUNDE) * 4 }).map((_, i) =>
+                  i % 4 === 0 ? null : (
+                    <div
+                      key={`q${i}`}
+                      className="pointer-events-none absolute inset-x-0 border-t border-line/30"
+                      style={{ top: (i * STUNDEN_HOEHE) / 4 }}
+                    />
+                  ),
+                )}
               {key === heute && jetztMin >= START_STUNDE * 60 && jetztMin <= ENDE_STUNDE * 60 && (
                 <div
                   className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
@@ -655,7 +713,7 @@ function AgendaAnsicht({
             >
               <CalendarDays size={14} />
               {d.toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "long" })}
-              {key === heute && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px]">heute</span>}
+              {key === heute && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">heute</span>}
             </button>
             {liste.length === 0 ? (
               <p className="text-[12.5px] text-muted">Keine Termine.</p>
