@@ -63,6 +63,11 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Ergebnis steht im Audit (`RECHNUNG_PDF_ERSTELLT`).
 
 ### Geändert
+- **Kunden: Drei-Segmente auf volle Breite + Notizen füllt nach unten
+  (Nutzer-Feedback 28.12.2026)**: Die drei Segmente teilen jetzt die volle
+  Breite der Sektion — vorher schrumpfte das Grid als Flex-Item auf
+  Inhaltsbreite und alle Segmente klebten links. Das Notizen-Feld füllt den
+  verfügbaren vertikalen Platz unter den übrigen Feldern der Maske.
 - **Kunden: unteres Drittel als Drei-Segmente (Nutzer-Wunsch 28.12.2026)**:
   Links die Trefferliste, Mitte die Vorgänge des gewählten Kunden, rechts
   das Detail des gewählten Vorgangs (Rechnung mit Positionen/Summen oder
