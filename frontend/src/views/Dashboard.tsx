@@ -288,41 +288,6 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
           )}
         </Karte>
       </div>
-
-      {/* Kunden-Salden */}
-      <Karte titel="Wer hat bezahlt? — Salden">
-        {!daten ? (
-          <Skeleton anzahl={2} hoehe="h-12" />
-        ) : (
-          <ul className="divide-y divide-line">
-            {[...daten.kundenSalden]
-              .sort((a, b) => b.offenerBetrag - a.offenerBetrag)
-              .map((s) => (
-                <li key={s.kundeId} className="flex items-center gap-3 py-2.5">
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.name}</span>
-                  <span className="w-32 flex-none text-right tabular-nums text-[12px] text-muted">
-                    bezahlt {money(s.bezahlterBetrag)}
-                  </span>
-                  <span
-                    className={
-                      s.offenerBetrag > 0
-                        ? "w-32 flex-none text-right tabular-nums text-[13px] font-semibold text-danger"
-                        : "w-32 flex-none text-right tabular-nums text-[13px] font-semibold text-success"
-                    }
-                  >
-                    offen {money(s.offenerBetrag)}
-                  </span>
-                  <button
-                    onClick={() => navigate("kunden", { q: s.name })}
-                    className="rounded-lg border border-line bg-surface-soft px-2.5 py-1 text-[12px] font-medium hover:bg-bg-soft"
-                  >
-                    Kunde
-                  </button>
-                </li>
-              ))}
-          </ul>
-        )}
-      </Karte>
     </div>
   );
 }
