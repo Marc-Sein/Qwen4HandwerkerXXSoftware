@@ -22,8 +22,11 @@ import {
 import type { AnsichtProps, Kunde, Termin } from "./types";
 import { FeldSheet } from "./Feld";
 
-const START_STUNDE = 6;
-const ENDE_STUNDE = 22;
+// Kalender-Zeitraum: die ruhigen Frueh- und spaeten Stunden weggeschnitten
+// (Nutzer-Wunsch 28.12.2026: "von 8 bis 20 gehen lassen, oben und unten
+// abschneiden").
+const START_STUNDE = 8;
+const ENDE_STUNDE = 20;
 // Kalender-Zoom (Pixel pro Stunde). Standard groesser (Nutzer-Wunsch 28.12.2026:
 // "zu klein zum lesen"), per +/-Buttons oder Strg+Mausrad anpassbar und persistiert.
 const STUNDEN_HOEHE_DEFAULT = 120;
@@ -600,14 +603,14 @@ function ZeitAnsicht({
                 if (!id) return;
                 const minute =
                   START_STUNDE * 60 +
-                  Math.max(0, Math.min(21 * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 15) * 15));
+                  Math.max(0, Math.min((ENDE_STUNDE - START_STUNDE) * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 15) * 15));
                 aufVerschieben(id, key, minute);
               }}
               onClick={(e) => {
                 if (e.target !== e.currentTarget || !admin) return;
                 const minute =
                   START_STUNDE * 60 +
-                  Math.max(0, Math.min(21 * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 15) * 15));
+                  Math.max(0, Math.min((ENDE_STUNDE - START_STUNDE) * 60, Math.round(((e.nativeEvent.offsetY / STUNDEN_HOEHE) * 60) / 15) * 15));
                 aufFreiKlick(key, minute);
               }}
             >

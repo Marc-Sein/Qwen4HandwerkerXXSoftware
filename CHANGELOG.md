@@ -75,6 +75,12 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   auf einen freien Slot öffnet den Neuen-Termin-Dialog mit Tag und Uhrzeit
   vorbelegt; in der Monats- und der mobilen Agenda-Ansicht öffnet ein Klick
   auf einen freien Tag direkt denselben Dialog (zuvor: eine leere Tagesliste).
+- **Terminkalender-Zeitraum (Nutzer-Wunsch 28.12.2026)**: Die Wochen-/Tages-
+  ansicht läuft jetzt von 8 bis 20 Uhr (zuvor 6–22) — die ruhigen Früh- und
+  spaeten Stunden sind oben und unten weggeschnitten, das Raster wird kuerzer
+  und fokussierter. Termine ausserhalb dieses Fensters werden in der
+  Zeitansicht abgeschnitten, bleiben in Monats- und Agenda-Ansicht aber
+  weiter sichtbar.
 - **Heute-Markierung im Kalender**: die bisherige braune Fläche
   (`accent-soft`) wirkte wie „Durchfall nach indischem Curry" — ersetzt durch
   ein dezentes Accent-Tint. Der heutige Tag bleibt klar erkennbar über die

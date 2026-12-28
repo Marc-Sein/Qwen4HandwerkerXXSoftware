@@ -127,7 +127,7 @@ Jedes Modul ist ein eigenständiges Paket mit:
 
 Der Kalender ist die Startseite nach dem Login.
 
-- **Ansichten:** Monats-, Wochen-, Tagesansicht (Umschalter). Das Zeitachsenraster der Wochen-/Tagesansicht läuft im **15-Minuten-Takt** und ist **zoombar**: Standard 120 px pro Stunde, anpassbar per +/−-Buttons oder Strg+Mausrad (80–240 px, im Browser gemerkt — Nutzer-Entscheidung 28.12.2026). Stundenlinien bleiben immer sichtbar, die 15-Minuten-Linien erscheinen erst beim Reinzoomen (ab 128 px/Stunde) — die normale Ansicht bleibt ruhig. Klicks und Drag-&-Drop snappen unabhängig vom Zoom auf 15 Minuten.
+- **Ansichten:** Monats-, Wochen-, Tagesansicht (Umschalter). Das Zeitachsenraster der Wochen-/Tagesansicht läuft zwischen **8 und 20 Uhr** im **15-Minuten-Takt** (die ruhigen Früh- und späten Stunden sind weggeschnitten — Nutzer-Entscheidung 28.12.2026) und ist **zoombar**: Standard 120 px pro Stunde, anpassbar per +/−-Buttons oder Strg+Mausrad (80–240 px, im Browser gemerkt). Stundenlinien bleiben immer sichtbar, die 15-Minuten-Linien erscheinen erst beim Reinzoomen (ab 128 px/Stunde) — die normale Ansicht bleibt ruhig. Klicks und Drag-&-Drop snappen unabhängig vom Zoom auf 15 Minuten.
 - **Termin anlegen:** Kunde (aus Stammdaten oder Schnellanlage), Betreff, Adresse, Beschreibung, Dauer, Ort/Adresse des Einsatzorts. **Klick auf einen freien Slot** (Wochen-/Tagesansicht) bzw. **freien Tag** (Monats-/Agenda-Ansicht) öffnet direkt den Neuen-Termin-Dialog — Tag und Uhrzeit sind vorbelegt (Nutzer-Entscheidung 28.12.2026).
 - **Ampelsystem (Farben/Status):**
   - 🔴 **Rot** — Termin offen: noch keine Rechnung geschrieben.
