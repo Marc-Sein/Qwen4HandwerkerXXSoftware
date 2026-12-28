@@ -994,3 +994,43 @@ export async function holeAusfallReport(db: Db): Promise<AusfallReport> {
     anzahl: vorgaenge.length,
   };
 }
+
+// ---- ELSTER-Meldedaten (Plan 4.3, § 146a Abs. 4 AO) ----
+
+export interface ElsterMeldedaten {
+  systemart: string;
+  anzahlSysteme: number;
+  kassenSeriennummer: string;
+  tseAnbieter: string;
+  tseSeriennummer: string;
+  tseZertifiziert: boolean;
+  hinweis: string;
+}
+
+/**
+ * Meldedaten nach § 146a Abs. 4 AO: Systemart, Anzahl der Systeme,
+ * Seriennummern (Kassensystem + TSE), TSE-Art. Als Datblatt — der
+ * Unternehmer traegt sie manuell in ELSTER ein; keine automatische
+ * Uebermittlung. Anschaffung/Ausserbetriebnahme werden nicht separat
+ * erfasst (Feld ist eine Ausbaustufe).
+ */
+export async function holeElsterMeldedaten(db: Db): Promise<ElsterMeldedaten> {
+  const kassenSeriennummer = (await holeEinstellung(db, "kasse_seriennummer")).trim();
+  const tseAnbieter = (await holeEinstellung(db, "tse_anbieter")).trim() || "stub";
+  const tse = await db.one<{ tse_seriennummer: string | null }>(
+    `SELECT tse_seriennummer FROM kasse_tse_transaktion
+      WHERE tse_seriennummer IS NOT NULL AND tse_seriennummer <> ''
+      ORDER BY id DESC LIMIT 1`,
+  );
+  const status = await holeKassenStatus(db);
+  return {
+    systemart: "Elektronisches Aufzeichnungssystem (KassenSichV)",
+    anzahlSysteme: 1,
+    kassenSeriennummer: kassenSeriennummer || "(nicht gesetzt)",
+    tseAnbieter,
+    tseSeriennummer: (tse?.tse_seriennummer ?? "").trim() || "(noch keine zertifizierte TSE-Transaktion)",
+    tseZertifiziert: status.zertifiziert,
+    hinweis:
+      "Meldedaten nach § 146a Abs. 4 AO — manuelle Eingabe in ELSTER, keine automatische Uebermittlung.",
+  };
+}

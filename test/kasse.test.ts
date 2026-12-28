@@ -857,4 +857,21 @@ describe("Kasse (Stub-TSE)", () => {
     });
     expect(res.statusCode).toBe(400);
   });
+
+  // ---- ELSTER-Meldedaten (Plan 4.3) ----
+
+  it("ELSTER-Meldedaten => Datblatt nach § 146a Abs. 4 AO", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/kasse/elster-meldedaten",
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json();
+    expect(data.systemart).toContain("Aufzeichnungssystem");
+    expect(data.anzahlSysteme).toBe(1);
+    expect(data).toHaveProperty("kassenSeriennummer");
+    expect(data).toHaveProperty("tseAnbieter");
+    expect(data.hinweis).toContain("ELSTER");
+  });
 });

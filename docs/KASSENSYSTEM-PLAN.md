@@ -260,7 +260,12 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
 - 4.3 ELSTER-Meldedaten (§ 146a Abs. 4 AO): Systemart, Anzahl Systeme,
   Seriennummern, TSE-Art, Anschaffung/Außerbetriebnahme — als Datblatt,
   keine automatische Übermittlung.
-  — **OFFEN (naechster Schritt).**
+  — **ERLEDIGT (Rev. 4):** `holeElsterMeldedaten` liefert Systemart,
+  Anzahl Systeme, Kassen-Seriennummer (`kasse_seriennummer`), TSE-Anbieter
+  + -Seriennummer (aus der letzten TSE-Transaktion) + Zertifizierungs-
+  status. Route `GET /api/kasse/elster-meldedaten`. UI: ELSTER-Karte in
+  der Kassenmaske (Datblatt-Ansicht). Anschaffung/Außerbetriebnahme als
+  eigene Felder ist eine Ausbaustufe. Tests in `test/kasse.test.ts`.
 
 ## Phase 5 — Härtung & Produktivsetzung
 

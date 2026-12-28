@@ -30,6 +30,7 @@ import {
   abbrecheKassenVorgang,
   finalisiereKassenVorgang,
   holeAusfallReport,
+  holeElsterMeldedaten,
   holeKassenstand,
   holeKassenStatus,
   holeTagesabschluss,
@@ -319,6 +320,13 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
       .header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
       .header("content-disposition", `attachment; filename="dsfinv-kasse-${von}-${bis}.xlsx"`)
       .send(buffer);
+  });
+
+  // ---- ELSTER-Meldedaten (Plan 4.3, § 146a Abs. 4 AO) ----
+  // Datblatt: Systemart, Anzahl Systeme, Seriennummern, TSE-Art. Manuelle
+  // Eingabe in ELSTER — keine automatische Uebermittlung.
+  app.get("/api/kasse/elster-meldedaten", async () => {
+    return holeElsterMeldedaten(db);
   });
 }
 

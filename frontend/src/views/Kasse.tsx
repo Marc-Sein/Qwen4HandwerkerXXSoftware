@@ -5,6 +5,7 @@ import {
   BarChart3,
   CreditCard,
   Download,
+  FileText,
   Landmark,
   Plus,
   Printer,
@@ -114,6 +115,16 @@ interface KassensturzStatus {
   }>;
 }
 
+interface ElsterMeldedaten {
+  systemart: string;
+  anzahlSysteme: number;
+  kassenSeriennummer: string;
+  tseAnbieter: string;
+  tseSeriennummer: string;
+  tseZertifiziert: boolean;
+  hinweis: string;
+}
+
 const ZAHLUNGSART_OPTIONEN = [
   { wert: "BAR", titel: "Bar" },
   { wert: "EC", titel: "EC" },
@@ -150,6 +161,7 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [vorgaenge, setVorgaenge] = useState<KassenVorgang[]>([]);
   const [tagesabschluss, setTagesabschluss] = useState<Tagesabschluss | null>(null);
   const [kassensturz, setKassensturz] = useState<KassensturzStatus | null>(null);
+  const [elster, setElster] = useState<ElsterMeldedaten | null>(null);
   const [gezaehlt, setGezaehlt] = useState("");
   const [lade, setLade] = useState(false);
 
@@ -160,12 +172,14 @@ export default function KasseView({ admin }: AnsichtProps) {
       api<Array<Record<string, unknown>>>("/api/kunden"),
       api<Tagesabschluss>("/api/kasse/tagesabschluss"),
       api<KassensturzStatus>("/api/kasse/kassensturz"),
+      api<ElsterMeldedaten>("/api/kasse/elster-meldedaten"),
     ])
-      .then(([t, v, k, ta, ks]) => {
+      .then(([t, v, k, ta, ks, el]) => {
         setTse(t);
         setVorgaenge(v);
         setTagesabschluss(ta);
         setKassensturz(ks);
+        setElster(el);
         setKunden(
           k.map((x) => ({
             id: Number(x.id),
@@ -755,6 +769,44 @@ export default function KasseView({ admin }: AnsichtProps) {
               ))}
             </ul>
           )}
+        </Karte>
+      )}
+
+      {/* ---- ELSTER-Meldedaten (Plan 4.3, § 146a Abs. 4 AO) ---- */}
+      {admin && elster && (
+        <Karte
+          titel={
+            <span className="flex items-center gap-2">
+              <FileText size={15} className="text-accent" /> ELSTER-Meldedaten
+            </span>
+          }
+        >
+          <dl className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <dt className="text-[11px] text-muted">Systemart</dt>
+              <dd className="text-ink">{elster.systemart}</dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <dt className="text-[11px] text-muted">Anzahl Systeme</dt>
+              <dd className="text-ink tabular-nums">{elster.anzahlSysteme}</dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <dt className="text-[11px] text-muted">Kassen-Seriennummer</dt>
+              <dd className="text-ink">{elster.kassenSeriennummer}</dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
+              <dt className="text-[11px] text-muted">TSE</dt>
+              <dd className="text-ink">
+                {elster.tseAnbieter}
+                {elster.tseZertifiziert ? " (zertifiziert)" : " (nicht zertifiziert)"}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2 sm:col-span-2">
+              <dt className="text-[11px] text-muted">TSE-Seriennummer</dt>
+              <dd className="text-ink">{elster.tseSeriennummer}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-[12px] text-muted">{elster.hinweis}</p>
         </Karte>
       )}
     </div>

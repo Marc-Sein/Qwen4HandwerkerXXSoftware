@@ -196,6 +196,7 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | POST | `/api/kasse/kassensturz` | Kassensturz erfassen (`gezaeht`); Differenz gegen rechnerischen Stand | ADMIN |
 | GET | `/api/kasse/ausfall` | Ausfallbetrieb: TSE-Status + Vorgänge mit unvollständiger TSE (BMF) | angemeldet |
 | GET | `/api/kasse/dsfinvk[?von=&bis=]` | DSFinV-K-Export (XLSX, BZSt-Spezifikation 2.3/2.4); Default heute | angemeldet |
+| GET | `/api/kasse/elster-meldedaten` | ELSTER-Datblatt (§ 146a Abs. 4 AO): Systemart, Seriennummern, TSE-Art | angemeldet |
 | GET | `/api/kasse/tagesabschluss[?von=&bis=]` | Basis-Tagesabschluss (Summen je Zahlungsart, Default heute) | angemeldet |
 | GET | `/api/kasse/tse/status` | TSE-Status + Meldedaten (§ 146a Abs. 4 AO) | angemeldet |
 | GET | `/api/lager/artikel[?suche=&nurAktive=0]` | Artikel listen (Suche per SKU/Bezeichnung) | angemeldet |

@@ -126,6 +126,7 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Spezifikation. Route `GET /api/kasse/dsfinvk?von=&bis=`. UI:
   Export-Button (Monat) in der Kassenmaske. Tests +2. Gesamtsuite:
   213 Tests.
+- **ELSTER-Meldedaten (Phase 4.3, § 146a Abs. 4 AO):** `holeElsterMeldedaten` liefert Systemart, Anzahl Systeme, Kassen-Seriennummer, TSE-Anbieter + -Seriennummer + Zertifizierungsstatus als Datblatt (manuelle ELSTER-Eingabe, keine automatische Uebermittlung). Route `GET /api/kasse/elster-meldedaten`. UI: ELSTER-Karte in der Kassenmaske. Tests +1. Gesamtsuite: 214 Tests.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und
