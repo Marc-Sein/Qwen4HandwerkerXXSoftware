@@ -1,6 +1,6 @@
-/** Buchhaltung — Bank-Direktanbindung (FinTS), Drag&Drop-CSV-Import, Vorschläge bestätigen, manuelle Zuordnung, "Wer hat bezahlt?". */
+/** Buchhaltung — Bank-Direktanbindung (FinTS), Drag&Drop-CSV-Import, Vorschläge bestätigen, manuelle Zuordnung. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, FileUp, Landmark, Link2, UploadCloud, Wallet } from "lucide-react";
+import { Check, FileUp, Landmark, Link2, UploadCloud } from "lucide-react";
 import { api } from "../api";
 import { datum, money } from "../format";
 import { zuordnungArtLabel } from "../labels";
@@ -45,15 +45,6 @@ interface Zahlung {
   betrag: number;
 }
 
-interface Saldo {
-  kundeId: number;
-  name: string;
-  offenerBetrag: number;
-  bezahlterBetrag: number;
-  anzahlOffen: number;
-  ueberfaellig: boolean;
-}
-
 /** Eingangsbeleg (E-Rechnung) — GET /api/buchhaltung/eingangsrechnungen. */
 interface Eingangsrechnung {
   id: number;
@@ -75,7 +66,6 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
   const [zuordnungen, setZuordnungen] = useState<Zuordnung[]>([]);
   const [zahlungen, setZahlungen] = useState<Zahlung[]>([]);
   const [offeneRechnungen, setOffeneRechnungen] = useState<Rechnung[]>([]);
-  const [salden, setSalden] = useState<Saldo[]>([]);
   const [laden, setLaden] = useState(true);
   const [importLaeuft, setImportLaeuft] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -93,14 +83,12 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
       api<Zuordnung[]>("/api/buchhaltung/zuordnungen"),
       api<Zahlung[]>("/api/buchhaltung/zahlungen"),
       api<Rechnung[]>("/api/rechnungen"),
-      api<Saldo[]>("/api/buchhaltung/wer-hat-bezahlt"),
       api<Eingangsrechnung[]>("/api/buchhaltung/eingangsrechnungen").catch(() => [] as Eingangsrechnung[]),
     ])
-      .then(([z, za, r, s, er]) => {
+      .then(([z, za, r, er]) => {
         setZuordnungen(z);
         setZahlungen(za);
         setOffeneRechnungen(r.filter((x) => x.status !== "ENTWURF" && x.zahlungsstatus !== "BEZAHLT"));
-        setSalden(s);
         setEingangsrechnungen(er);
       })
       .catch((e) => toast(e instanceof Error ? e.message : "Buchhaltung konnte nicht geladen werden.", true))
@@ -349,31 +337,6 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
         admin={admin}
         onGeaendert={neuLaden}
       />
-
-      {/* Wer hat bezahlt */}
-      <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="flex items-center gap-2 px-4 pt-4 text-[15px] font-semibold tracking-tight">
-          <Wallet size={15} className="text-accent" /> Wer hat bezahlt?
-        </h2>
-        <div className="p-4 pt-3">
-          {laden ? (
-            <Skeleton anzahl={2} hoehe="h-10" />
-          ) : (
-            <ul className="divide-y divide-line">
-              {salden.map((s) => (
-                <li key={s.kundeId} className="flex items-center gap-3 py-2.5">
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{s.name}</span>
-                  {s.ueberfaellig && (
-                    <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-medium text-danger">überfällig</span>
-                  )}
-                  <span className="text-[12.5px] text-muted">{s.anzahlOffen} offen</span>
-                  <span className="w-28 flex-none text-right tabular-nums text-[13px]">{money(s.offenerBetrag)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
     </div>
   );
 }
