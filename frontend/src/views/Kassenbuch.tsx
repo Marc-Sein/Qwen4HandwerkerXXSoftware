@@ -282,15 +282,7 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[22px] font-semibold tracking-tight">Kassenbuch</h2>
-          <p className="text-[13px] text-muted">
-            Dokumentation der Kasse — Kassen-Vorgänge (Operationen), Kassen-Journal
-            (Barzahlungen), Tages- und Monatsabschluss, DSFinV-K-Export. Einträge
-            (Einnahme/Ausgabe) machst du in der Kasse.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-end justify-end gap-3">
         <div className="flex flex-wrap items-end gap-2">
           {admin && (
             <Button icon={BarChart3} onClick={oeffneDsfinvDialog} variante="sekundaer">

@@ -331,14 +331,7 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[22px] font-semibold tracking-tight">Kasse</h2>
-          <p className="text-[13px] text-muted">
-            Aktive Vorgänge — Verkauf mit TSE, Kassen-Einträge, Kassensturz. Abgeschlossene
-            Vorgänge, Journal und Abschlüsse sind im Kassenbuch dokumentiert.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-end justify-end gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {admin && (
             <Button icon={Landmark} onClick={() => setKassensturzOffen(true)} variante="sekundaer">

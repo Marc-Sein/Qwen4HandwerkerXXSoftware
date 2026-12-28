@@ -24,7 +24,6 @@ import {
 import { api, setSitzungVerloren, type Benutzer } from "./api";
 import { navigate, useRoute } from "./router";
 import { rolleLabel } from "./labels";
-import { datumLang } from "./format";
 import {
   Avatar,
   Button,
@@ -86,6 +85,31 @@ const TITEL: Record<string, string> = {
   ...Object.fromEntries(NAV.flatMap((g) => g.eintraege.map((e) => [e.name, e.titel]))),
   // Einstellungen lives als Zahnrad neben dem Benutzer (Sidebar-Fuß / Handy-Menü).
   einstellungen: "Einstellungen",
+};
+
+/** Kurze Seitenbeschreibung je Modul — steht einheitlich unter dem fetten
+ *  Titel der Kopfzeile (Nutzer-Wunsch 29.12.2026: kein doppelter Titel,
+ *  kein Datum; Beschreibung direkt unter dem Titel). */
+const BESCHREIBUNG: Record<string, string> = {
+  dashboard:
+    "Kennzahlen, Heute-Termine, überfällige und bald fällige Rechnungen sowie offene Buchungen auf einen Blick.",
+  termine: "Kalender mit Terminen — anlegen, bearbeiten, abhaken; farbig markiert für den schnellen Überblick.",
+  kunden:
+    "Kundenstamm — suchen oder direkt aus der Maske als neuer Kunde anlegen; Zahlungen und offene Posten je Kunde.",
+  lager:
+    "Artikelkatalog und Bestandsführung — Einkaufspreise, Wareneingang, Warenausgang und Inventur; Bestandsabzug beim Kassen-Verkauf passiert automatisch.",
+  email: "E-Mail-Versand — Rechnungsversand, Monatsend-Export an den Steuerberater, Vorlagen und Anhänge.",
+  rechnungen:
+    "Rechnungen schreiben — DIN 5008, E-Rechnung, PDF für den Fensterumschlag; finalisieren und drucken in einem Rutsch.",
+  buchhaltung:
+    "Zahlungen automatisch gleicht — Eingänge Rechnungen zuordnen und manuelle Zuordnungen erfassen.",
+  kasse: "Kasse — Verkauf mit TSE, Kassen-Einträge, Kassensturz; die Dokumentation lebt im Kassenbuch.",
+  kassenbuch:
+    "Dokumentation der Kasse — Kassen-Vorgänge (Operationen), Kassen-Journal (Barzahlungen), Tages- und Monatsabschluss, DSFinV-K-Export.",
+  mahnwesen: "Mahnwesen — automatische Mahnstufen für überfällige Rechnungen und Mahn-Hinweise je Kunde.",
+  ki: "KI-Assistent — beantwortet Fragen zur Software und hilft bei Texten, Kalkulationen und Planungen.",
+  einstellungen:
+    "Firma, Benutzer, Theme und System — Zugangsdaten direkt eintippen, keine .env nötig.",
 };
 
 function themeInit(): Theme {
@@ -302,7 +326,6 @@ function Shell({
   }, []);
 
   const admin = benutzer.rolle === "ADMIN";
-  const heute = new Date();
 
   // Produktentscheidung: Das Handy braucht nur den Kalender — ohne Hash startet der Kalender.
   useEffect(() => {
@@ -393,7 +416,6 @@ function Shell({
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[16px] font-semibold tracking-tight">{titel}</h1>
-            <p className="hidden text-[11.5px] text-muted sm:block">{datumLang(heute)}</p>
           </div>
           <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
           <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
@@ -404,6 +426,7 @@ function Shell({
             intern (Kopf/Seitenleiste bleiben fix), mobil bleibt es wie
             bisher auf Seitenebene. */}
         <main className="flex min-h-0 flex-1 flex-col px-3 pb-24 pt-4 md:px-5 md:pb-8 md:overflow-y-auto">
+          <p className="mb-3 max-w-[70ch] text-[13px] text-muted">{BESCHREIBUNG[route.name] ?? ""}</p>
           <Ansichten route={route} benutzer={benutzer} admin={admin} />
         </main>
 
