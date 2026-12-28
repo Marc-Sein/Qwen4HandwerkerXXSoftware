@@ -1,10 +1,23 @@
 /**
- * Kassenbuch — Berichte: Kassen-Journal (Barzahlungen), Tages- und
- * Monatsabschluss sowie DSFinV-K-Export. Die Eintrags-Maske für aktive
- * Vorgänge liegt in der Kasse.
+ * Kassenbuch — Dokumentation der Kasse: Kassen-Vorgänge (Operationen),
+ * Kassen-Journal (Barzahlungen), Tages- und Monatsabschluss sowie
+ * DSFinV-K-Export. Einträge (Einnahme/Ausgabe) machst du in der Kasse.
  */
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, CalendarDays, Download, Search, Trash2, Wallet } from "lucide-react";
+import {
+  BarChart3,
+  Banknote,
+  CalendarDays,
+  CreditCard,
+  Download,
+  Landmark,
+  Printer,
+  ReceiptText,
+  RotateCcw,
+  Search,
+  Trash2,
+  Wallet,
+} from "lucide-react";
 import { api, ladeBase64 } from "../api";
 import { datum, money } from "../format";
 import {
@@ -15,6 +28,7 @@ import {
   Karte,
   Leerzustand,
   Skeleton,
+  StatusPill,
   eingabeKlasse,
   useToast,
 } from "../ui";
@@ -61,6 +75,30 @@ interface DsfinvBestand {
   tseVollstaendig: boolean;
 }
 
+interface KassenVorgang {
+  id: number;
+  uuid: string;
+  status: string;
+  netto: number;
+  ust: number;
+  brutto: number;
+  waehrung: string;
+  zahlungsart: string;
+  kunde_id: number | null;
+  kunde_vorname?: string;
+  kunde_nachname?: string;
+  notiz?: string;
+  erstellt_von: string;
+  erstellt_am: string;
+  finalisiert_am?: string | null;
+}
+
+const ZAHLUNGSART_ICON: Record<string, typeof Banknote> = {
+  BAR: Banknote,
+  EC: CreditCard,
+  UEBERWEISUNG: Landmark,
+};
+
 const ZAHUNGSART_TITEL: Record<string, string> = {
   BAR: "Bar",
   EC: "EC",
@@ -80,6 +118,7 @@ function monatLabel(monat: string): string {
 export default function KassenbuchView({ admin }: AnsichtProps) {
   const [daten, setDaten] = useState<KassenAntwort | null>(null);
   const [tagesabschluss, setTagesabschluss] = useState<Tagesabschluss | null>(null);
+  const [vorgaenge, setVorgaenge] = useState<KassenVorgang[] | null>(null);
   const toast = useToast();
 
   const [steuerberaterEmail, setSteuerberaterEmail] = useState("");
@@ -99,11 +138,13 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
       api<KassenAntwort>("/api/kassenbuch"),
       api<Record<string, string>>("/api/einstellungen"),
       api<Tagesabschluss>("/api/kasse/tagesabschluss"),
+      api<KassenVorgang[]>("/api/kasse/vorgang"),
     ])
-      .then(([kassen, einst, ta]) => {
+      .then(([kassen, einst, ta, v]) => {
         setDaten(kassen);
         setSteuerberaterEmail(String(einst.steuerberater_email ?? "").trim());
         setTagesabschluss(ta);
+        setVorgaenge(v);
       })
       .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
   }, [toast]);
@@ -117,6 +158,35 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
       toast("Eintrag gelöscht.", false);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Löschen fehlgeschlagen.", true);
+    }
+  }
+
+  /** Vorgang stornieren (GoBD: Umkehrung als neuer Datensatz, TSE-signiert). */
+  async function storniere(id: number) {
+    try {
+      const res = await api<{ tseTransaktionsnummer: string }>(
+        `/api/kasse/vorgang/${id}/stornieren`,
+        "POST",
+        {},
+      );
+      toast(
+        `Vorgang #${id} storniert — Umkehrung TSE-signiert (Transaktion ${res.tseTransaktionsnummer}).`,
+        false,
+      );
+      laden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Storno fehlgeschlagen.", true);
+    }
+  }
+
+  /** Offenen/laufenden Vorgang abbrechen. */
+  async function abbrechen(id: number) {
+    try {
+      await api(`/api/kasse/vorgang/${id}/abbrechen`, "POST", {});
+      toast(`Vorgang #${id} abgebrochen.`, false);
+      laden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Abbrechen fehlgeschlagen.", true);
     }
   }
 
@@ -214,8 +284,9 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
         <div>
           <h2 className="text-[22px] font-semibold tracking-tight">Kassenbuch</h2>
           <p className="text-[13px] text-muted">
-            Berichte — Kassen-Journal, Tages- und Monatsabschluss, DSFinV-K-Export. Einträge
-            machst du in der Kasse (aktive Vorgänge).
+            Dokumentation der Kasse — Kassen-Vorgänge (Operationen), Kassen-Journal
+            (Barzahlungen), Tages- und Monatsabschluss, DSFinV-K-Export. Einträge
+            (Einnahme/Ausgabe) machst du in der Kasse.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -285,10 +356,88 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
         </Karte>
       )}
 
+      {/* ---- Kassen-Vorgänge (Operationen der Kasse) — Dokumentation aus der Kasse hierher ---- */}
       <Karte
         titel={
           <span className="flex items-center gap-2">
-            <Wallet size={15} className="text-accent" /> Kassen-Vorgänge (Journal)
+            <ReceiptText size={15} className="text-accent" /> Kassen-Vorgänge
+          </span>
+        }
+      >
+        {!vorgaenge ? (
+          <Skeleton anzahl={3} />
+        ) : vorgaenge.length === 0 ? (
+          <Leerzustand
+            icon={ReceiptText}
+            titel="Keine Kassen-Vorgänge"
+            text="Sobald ein Verkauf an der Kasse abgeschlossen wird, erscheint er hier."
+          />
+        ) : (
+          <ul className="divide-y divide-line">
+            {vorgaenge.map((v) => {
+              const Icon = ZAHLUNGSART_ICON[v.zahlungsart] ?? Banknote;
+              const kunde =
+                v.kunde_vorname || v.kunde_nachname
+                  ? `${v.kunde_vorname ?? ""} ${v.kunde_nachname ?? ""}`.trim()
+                  : "Anonym";
+              return (
+                <li key={v.id} className="flex items-center gap-3 py-2.5">
+                  <Icon size={16} className="flex-none text-muted" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] text-ink">
+                      Verkauf #{v.id} · {kunde}
+                    </span>
+                    <span className="block text-[12px] text-muted">
+                      {datum(v.erstellt_am)} · {v.erstellt_von}
+                    </span>
+                  </span>
+                  <StatusPill status={v.status} />
+                  <span className="flex-none text-[14px] font-semibold tabular-nums">
+                    {money(v.brutto)}
+                  </span>
+                  {v.status === "ABGESCHLOSSEN" && (
+                    <a
+                      href={`/api/druck/kasse/${v.id}/pdf`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Kassenbeleg"
+                      title="Kassenbeleg (PDF)"
+                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-accent"
+                    >
+                      <Printer size={15} />
+                    </a>
+                  )}
+                  {admin && v.status === "ABGESCHLOSSEN" && (
+                    <button
+                      onClick={() => storniere(v.id)}
+                      aria-label="Vorgang stornieren"
+                      title="Vollstorno (Umkehrung buchen)"
+                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-amber"
+                    >
+                      <RotateCcw size={15} />
+                    </button>
+                  )}
+                  {admin && (v.status === "OFFEN" || v.status === "TSE_GESTARTET") && (
+                    <button
+                      onClick={() => abbrechen(v.id)}
+                      aria-label="Vorgang abbrechen"
+                      title="Vorgang abbrechen"
+                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-danger"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Karte>
+
+      <Karte
+        titel={
+          <span className="flex items-center gap-2">
+            <Wallet size={15} className="text-accent" /> Kassen-Journal (Barzahlungen)
           </span>
         }
       >

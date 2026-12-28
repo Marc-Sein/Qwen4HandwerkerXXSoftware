@@ -2,15 +2,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Banknote,
-  CreditCard,
   Landmark,
   Plus,
-  Printer,
   ReceiptText,
-  RotateCcw,
   Search,
   ShoppingCart,
-  Trash2,
   X,
 } from "lucide-react";
 import { api } from "../api";
@@ -19,10 +15,7 @@ import {
   Button,
   Dialog,
   Karte,
-  Leerzustand,
   Segmented,
-  Skeleton,
-  StatusPill,
   cx,
   eingabeKlasse,
   useToast,
@@ -44,24 +37,6 @@ interface Position {
   menge: number;
   einzelpreis: number;
   ustSatz: number;
-}
-
-interface KassenVorgang {
-  id: number;
-  uuid: string;
-  status: string;
-  netto: number;
-  ust: number;
-  brutto: number;
-  waehrung: string;
-  zahlungsart: string;
-  kunde_id: number | null;
-  kunde_vorname?: string;
-  kunde_nachname?: string;
-  notiz?: string;
-  erstellt_von: string;
-  erstellt_am: string;
-  finalisiert_am?: string | null;
 }
 
 interface TseStatus {
@@ -107,12 +82,6 @@ const ZAHLUNGSART_OPTIONEN = [
   { wert: "UEBERWEISUNG", titel: "Überweisung" },
 ];
 
-const ZAHLUNGSART_ICON: Record<string, typeof Banknote> = {
-  BAR: Banknote,
-  EC: CreditCard,
-  UEBERWEISUNG: Landmark,
-};
-
 export default function KasseView({ admin }: AnsichtProps) {
   const toast = useToast();
 
@@ -127,7 +96,6 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [artikelTreffer, setArtikelTreffer] = useState<Artikel[]>([]);
 
   const [tse, setTse] = useState<TseStatus | null>(null);
-  const [vorgaenge, setVorgaenge] = useState<KassenVorgang[]>([]);
   const [kassensturz, setKassensturz] = useState<KassensturzStatus | null>(null);
   const [kassensturzOffen, setKassensturzOffen] = useState(false);
   const [gezaehlt, setGezaehlt] = useState("");
@@ -143,13 +111,11 @@ export default function KasseView({ admin }: AnsichtProps) {
   const laden = useCallback(() => {
     Promise.all([
       api<TseStatus>("/api/kasse/tse/status"),
-      api<KassenVorgang[]>("/api/kasse/vorgang"),
       api<Array<Record<string, unknown>>>("/api/kunden"),
       api<KassensturzStatus>("/api/kasse/kassensturz"),
     ])
-      .then(([t, v, k, ks]) => {
+      .then(([t, k, ks]) => {
         setTse(t);
-        setVorgaenge(v);
         setKassensturz(ks);
         setKunden(
           k.map((x) => ({
@@ -295,33 +261,6 @@ export default function KasseView({ admin }: AnsichtProps) {
     }
   }
 
-  async function abbrechen(id: number) {
-    try {
-      await api(`/api/kasse/vorgang/${id}/abbrechen`, "POST", {});
-      toast(`Vorgang #${id} abgebrochen.`, false);
-      laden();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Abbrechen fehlgeschlagen.", true);
-    }
-  }
-
-  async function storniere(id: number) {
-    try {
-      const res = await api<{ tseTransaktionsnummer: string }>(
-        `/api/kasse/vorgang/${id}/stornieren`,
-        "POST",
-        {},
-      );
-      toast(
-        `Vorgang #${id} storniert — Umkehrung TSE-signiert (Transaktion ${res.tseTransaktionsnummer}).`,
-        false,
-      );
-      laden();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Storno fehlgeschlagen.", true);
-    }
-  }
-
   // Eintrags-Maske (aus dem Kassenbuch mergen): Einnahme (plus) / Ausgabe (minus)
   // direkt an der Kasse buchen — z. B. Kaffee oder Material aus der eigenen Kasse.
   async function eintragSpeichern(e: React.FormEvent) {
@@ -396,7 +335,8 @@ export default function KasseView({ admin }: AnsichtProps) {
         <div>
           <h2 className="text-[22px] font-semibold tracking-tight">Kasse</h2>
           <p className="text-[13px] text-muted">
-            Verkauf mit TSE-Absicherung — jede Zahlung wird signiert, bevor sie gilt.
+            Aktive Vorgänge — Verkauf mit TSE, Kassen-Einträge, Kassensturz. Abgeschlossene
+            Vorgänge, Journal und Abschlüsse sind im Kassenbuch dokumentiert.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -661,84 +601,6 @@ export default function KasseView({ admin }: AnsichtProps) {
           </p>
         </Karte>
       )}
-
-      {/* ---- Heutige Vorgänge ---- */}
-      <Karte
-        titel={
-          <span className="flex items-center gap-2">
-            <ReceiptText size={15} className="text-accent" /> Kassen-Vorgänge
-          </span>
-        }
-      >
-        {!tse && vorgaenge.length === 0 ? (
-          <Skeleton anzahl={3} />
-        ) : vorgaenge.length === 0 ? (
-          <Leerzustand
-            icon={ReceiptText}
-            titel="Keine Kassen-Vorgänge"
-            text="Sobald du einen Verkauf abschließt, erscheint er hier."
-          />
-        ) : (
-          <ul className="divide-y divide-line">
-            {vorgaenge.map((v) => {
-              const Icon = ZAHLUNGSART_ICON[v.zahlungsart] ?? Banknote;
-              const kunde =
-                v.kunde_vorname || v.kunde_nachname
-                  ? `${v.kunde_vorname ?? ""} ${v.kunde_nachname ?? ""}`.trim()
-                  : "Anonym";
-              return (
-                <li key={v.id} className="flex items-center gap-3 py-2.5">
-                  <Icon size={16} className="flex-none text-muted" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] text-ink">
-                      Verkauf #{v.id} · {kunde}
-                    </span>
-                    <span className="block text-[12px] text-muted">
-                      {datum(v.erstellt_am)} · {v.erstellt_von}
-                    </span>
-                  </span>
-                  <StatusPill status={v.status} />
-                  <span className="flex-none text-[14px] font-semibold tabular-nums">
-                    {money(v.brutto)}
-                  </span>
-                  {v.status === "ABGESCHLOSSEN" && (
-                    <a
-                      href={`/api/druck/kasse/${v.id}/pdf`}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="Kassenbeleg"
-                      title="Kassenbeleg (PDF)"
-                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-accent"
-                    >
-                      <Printer size={15} />
-                    </a>
-                  )}
-                  {admin && v.status === "ABGESCHLOSSEN" && (
-                    <button
-                      onClick={() => storniere(v.id)}
-                      aria-label="Vorgang stornieren"
-                      title="Vollstorno (Umkehrung buchen)"
-                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-amber"
-                    >
-                      <RotateCcw size={15} />
-                    </button>
-                  )}
-                  {admin && (v.status === "OFFEN" || v.status === "TSE_GESTARTET") && (
-                    <button
-                      onClick={() => abbrechen(v.id)}
-                      aria-label="Vorgang abbrechen"
-                      title="Vorgang abbrechen"
-                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-danger"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Karte>
 
       {/* ---- Kassensturz (Plan 3.3) — oeffnet als Dialog ueber den Knopf oben ---- */}
       <Dialog offen={kassensturzOffen} onSchliessen={() => setKassensturzOffen(false)} titel="Kassensturz">
