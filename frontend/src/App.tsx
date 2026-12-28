@@ -300,16 +300,16 @@ function Shell({
     <div className="flex min-h-screen md:h-screen md:overflow-hidden">
       {/* Sidebar (Desktop) */}
       <aside className="kein-druck vibrant sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-white/8 md:flex">
-        <div className="flex items-center gap-2 px-4 pb-4 pt-5 text-[15px] font-semibold tracking-tight">
-          <span className="glanz flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
-            <HardHat size={16} />
+        <div className="flex items-center gap-2 px-4 pb-2.5 pt-3 text-[15px] font-semibold tracking-tight">
+          <span className="glanz flex h-7 w-7 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
+            <HardHat size={14} />
           </span>
           HandwerksPro
         </div>
         <nav className="flex-1 overflow-y-auto px-3" aria-label="Hauptnavigation">
           {NAV.map((gruppe) => (
-            <div key={gruppe.gruppe} className="mb-4">
-              <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <div key={gruppe.gruppe} className="mb-2">
+              <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                 {gruppe.gruppe}
               </p>
               {gruppe.eintraege.map((e) => (
@@ -319,7 +319,7 @@ function Shell({
                   onClick={() => setMenueOffen(false)}
                   aria-current={route.name === e.name ? "page" : undefined}
                   className={cx(
-                    "mb-0.5 flex items-center gap-2.5 rounded-full px-2.5 py-2 text-[13.5px] font-medium os-spring",
+                    "mb-0 flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium os-spring",
                     route.name === e.name
                       ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                       : "text-ink-soft hover:bg-surface-soft",
@@ -332,7 +332,7 @@ function Shell({
             </div>
           ))}
         </nav>
-        <div className="border-t border-white/8 p-3">
+        <div className="border-t border-white/8 p-2.5">
           <div className="flex items-center gap-2.5 px-1">
             <Avatar name={benutzer.name} />
             <div className="min-w-0 flex-1">
@@ -356,7 +356,7 @@ function Shell({
           <button
             type="button"
             onClick={() => setDetailsOffen(true)}
-            className="mt-2 flex w-full items-center gap-2.5 rounded-full px-2.5 py-2 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
+            className="mt-1.5 flex w-full items-center gap-2 rounded-full px-2.5 py-1.5 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
           >
             <Info size={15} />
             Details
@@ -431,15 +431,15 @@ function Shell({
           <div className="fade-ein fixed inset-0 z-40 md:hidden">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMenueOffen(false)} aria-hidden />
             <div className="vibrant sheet-ein absolute inset-y-0 left-0 w-72 overflow-y-auto border-r border-white/10 p-4 shadow-pop">
-              <div className="mb-4 flex items-center gap-2 text-[15px] font-semibold">
-                <span className="glanz flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
-                  <HardHat size={16} />
+              <div className="mb-2.5 flex items-center gap-2 text-[15px] font-semibold">
+                <span className="glanz flex h-7 w-7 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
+                  <HardHat size={14} />
                 </span>
                 HandwerksPro
               </div>
               {NAV.map((gruppe) => (
-                <div key={gruppe.gruppe} className="mb-4">
-                  <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <div key={gruppe.gruppe} className="mb-2">
+                  <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                     {gruppe.gruppe}
                   </p>
                   {gruppe.eintraege.map((e) => (
@@ -448,7 +448,7 @@ function Shell({
                       href={`#${e.name}`}
                       onClick={() => setMenueOffen(false)}
                       className={cx(
-                        "mb-0.5 flex items-center gap-2.5 rounded-full px-2.5 py-2 text-[13.5px] font-medium os-spring",
+                        "mb-0 flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium os-spring",
                         route.name === e.name
                           ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                           : "text-ink-soft hover:bg-surface-soft",
@@ -460,7 +460,7 @@ function Shell({
                   ))}
                 </div>
               ))}
-              <div className="border-t border-white/8 pt-3">
+              <div className="border-t border-white/8 pt-2.5">
                 <div className="flex items-center gap-2 px-2">
                   <p className="flex-1 text-[12px] text-muted">
                     {benutzer.name} · {rolleLabel(benutzer.rolle)}
@@ -485,7 +485,7 @@ function Shell({
                     setMenueOffen(false);
                     setDetailsOffen(true);
                   }}
-                  className="mt-2 flex w-full items-center gap-2.5 rounded-full px-2.5 py-2 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
+                  className="mt-1.5 flex w-full items-center gap-2 rounded-full px-2.5 py-1.5 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
                 >
                   <Info size={15} />
                   Details

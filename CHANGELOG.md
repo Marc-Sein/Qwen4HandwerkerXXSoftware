@@ -190,6 +190,16 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   `no-cache` (zuvor `max-age=300`, hielt die alte graue Shell bis 5 Minuten
   fest). Zusaetzlich `<meta name="color-scheme" content="dark">` in der
   `index.html`, damit Dark-Reader die dunkle Seite respektieren.
+- **Sidebar kompakter: Branding + Modulliste um ~27 % verdichtet
+  (Nutzer-Wunsch 28.12.2026)**: Desktop-Sidebar und mobiler Drawer sind
+  deutlich straffer: Nav-Items von 36 auf 28 px Höhe (`py-2` auf `py-1`,
+  Textgröße 13,5 px auf 13 px, Zwischen-Abstand entfällt), Gruppen-Abstand
+  `mb-4` auf `mb-2`, Gruppen-Überschriften `pb-1` auf `pb-0.5`, Branding-Icon
+  `h-8` auf `h-7`, Details-Knopf kompakter. Die Modulliste schrumpft von ~445
+  auf ~327 px (~27 %), das Branding-Panel von ~68 auf ~50 px. Items bleiben
+  bei 28 px Höhe (touch-tauglich); die anvisigten ~30 % wären nur durch
+  weitere Verkrüpfung der Items erreichbar. Verifiziert im Browser
+  (1280x800), Desktop und Mobil identisch.
 
 ### Behoben
 - **Backup-Skript (`scripts/backup.ps1`)**: Vor der SQLite-Kopie laeuft jetzt
