@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-const db = new DatabaseSync('C:/Users/mArcsein/Documents/Strata/Workspace/Qwen4HandwerkerXXSoftware/data/handwerkspro.sqlite', { readOnly: true });
+const db = new DatabaseSync('K:/ki/workspace/Qwen4HandwerkerXXSoftware/data/handwerkspro.sqlite', { readOnly: true });
 
 console.log('--- Umlaut-Kunden in DB ---');
 for (const r of db.prepare("SELECT vorname, nachname, ort FROM kunde WHERE nachname IN ('Körver','Roß /Berghegger') OR ort='Osnabrück' LIMIT 5").all()) {

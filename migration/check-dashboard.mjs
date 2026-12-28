@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-const db = new DatabaseSync('C:/Users/mArcsein/Documents/Strata/Workspace/Qwen4HandwerkerXXSoftware/data/handwerkspro.sqlite', { readOnly: true });
+const db = new DatabaseSync('K:/ki/workspace/Qwen4HandwerkerXXSoftware/data/handwerkspro.sqlite', { readOnly: true });
 const r = db.prepare('SELECT DISTINCT kunde_id FROM rechnung ORDER BY kunde_id').all();
 console.log('kunde_id in LIVE-rechnung:', JSON.stringify(r.map((x) => x.kunde_id)));
 const minImport = db.prepare("SELECT MIN(id) n FROM kunde WHERE erstellt_von='IMPORT'").get().n;

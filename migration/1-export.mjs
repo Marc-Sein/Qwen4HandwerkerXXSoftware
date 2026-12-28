@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const STAGING = 'C:/Users/mArcsein/Documents/Strata/Workspace/procurator-migration/staging';
+const STAGING = 'K:/ki/workspace/procurator-migration/staging';
 mkdirSync(STAGING, { recursive: true });
 
 // TCP-Port der laufenden SQL-Server-Instanz erkennen (Listener = Foreign-Address :0).
