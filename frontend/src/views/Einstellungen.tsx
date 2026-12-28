@@ -159,6 +159,26 @@ export default function Einstellungen({ admin }: AnsichtProps) {
         />
       </Abschnitt>
 
+      {/* Kasse & TSE (KassenSichV) */}
+      <Abschnitt titel="Kasse & TSE (KassenSichV)">
+        <BulkForm
+          admin={admin}
+          laeuft={speichernLaeuft}
+          werte={{
+            tse_anbieter: "TSE-Anbieter — stub = Entwicklung/Test (nicht zertifiziert), swissbit-middleware = produktiv",
+            tse_middleware_url: "TSE-Middleware-URL (z. B. 127.0.0.1:25252)",
+            tse_client_id: "TSE-Client-ID = Seriennummer dieser Kasse",
+            tse_guid: "TSE-GUID (Middleware-Authentifizierung)",
+            kasse_seriennummer: "Kassen-System-Seriennummer (Meldung §146a Abs. 4 AO)",
+            ec_terminal_anbieter: "EC-Terminal-Anbieter — stub = Entwicklung/Test",
+            ec_terminal_url: "EC-Terminal-Adresse",
+          }}
+          current={einstellungen}
+          onSpeichern={bulkSpeichern}
+          hinweis="Hardware-TSE (z. B. Swissbit USB) macht die Kasse zertifiziert — sie arbeitet auch ohne Internet. Ohne Einrichtung laeuft der Stub (Entwicklung/Test)."
+        />
+      </Abschnitt>
+
       {/* Rechnung & Angebote */}
       <Abschnitt titel="Rechnung & Angebote">
         <BulkForm

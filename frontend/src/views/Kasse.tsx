@@ -1,0 +1,484 @@
+/** Kasse (Kassenmaske) — Verkauf mit TSE-Absicherung (KassenSichV). */
+import { useCallback, useEffect, useState } from "react";
+import {
+  Banknote,
+  CreditCard,
+  Landmark,
+  Plus,
+  ReceiptText,
+  Search,
+  ShoppingCart,
+  Trash2,
+  X,
+} from "lucide-react";
+import { api } from "../api";
+import { datum, money } from "../format";
+import {
+  Button,
+  Karte,
+  Leerzustand,
+  Segmented,
+  Skeleton,
+  StatusPill,
+  cx,
+  eingabeKlasse,
+  useToast,
+} from "../ui";
+import type { AnsichtProps } from "./types";
+
+interface Artikel {
+  id: number;
+  sku: string;
+  bezeichnung: string;
+  verkaufspreis: number;
+  ust_satz: number;
+  bestand: number;
+}
+
+interface Position {
+  artikel_id: number | null;
+  bezeichnung: string;
+  menge: number;
+  einzelpreis: number;
+  ustSatz: number;
+}
+
+interface KassenVorgang {
+  id: number;
+  uuid: string;
+  status: string;
+  netto: number;
+  ust: number;
+  brutto: number;
+  waehrung: string;
+  zahlungsart: string;
+  kunde_id: number | null;
+  kunde_vorname?: string;
+  kunde_nachname?: string;
+  notiz?: string;
+  erstellt_von: string;
+  erstellt_am: string;
+  finalisiert_am?: string | null;
+}
+
+interface TseStatus {
+  anbieter: string;
+  zertifiziert: boolean;
+  erreichbar: boolean;
+  meldung: string;
+  seriennummer?: string;
+}
+
+interface KundeOpt {
+  id: number;
+  name: string;
+}
+
+const ZAHLUNGSART_OPTIONEN = [
+  { wert: "BAR", titel: "Bar" },
+  { wert: "EC", titel: "EC" },
+  { wert: "UEBERWEISUNG", titel: "Überweisung" },
+];
+
+const ZAHLUNGSART_ICON: Record<string, typeof Banknote> = {
+  BAR: Banknote,
+  EC: CreditCard,
+  UEBERWEISUNG: Landmark,
+};
+
+export default function KasseView({ admin }: AnsichtProps) {
+  const toast = useToast();
+
+  const [positionen, setPositionen] = useState<Position[]>([]);
+  const [zahlungsart, setZahlungsart] = useState("BAR");
+  const [kundeId, setKundeId] = useState<number | null>(null);
+  const [kunden, setKunden] = useState<KundeOpt[]>([]);
+
+  const [artikelSuche, setArtikelSuche] = useState("");
+  const [artikelTreffer, setArtikelTreffer] = useState<Artikel[]>([]);
+
+  const [tse, setTse] = useState<TseStatus | null>(null);
+  const [vorgaenge, setVorgaenge] = useState<KassenVorgang[]>([]);
+  const [lade, setLade] = useState(false);
+
+  const laden = useCallback(() => {
+    Promise.all([
+      api<TseStatus>("/api/kasse/tse/status"),
+      api<KassenVorgang[]>("/api/kasse/vorgang"),
+      api<Array<Record<string, unknown>>>("/api/kunden"),
+    ])
+      .then(([t, v, k]) => {
+        setTse(t);
+        setVorgaenge(v);
+        setKunden(
+          k.map((x) => ({
+            id: Number(x.id),
+            name: `${String(x.vorname ?? "")} ${String(x.nachname ?? "")}`.trim(),
+          })),
+        );
+      })
+      .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
+  }, [toast]);
+
+  useEffect(laden, [laden]);
+
+  // Artikelsuche (entprellt).
+  useEffect(() => {
+    const begriff = artikelSuche.trim();
+    if (begriff.length < 2) {
+      setArtikelTreffer([]);
+      return;
+    }
+    let lebt = true;
+    const t = window.setTimeout(() => {
+      api<Artikel[]>(`/api/lager/artikel?suche=${encodeURIComponent(begriff)}`)
+        .then((a) => {
+          if (lebt) setArtikelTreffer(a);
+        })
+        .catch(() => {
+          if (lebt) setArtikelTreffer([]);
+        });
+    }, 250);
+    return () => {
+      lebt = false;
+      window.clearTimeout(t);
+    };
+  }, [artikelSuche]);
+
+  const netto = positionen.reduce((s, p) => s + p.menge * p.einzelpreis, 0);
+  const ust = positionen.reduce((s, p) => s + p.menge * p.einzelpreis * (p.ustSatz / 100), 0);
+  const brutto = netto + ust;
+
+  function artikelHinzufuegen(a: Artikel) {
+    setPositionen((ps) => [
+      ...ps,
+      {
+        artikel_id: a.id,
+        bezeichnung: a.bezeichnung,
+        menge: 1,
+        einzelpreis: a.verkaufspreis,
+        ustSatz: a.ust_satz,
+      },
+    ]);
+    setArtikelSuche("");
+    setArtikelTreffer([]);
+  }
+
+  function positionFrei() {
+    setPositionen((ps) => [
+      ...ps,
+      { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz: 19 },
+    ]);
+  }
+
+  function positionAendern(i: number, feld: keyof Position, wert: unknown) {
+    setPositionen((ps) => ps.map((p, idx) => (idx === i ? { ...p, [feld]: wert } : p)));
+  }
+
+  function positionEntfernen(i: number) {
+    setPositionen((ps) => ps.filter((_, idx) => idx !== i));
+  }
+
+  async function abschliessen() {
+    if (positionen.length === 0) {
+      toast("Bitte mindestens eine Position erfassen.", true);
+      return;
+    }
+    if (positionen.some((p) => !p.bezeichnung.trim())) {
+      toast("Jede Position braucht eine Bezeichnung.", true);
+      return;
+    }
+    setLade(true);
+    try {
+      const anlage = await api<{ id: number }>("/api/kasse/vorgang", "POST", {
+        kunde_id: kundeId ?? undefined,
+        positionen: positionen.map((p) => ({
+          artikel_id: p.artikel_id ?? undefined,
+          bezeichnung: p.bezeichnung,
+          menge: p.menge,
+          einzelpreis: p.einzelpreis,
+          ustSatz: p.ustSatz,
+        })),
+        zahlungen: [{ art: zahlungsart, betrag: Math.round(brutto * 100) / 100 }],
+      });
+      const sluss = await api<{ status: string; transaktionsnummer: string }>(
+        `/api/kasse/vorgang/${anlage.id}/abschliessen`,
+        "POST",
+        {},
+      );
+      toast(
+        `Verkauf #${anlage.id} abgeschlossen — TSE-Transaktion ${sluss.transaktionsnummer}.`,
+        false,
+      );
+      setPositionen([]);
+      setKundeId(null);
+      setZahlungsart("BAR");
+      laden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Abschluss fehlgeschlagen.", true);
+    } finally {
+      setLade(false);
+    }
+  }
+
+  async function abbrechen(id: number) {
+    try {
+      await api(`/api/kasse/vorgang/${id}/abbrechen`, "POST", {});
+      toast(`Vorgang #${id} abgebrochen.`, false);
+      laden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Abbrechen fehlgeschlagen.", true);
+    }
+  }
+
+  const tseOffen = tse && (!tse.erreichbar || !tse.zertifiziert);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-[22px] font-semibold tracking-tight">Kasse</h2>
+          <p className="text-[13px] text-muted">
+            Verkauf mit TSE-Absicherung — jede Zahlung wird signiert, bevor sie gilt.
+          </p>
+        </div>
+        {tse && (
+          <div
+            className={cx(
+              "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px]",
+              tseOffen
+                ? "border-warning/40 bg-warning-soft text-warning"
+                : "border-success/40 bg-success-soft text-success",
+            )}
+          >
+            <span className="font-semibold">TSE:</span>
+            <span>{tse.meldung}</span>
+            {!tse.zertifiziert && (
+              <span className="rounded-full bg-surface-soft px-1.5 py-0.5 text-[10.5px] text-muted">
+                nicht zertifiziert
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ---- Neuer Verkauf ---- */}
+      {admin && (
+        <Karte
+          titel={
+            <span className="flex items-center gap-2">
+              <ShoppingCart size={15} className="text-accent" /> Neuer Verkauf
+            </span>
+          }
+        >
+          {/* Artikelsuche */}
+          <div className="relative">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              className={cx(eingabeKlasse, "pl-9")}
+              placeholder="Artikel suchen (SKU oder Bezeichnung) …"
+              value={artikelSuche}
+              onChange={(e) => setArtikelSuche(e.target.value)}
+            />
+            {artikelTreffer.length > 0 && (
+              <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-white/10 bg-surface shadow-pop">
+                {artikelTreffer.map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => artikelHinzufuegen(a)}
+                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-soft"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] text-ink">{a.bezeichnung}</span>
+                      <span className="block text-[11.5px] text-muted">{a.sku}</span>
+                    </span>
+                    <span className="flex-none text-[13px] font-semibold tabular-nums">
+                      {money(a.verkaufspreis)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Positionen */}
+          {positionen.length > 0 && (
+            <div className="mt-3 overflow-hidden rounded-xl border border-white/8">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+                    <th className="px-2 py-1.5">Bezeichnung</th>
+                    <th className="w-16 px-2 py-1.5">Menge</th>
+                    <th className="w-24 px-2 py-1.5">Einzelpreis</th>
+                    <th className="w-20 px-2 py-1.5">USt</th>
+                    <th className="w-24 px-2 py-1.5 text-right">Summe</th>
+                    <th className="w-8 px-2 py-1.5" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {positionen.map((p, i) => (
+                    <tr key={i} className="border-b border-white/5 last:border-0">
+                      <td className="px-2 py-1">
+                        <input
+                          className={cx(eingabeKlasse, "px-2 py-1 text-[13px]")}
+                          value={p.bezeichnung}
+                          placeholder="Bezeichnung"
+                          onChange={(e) => positionAendern(i, "bezeichnung", e.target.value)}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          className={cx(eingabeKlasse, "px-2 py-1 text-[13px] tabular-nums")}
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          value={p.menge}
+                          onChange={(e) => positionAendern(i, "menge", Number(e.target.value))}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          className={cx(eingabeKlasse, "px-2 py-1 text-[13px] tabular-nums")}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={p.einzelpreis}
+                          onChange={(e) => positionAendern(i, "einzelpreis", Number(e.target.value))}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <select
+                          className={cx(eingabeKlasse, "px-2 py-1 text-[13px]")}
+                          value={p.ustSatz}
+                          onChange={(e) => positionAendern(i, "ustSatz", Number(e.target.value))}
+                        >
+                          <option value={19}>19%</option>
+                          <option value={7}>7%</option>
+                          <option value={5}>5%</option>
+                          <option value={0}>0%</option>
+                        </select>
+                      </td>
+                      <td className="px-2 py-1 text-right font-semibold tabular-nums">
+                        {money(p.menge * p.einzelpreis * (1 + p.ustSatz / 100))}
+                      </td>
+                      <td className="px-2 py-1 text-right">
+                        <button
+                          onClick={() => positionEntfernen(i)}
+                          aria-label="Position entfernen"
+                          className="rounded-full p-1 text-muted hover:bg-surface-soft hover:text-danger"
+                        >
+                          <X size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button icon={Plus} onClick={positionFrei} variante="sekundaer">
+              Freie Position
+            </Button>
+            <div className="flex-1" />
+            <div className="text-right">
+              <div className="text-[11px] text-muted">
+                Netto {money(netto)} · USt {money(ust)}
+              </div>
+              <div className="text-[20px] font-semibold tabular-nums">{money(brutto)}</div>
+            </div>
+          </div>
+
+          {/* Zahlungsart + Kunde + Aktionen */}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Segmented
+              optionen={ZAHLUNGSART_OPTIONEN}
+              wert={zahlungsart}
+              onWaehle={setZahlungsart}
+              ariaLabel="Zahlungsart"
+            />
+            <select
+              className={cx(eingabeKlasse, "w-56")}
+              value={kundeId ?? ""}
+              onChange={(e) => setKundeId(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">Ohne Kunden (Anonym)</option>
+              {kunden.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.name}
+                </option>
+              ))}
+            </select>
+            <div className="flex-1" />
+            <Button icon={ReceiptText} onClick={abschliessen} lade={lade}>
+              Kassieren &amp; signieren
+            </Button>
+          </div>
+          {zahlungsart === "EC" && (
+            <p className="mt-2 text-[12px] text-muted">
+              EC: Die Kasse schickt den Betrag an das Zahlungsterminal. Ist das Terminal
+              offline, bleibt der Verkauf buchbar (manuelle EC-Erfassung).
+            </p>
+          )}
+        </Karte>
+      )}
+
+      {/* ---- Heutige Vorgänge ---- */}
+      <Karte
+        titel={
+          <span className="flex items-center gap-2">
+            <ReceiptText size={15} className="text-accent" /> Kassen-Vorgänge
+          </span>
+        }
+      >
+        {!tse && vorgaenge.length === 0 ? (
+          <Skeleton anzahl={3} />
+        ) : vorgaenge.length === 0 ? (
+          <Leerzustand
+            icon={ReceiptText}
+            titel="Keine Kassen-Vorgänge"
+            text="Sobald du einen Verkauf abschließt, erscheint er hier."
+          />
+        ) : (
+          <ul className="divide-y divide-line">
+            {vorgaenge.map((v) => {
+              const Icon = ZAHLUNGSART_ICON[v.zahlungsart] ?? Banknote;
+              const kunde =
+                v.kunde_vorname || v.kunde_nachname
+                  ? `${v.kunde_vorname ?? ""} ${v.kunde_nachname ?? ""}`.trim()
+                  : "Anonym";
+              return (
+                <li key={v.id} className="flex items-center gap-3 py-2.5">
+                  <Icon size={16} className="flex-none text-muted" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] text-ink">
+                      Verkauf #{v.id} · {kunde}
+                    </span>
+                    <span className="block text-[12px] text-muted">
+                      {datum(v.erstellt_am)} · {v.erstellt_von}
+                    </span>
+                  </span>
+                  <StatusPill status={v.status} />
+                  <span className="flex-none text-[14px] font-semibold tabular-nums">
+                    {money(v.brutto)}
+                  </span>
+                  {admin && (v.status === "OFFEN" || v.status === "TSE_GESTARTET") && (
+                    <button
+                      onClick={() => abbrechen(v.id)}
+                      aria-label="Vorgang abbrechen"
+                      title="Vorgang abbrechen"
+                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-danger"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Karte>
+    </div>
+  );
+}

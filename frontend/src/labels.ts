@@ -41,6 +41,9 @@ const STATUS_LABEL: Record<string, string> = {
   ZWEITAUSDRUCK: "Zweitausdruck",
   GESENDET: "Gesendet",
   FEHLER: "Fehler",
+  // Kasse (KassenSichV)
+  TSE_GESTARTET: "Wird signiert",
+  ABGEBROCHEN: "Abgebrochen",
   // Zuordnungsart
   AUTO: "Automatisch",
   VORSCHLAG: "Vorschlag",
@@ -57,7 +60,7 @@ export function statusTon(status: string): Ton {
   if (["BEZAHLT", "ERLEDIGT", "BESTAETIGT", "ABGESCHLOSSEN", "GEDRUCKT", "GESENDET", "ANGENOMMEN"].includes(s)) return "success";
   if (["UEBERFAELLIG", "FEHLER", "STORNIERT", "ABGELEHNT"].includes(s)) return "danger";
   if (["TEILBEZAHLT", "VORGESCHLAGEN", "IN_WARTESCHLANGE", "OFFEN"].includes(s)) return "warn";
-  if (["FINALISIERT", "VERSENDET", "GEPLACED", "UMGEWANDELT", "ERKANNT"].includes(s)) return "info";
+  if (["FINALISIERT", "VERSENDET", "GEPLACED", "UMGEWANDELT", "ERKANNT", "TSE_GESTARTET"].includes(s)) return "info";
   return "neutral";
 }
 

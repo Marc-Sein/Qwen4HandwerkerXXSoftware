@@ -55,6 +55,17 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Tests: `test/kasse.test.ts` +3 (Bar=>Kassenbuch, EC=>Referenz, EC-
   Offline-Fallback), `test/lager.test.ts` +1 (Verkauf bucht ab).
   Gesamtsuite: 199 Tests.
+- **Kassenmaske (UI, Plan 1.4):** neuer Tab "Kasse" mit View
+  `frontend/src/views/Kasse.tsx` — Artikelsuche aus dem Lager (Live-
+  Suche), Positionen-Editor mit freien Positionen, Live-Summe,
+  Zahlungsart-Umschaltung (Bar/EC/Überweisung), Kundenwahl oder anonym,
+  "Kassieren & signieren" (legt Vorgang an + TSE-Abschluss in einem
+  Rutsch), TSE-Status-Badge (warnt bei Stub/Ausfall), Vorgangsliste mit
+  Abbrechen-Knopf. Neue Status-Labels (TSE_GESTARTET => "Wird signiert",
+  ABGEBROCHEN => "Abgebrochen"), Einstellungen-Abschnitt "Kasse & TSE"
+  mit allen TSE-/EC-Feldern. SW-Cache v68. Browser-Smoke: kompletter
+  Verkauf (Artikel suchen => hinzufuegen => kassieren => "Abgeschlossen")
+  läuft durch.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und

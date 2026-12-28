@@ -102,7 +102,13 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   alle genannten Tabellen bis auf `kasse_tagesabschluss` (kommt mit
   Phase 1.9), Events + Stub-TSE vorhanden; siehe CHANGELOG 0.20.0.
 - 1.4 Kassenmaske: Artikel aus dem Lager wählen, Positionen, Summe,
-  Zahlungsart, Kunde/anonym.
+  Zahlungsart, Kunde/anonym. — **ERLEDIGT (Rev. 3):** View
+  `frontend/src/views/Kasse.tsx` (Tab "Kasse"): Artikelsuche aus dem
+  Lager, Positionen-Editor (inkl. freie Position), Summe, Zahlungsart
+  (Bar/EC/Überweisung), Kunde/anonym, "Kassieren & signieren", TSE-Status-
+  Badge, Vorgangsliste mit Abbrechen. Labels TSE_GESTARTET/ABGEBROCHEN,
+  Einstellungen "Kasse & TSE"-Abschnitt. Browser-smoke: kompletter
+  Verkauf läuft durch.
 - 1.5 Rechnungszahlung über die Kasse: Verknüpfung mit `rechnung` +
   `zahlung_zuordnung`, Zahlungsstatus (TEILBEZAHLT/BEZAHLT), Dedup gegen
   Bank-Import (Referenz/Betrag/Zeitfenster + Markierung).

@@ -12,6 +12,7 @@ import {
   Mail,
   Menu,
   MoreHorizontal,
+  ReceiptText,
   Search,
   Settings,
   Sparkles,
@@ -41,6 +42,7 @@ import KundenView from "./views/Kunden";
 import RechnungenView from "./views/Rechnungen";
 import BuchhaltungView from "./views/Buchhaltung";
 import KassenbuchView from "./views/Kassenbuch";
+import KasseView from "./views/Kasse";
 import MahnwesenView from "./views/Mahnwesen";
 import KiView from "./views/Ki";
 import EmailView from "./views/Email";
@@ -67,6 +69,7 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
       { name: "dashboard", titel: "Dashboard", icon: LayoutDashboard },
       { name: "rechnungen", titel: "Rechnungen", icon: FileText },
       { name: "buchhaltung", titel: "Buchhaltung", icon: Wallet },
+      { name: "kasse", titel: "Kasse", icon: ReceiptText },
       { name: "kassenbuch", titel: "Kassenbuch", icon: Coins },
       { name: "mahnwesen", titel: "Mahnwesen", icon: BellRing },
     ],
@@ -553,6 +556,8 @@ function Ansichten({
       return <BuchhaltungView {...props} />;
     case "kassenbuch":
       return <KassenbuchView {...props} />;
+    case "kasse":
+      return <KasseView {...props} />;
     case "mahnwesen":
       return <MahnwesenView {...props} />;
     case "ki":
