@@ -1,7 +1,10 @@
 # HandwerksPro Kassensystem — Entwicklungsplan
 
-Stand: 28.12.2026, Rev. 4 (Umsetzung läuft: Kasse-Modul + TSE-Kern +
-Lager + Kassenmaske + Rechnungszahlung gebaut, Siehe CHANGELOG 0.20.0).
+Stand: 28.12.2026, Rev. 5 (Umsetzung abgeschlossen: Phase 1–5 gebaut —
+Kasse-Modul + TSE-Kern + Lager + Kassenmaske + Rechnungszahlung + Storno/
+Kassensturz + Beleg-TSE + Ausfallbetrieb + DSFinV-K + ELSTER + Go-Live-
+Doku. Offen nur Hardware-abhaengige Punkte: echte Swissbit-TSE, echtes
+EC-Terminal, Serverumzug. Siehe CHANGELOG 0.20.0 + KASSENSYSTEM-GOLIVE.md).
 Grundlage:
 Handout des externen Beraters + eigene Prüfung des Bestandes +
 Nutzer-Entscheidungen vom 28.12.2026. Das Handout ist Richtung, kein
@@ -273,8 +276,22 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   TSE-Ausfall, Neustart während Transaktion, zwei gleichzeitige Benutzer,
   Serverumzug-Simulation) plus EC-Terminal-Abbruch/Offline und
   Hardware-TSE-Ausfall.
+  — **TEILWEISE ERLEDIGT (Rev. 4):** Die Test-Suite (`test/kasse.test.ts`,
+  28 Faelle + Gesamt 214) deckt ab: Normalverkauf+TSE, TSE-Fehler,
+  Neustart-Wiederherstellung, Storno/Teilrueckerstattung, Kassensturz,
+  Tagesabschluss, EC-Verkauf/Zahlung/Offline, Rechnungszahlung,
+  Backup/Restore, Ausfallbetrieb, DSFinV-K, ELSTER. Offen fuer
+  Hardware: zwei gleichzeitige Benutzer (Lasttest), Serverumzug-
+  Simulation, echte Hardware-TSE (Swissbit).
 - 5.2 Backup/Wiederherstellung mit SQLite-kompatibler Methode (WAL).
+  — **ERLEDIGT (Rev. 4):** `scripts/backup.ps1` (WAL-Checkpoint TRUNCATE
+  vor der Kopie; Postgres: pg_dump --clean --if-exists idempotent) +
+  `scripts/restore.ps1` (Postgres in Ziel-DB fuer Restore-Test, SQLite
+  Dateikopie). `BACKUP_DIR`/`erinnerung_backup_tage` + Hinwise-Pruefung.
 - 5.3 Go-Live-Checkliste + Verfahrensdokumentation (ggf. vereinfacht).
+  — **ERLEDIGT (Rev. 4):** `docs/KASSENSYSTEM-GOLIVE.md` — vereinfachte
+  Verfahrensdokumentation + Go-Live-Checkliste (Hardware/TSE, Migration,
+  Funktionstest, Backup, Rechtliches) + bekannte Einschraenkungen.
 
 ## Querschnittsregeln
 
