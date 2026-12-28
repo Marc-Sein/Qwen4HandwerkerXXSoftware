@@ -153,6 +153,17 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   `test/kasse.test.ts` + `test/kassenbuch.test.ts`.
 - 1.8 Beleg-PDF (ohne TSE-Felder) + Druck über das Druck-Modul;
   **E-Rechnung-Option für B2B-Kunden** (nutzt das Export-Modul).
+  — **ERLEDIGT (Rev. 4):** `baueKassenbelegPdf` im Druck-Modul
+  (Firmenkopf, Beleg-Daten, Positionen, Summen, Zahlungsart — bewusst
+  ohne TSE-Rohdaten, die folgen mit Phase 2.4) + Routen
+  `GET /api/druck/kasse/:id/pdf` und `POST /api/druck/kasse/:id/drucken`
+  (Druckziel-Interface, Audit `KASSENBELEG_GEDRUCKT`). UI: Beleg-Button
+  (PDF) bei abgeschlossenen Vorgängen. E-Rechnung-Option: die
+  Rechnungs-E-Rechnung gibt es bereits (`/api/export/rechnungen/:id/
+  e-rechnung` + `/api/export/zugferd/:id`); Kassen-Verkaeufe mit
+  Rechnungsbezug (1.5) koennen sie nutzen. Eigene B2B-/VUID-Kennzeichnung
+  im Kundenstamm bleibt Ausbaustufe (der Kunde hat aktuell kein
+  VUID-Feld). Tests in `test/kasse.test.ts` (+1).
 - 1.9 Basis-Tagesabschluss: Summen je Zahlungsart, Vorgangsliste.
   — **ERLEDIGT (Rev. 4):** `holeTagesabschluss` (Service) + Route
   `GET /api/kasse/tagesabschluss?von=&bis=` (Default: heute): Summen je

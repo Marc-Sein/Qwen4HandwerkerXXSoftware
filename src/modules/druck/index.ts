@@ -14,6 +14,7 @@ import manifest from "./module.json" with { type: "json" };
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { Db } from "../../kernel/db/driver.js";
 import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { holeFirmendaten } from "../../kernel/settings/service.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -37,7 +38,8 @@ function registerSchriften(doc: PDFKit.PDFDocument): void {
 export type DruckDokument =
   | { art: "MAHNUNG"; mahnungId: number; dateiname: string; pdf: () => Promise<Buffer> }
   | { art: "RECHNUNG"; rechnungId: number; dateiname: string; pdf: () => Promise<Buffer> }
-  | { art: "GUTSCHRIFT"; gutschriftId: number; dateiname: string; pdf: () => Promise<Buffer> };
+  | { art: "GUTSCHRIFT"; gutschriftId: number; dateiname: string; pdf: () => Promise<Buffer> }
+  | { art: "KASSENBELEG"; kasseVorgangId: number; dateiname: string; pdf: () => Promise<Buffer> };
 
 export interface DruckErgebnis {
   ok: boolean;
@@ -516,6 +518,159 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
 }
 
 /**
+ * Kassenbeleg als PDF (Plan 1.8) — einfacher Beleg fuer einen
+ * abgeschlossenen Kassen-Vorgang. Bewusst OHNE TSE-Rohdaten (Signatur-
+ * Details folgen in Phase 2.4, wenn die DSFinV-K-Pruefung steht); nur
+ * Firmenkopf, Beleg-Daten, Positionen, Summen und Zahlungsart.
+ */
+export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buffer | null> {
+  const vorgang = await db.one<{
+    id: number;
+    uuid: string;
+    status: string;
+    netto: number | string;
+    ust: number | string;
+    brutto: number | string;
+    waehrung: string;
+    zahlungsart: string;
+    erstellt_am: string;
+    finalisiert_am: string | null;
+    kunde_id: number | null;
+    kunde_vorname: string | null;
+    kunde_nachname: string | null;
+  }>(
+    `SELECT v.id, v.uuid, v.status, v.netto, v.ust, v.brutto, v.waehrung, v.zahlungsart,
+            v.erstellt_am, v.finalisiert_am, v.kunde_id,
+            k.vorname AS kunde_vorname, k.nachname AS kunde_nachname
+       FROM kasse_vorgang v LEFT JOIN kunde k ON k.id = v.kunde_id
+      WHERE v.id = ${placeholderAt(db.dialect, 1)}`,
+    [vorgangId],
+  );
+  if (!vorgang) return null;
+  const positionen = await db.all<{ bezeichnung: string; menge: number; einzelpreis: number; ust_satz: number }>(
+    `SELECT bezeichnung, menge, einzelpreis, ust_satz FROM kasse_position
+      WHERE vorgang_id = ${placeholderAt(db.dialect, 1)} ORDER BY id`,
+    [vorgangId],
+  );
+  const zahlungen = await db.all<{ art: string; betrag: number | string }>(
+    `SELECT art, betrag FROM kasse_zahlung WHERE vorgang_id = ${placeholderAt(db.dialect, 1)} ORDER BY id`,
+    [vorgangId],
+  );
+  const firma = await holeFirmendaten(db);
+
+  const chunks: Buffer[] = [];
+  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  registerSchriften(doc);
+  doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+  const fertig = new Promise<Buffer>((resolve, reject) => {
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+  });
+
+  const mm = 2.83465;
+  const SEITE_BREITE = 595.28;
+
+  // Firmenkopf (wie Rechnung): Name + Adresse mittig.
+  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), 0, 18 * mm, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  doc.fontSize(9).font("Helvetica");
+  doc.text(String(firma.strasse ?? ""), 0, doc.y + 2, { width: SEITE_BREITE, align: "center" });
+  doc.text(`${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(), 0, doc.y + 1, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  const kontakt = [String(firma.telefon ?? ""), String(firma.email ?? "")].filter(Boolean).join(" · ");
+  if (kontakt) doc.text(kontakt, 0, doc.y + 1, { width: SEITE_BREITE, align: "center" });
+
+  // Titel + Beleg-Daten.
+  doc.y = 70 * mm;
+  doc.fontSize(12).font("Helvetica-Bold");
+  doc.text("Kassenbeleg", 0, doc.y, { width: SEITE_BREITE, align: "center" });
+  doc.y += 6;
+  doc.fontSize(9).font("Helvetica");
+  const zeit = String(vorgang.finalisiert_am ?? vorgang.erstellt_am ?? "");
+  const datumUhr = zeit ? `${isoZuDe(zeit.slice(0, 10))} ${zeit.slice(11, 16)} Uhr` : "";
+  const kundeName = [String(vorgang.kunde_vorname ?? ""), String(vorgang.kunde_nachname ?? "")]
+    .filter(Boolean)
+    .join(" ");
+  const meta = [
+    `Beleg-Nr.: ${String(vorgang.uuid).slice(0, 8)}`,
+    datumUhr ? `Datum: ${datumUhr}` : "",
+    kundeName ? `Kunde: ${kundeName}` : "",
+  ].filter(Boolean);
+  doc.text(meta.join("\n"), 0, doc.y, { width: SEITE_BREITE, align: "center" });
+  doc.moveDown(1);
+
+  // Positionen.
+  doc.fontSize(9).font("Helvetica-Bold");
+  const spalten = { text: 50, menge: 320, preis: 380, summe: 460 };
+  const kopfY = doc.y;
+  doc.text("Artikel", spalten.text, kopfY);
+  doc.text("Menge", spalten.menge, kopfY, { width: 50, align: "right" });
+  doc.text("Einzelpreis", spalten.preis, kopfY, { width: 70, align: "right" });
+  doc.text("Summe", spalten.summe, kopfY, { width: 80, align: "right" });
+  doc.moveTo(spalten.text, kopfY + 12).lineTo(spalten.summe + 80, kopfY + 12).stroke();
+  doc.font("Helvetica");
+  doc.y = kopfY + 16;
+  for (const p of positionen) {
+    const summe = p.menge * p.einzelpreis * (1 + p.ust_satz / 100);
+    const y = doc.y;
+    doc.text(String(p.bezeichnung), spalten.text, y, { width: 260 });
+    doc.text(deZahl(p.menge), spalten.menge, y, { width: 50, align: "right" });
+    doc.text(deZahl(p.einzelpreis * (1 + p.ust_satz / 100)), spalten.preis, y, { width: 70, align: "right" });
+    doc.text(deZahl(summe), spalten.summe, y, { width: 80, align: "right" });
+    doc.y = y + 14;
+  }
+  doc.moveTo(spalten.text, doc.y - 6).lineTo(spalten.summe + 80, doc.y - 6).stroke();
+  doc.y += 8;
+
+  // Summen.
+  doc.fontSize(9).font("Helvetica");
+  doc.text(`Netto: ${deZahl(Number(vorgang.netto))} ${String(vorgang.waehrung)}`, 0, doc.y, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  doc.text(`Umsatzsteuer: ${deZahl(Number(vorgang.ust))} ${String(vorgang.waehrung)}`, 0, doc.y, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  doc.font("Helvetica-Bold").text(`Gesamt: ${deZahl(Number(vorgang.brutto))} ${String(vorgang.waehrung)}`, 0, doc.y, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  doc.font("Helvetica");
+
+  // Zahlung.
+  const zahlArtDe: Record<string, string> = {
+    BAR: "Bar",
+    EC: "EC-Karte",
+    UEBERWEISUNG: "Ueberweisung",
+    SONSTIG: "Sonstige",
+  };
+  doc.moveDown(0.5);
+  for (const z of zahlungen) {
+    doc.text(
+      `Zahlung: ${zahlArtDe[z.art] ?? z.art} — ${deZahl(Number(z.betrag))} ${String(vorgang.waehrung)}`,
+      0,
+      doc.y,
+      { width: SEITE_BREITE, align: "center" },
+    );
+  }
+
+  // Fuszeile (ohne TSE-Rohdaten — nur Hinweis).
+  doc.fontSize(8).fillColor("#666666").text(
+    `${String(firma.name ?? "")} — Kassenbeleg mit HandwerksPro (TSE-signiert)`,
+    0,
+    268 * mm,
+    { width: SEITE_BREITE, align: "center" },
+  );
+  doc.end();
+  return fertig;
+}
+
+/**
  * Consumer: verarbeitet Wartungs-/Fehler-Auftraege (Retry bis 3 Versuche,
  * Statusprotokoll laut Plan Kap. 6 "Drucker nicht erreichbar").
  */
@@ -771,6 +926,42 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
       benutzer: req.benutzer?.name ?? "unbekannt",
       aktion: "GUTSCHRIFT_GEDRUCKT",
       objekt: `gutschrift:${id} ziel:${ziel.name} ok:${ergebnis.ok}`,
+    });
+    return ergebnis;
+  });
+
+  // ---- Kassenbeleg als PDF (Plan 1.8) ----
+  app.get("/api/druck/kasse/:id/pdf", async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const pdf = await baueKassenbelegPdf(db, id);
+    if (!pdf) return reply.code(404).send({ fehler: "Kassen-Vorgang nicht gefunden" });
+    return reply
+      .header("content-type", "application/pdf")
+      .header("content-disposition", `attachment; filename="kassenbeleg-${id}.pdf"`)
+      .send(pdf);
+  });
+
+  // ---- Kassenbeleg direkt an den Drucker uebergeben (Papier) ----
+  app.post("/api/druck/kasse/:id/drucken", async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const ziel = await zielAusgebung();
+    const dokument: DruckDokument = {
+      art: "KASSENBELEG",
+      kasseVorgangId: id,
+      dateiname: `kassenbeleg-${id}.pdf`,
+      pdf: () => baueKassenbelegPdf(db, id) as Promise<Buffer>,
+    };
+    const ergebnis = await ziel.drucke(dokument);
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "KASSENBELEG_GEDRUCKT",
+      objekt: `kasse_vorgang:${id} ziel:${ziel.name} ok:${ergebnis.ok}`,
     });
     return ergebnis;
   });

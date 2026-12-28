@@ -87,6 +87,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Gesamt (Netto/USt/Brutto) und Abbruch-/Storno-Kennzahlen. UI:
   "Tagesabschluss (heute)"-Karte in der Kassenmaske. Tests +2.
   Gesamtsuite: 205 Tests.
+- **Kassenbeleg-PDF + Druck (Plan 1.8):** `baueKassenbelegPdf` im
+  Druck-Modul (Firmenkopf, Beleg-Daten, Positionen, Summen, Zahlungsart —
+  ohne TSE-Rohdaten) + Routen `GET /api/druck/kasse/:id/pdf` und
+  `POST /api/druck/kasse/:id/drucken` (Druckziel-Interface + Audit
+  `KASSENBELEG_GEDRUCKT`). UI: Beleg-Button (PDF) bei abgeschlossenen
+  Kassen-Vorgängen. Die Rechnungs-E-Rechnung (`/api/export/rechnungen/
+  :id/e-rechnung`) steht fuer Kassen-Verkaeufe mit Rechnungsbezug bereit.
+  Tests +1. Gesamtsuite: 206 Tests.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und

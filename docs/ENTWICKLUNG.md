@@ -232,6 +232,8 @@ Frontend spricht dieselben REST-Endpunkte wie nachstehend.
 | GET | `/api/druck/rechnung/:id/pdf` | Rechnung als PDF (pdfkit) | angemeldet |
 | GET | `/api/druck/mahnung/:id/pdf` | Mahnung als PDF (Stufe, Frist, eingefrorener Text) | angemeldet |
 | GET | `/api/druck/gutschrift/:id/pdf` | Gutschrift als PDF | angemeldet |
+| GET | `/api/druck/kasse/:id/pdf` | Kassenbeleg als PDF (ohne TSE-Rohdaten) | angemeldet |
+| POST | `/api/druck/kasse/:id/drucken` | Kassenbeleg an das Druckziel uebergeben | ADMIN |
 | POST | `/api/druck/arbeiten` | Druckwarteschlange abarbeiten (Retry bis 3 Versuche, Ziel via `DRUCK_AUSGABE`) | ADMIN |
 | GET | `/api/buchhaltung/zuordnungen` | Zuordnungen listen (Vorschläge zuerst, mit Rechnungs-/Zahlungsbezug) | angemeldet |
 | GET | `/api/ki/tools` | Kernel-Tool-Definitionen + aktiver LLM-Provider | angemeldet |

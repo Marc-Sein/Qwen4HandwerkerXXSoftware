@@ -6,6 +6,7 @@ import {
   CreditCard,
   Landmark,
   Plus,
+  Printer,
   ReceiptText,
   Search,
   ShoppingCart,
@@ -598,6 +599,18 @@ export default function KasseView({ admin }: AnsichtProps) {
                   <span className="flex-none text-[14px] font-semibold tabular-nums">
                     {money(v.brutto)}
                   </span>
+                  {v.status === "ABGESCHLOSSEN" && (
+                    <a
+                      href={`/api/druck/kasse/${v.id}/pdf`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Kassenbeleg"
+                      title="Kassenbeleg (PDF)"
+                      className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-accent"
+                    >
+                      <Printer size={15} />
+                    </a>
+                  )}
                   {admin && (v.status === "OFFEN" || v.status === "TSE_GESTARTET") && (
                     <button
                       onClick={() => abbrechen(v.id)}

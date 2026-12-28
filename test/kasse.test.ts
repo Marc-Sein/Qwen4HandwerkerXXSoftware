@@ -548,4 +548,41 @@ describe("Kasse (Stub-TSE)", () => {
     expect(resultat.brutto).toBe(0);
     expect(resultat.jeZahlungsart).toHaveLength(4);
   });
+
+  // ---- Kassenbeleg-PDF (Plan 1.8) ----
+
+  it("Kassenbeleg-PDF => Download (application/pdf)", async () => {
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "Beleg-Test", menge: 1, einzelpreis: 20, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 23.8 }],
+      },
+    });
+    const { id } = anlage.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+
+    const pdf = await app.inject({
+      method: "GET",
+      url: `/api/druck/kasse/${id}/pdf`,
+      headers: { cookie },
+    });
+    expect(pdf.statusCode).toBe(200);
+    expect(String(pdf.headers["content-type"])).toContain("application/pdf");
+
+    // Unbekannter Vorgang => 404.
+    const fehlt = await app.inject({
+      method: "GET",
+      url: "/api/druck/kasse/99999/pdf",
+      headers: { cookie },
+    });
+    expect(fehlt.statusCode).toBe(404);
+  });
 });
