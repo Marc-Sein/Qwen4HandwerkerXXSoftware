@@ -38,6 +38,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   `KASSE_EINTRAG_ANGELEGT`/`KASSE_EINTRAG_GELOESCHT`. Frontend-Ansicht
   „Kassenbuch" unter Finanzen (Einnahmen/Ausgaben/Kassenstand, Anlegen für
   ADMIN). Tests: `test/kassenbuch.test.ts` (6).
+- **Kassenbuch-Monatsende** (Steuerberater-Export): `GET /api/kassenbuch/pdf?monat=JJJJ-MM`
+  erzeugt das Kassenbuch als PDF — chronologische Einträge, Perioden-Summen und
+  Kassenstand per Monatsende — zum Download; `POST /api/kassenbuch/drucken?monat=`
+  legt dieselbe PDF in den Ausgabeordner (Papier-Weg). Frontend: „Monatsende"-Knopf
+  in der Kassenbuch-Ansicht mit Monatswahl; Versand per E-Mail an die neue
+  `steuerberater_email`-Einstellung oder als Papier an den Drucker (derselbe
+  Druckauswahl-Dialog wie bei Rechnung/Mahnung). Tests ergänzt in
+  `test/kassenbuch.test.ts` (insgesamt 7).
 - **Integrations-Ketten-Test** (REVIEW-MEMO §6.1 „Integration vor Funktionen"):
   `test/kette.test.ts` prüft die komplette Kette Kalender → Zeiterfassung →
   Rechnung → Zahlung → Mahnwesen → Kundenakte → Dashboard in einem Test —

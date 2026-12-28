@@ -105,6 +105,8 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
     "Sehr geehrte Damen und Herren,\n\n3. Mahnung: die Rechnung {nummer} über {betrag} ist seit {tage} Tagen überfällig. Wir behalten uns das Mahnverfahren vor. Zahlung bis {frist_ab}.\n\n{firma}",
   // E-Mail des Mahnungsanwalts — „Fall für Anwalt" aus dem Mahnwesen geht dorthin.
   mahnanwalt_email: "",
+  // E-Mail des Steuerberaters — der Kassenbuch-Monatsexport geht dorthin.
+  steuerberater_email: "",
   "modul.kunden.aktiv": "1",
   "modul.einstellungen.aktiv": "1",
   // --- Druck / NAS / Backups ---

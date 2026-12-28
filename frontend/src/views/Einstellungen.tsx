@@ -133,10 +133,11 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             email_smtp_host: "SMTP-Host",
             email_smtp_user: "SMTP-Benutzer",
             email_smtp_pass: "SMTP-Passwort",
+            steuerberater_email: "Steuerberater E-Mail",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Zugangsdaten direkt hier eintippen — keine .env nötig."
+          hinweis="Zugangsdaten direkt hier eintippen — keine .env nötig. Die Steuerberater-Adresse bekommt den Kassenbuch-Monatsexport."
         />
       </Abschnitt>
 

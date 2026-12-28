@@ -2,12 +2,15 @@
  * Kassenbuch-Tests (Plan Kap. 14): Barzahlungen als eigenes Buchungsmodul.
  * Prueft: Anlegen (Einnahme/Ausgabe), Summen, Filter, Validierung,
  * Zuordnung zur Rechnung + Loesch-Sperre, Dashboard-/Euer-Integration
- * (eine Quelle der Wahrheit), Audit-Spur, Rollen-Gate.
+ * (eine Quelle der Wahrheit), Audit-Spur, Monatsende-PDF/Papier, Rollen-Gate.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin, cookieAusAntwort } from "./helpers";
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
 
 function isoInTagen(tagen: number): string {
   const d = new Date(Date.now() + tagen * 86_400_000);
@@ -241,6 +244,72 @@ describe("Modul Kassenbuch", () => {
     const csv = String(euer.body);
     expect(csv).toContain(`${monat};100,00;40,00;60,00`);
     expect(csv).toContain("Gesamt;100,00;40,00;60,00");
+  });
+
+  it("Monatsende: Kassenbuch-PDF (Download) und Papier-Ausgabe", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/api/kassenbuch",
+      headers: { cookie },
+      payload: { buchungsdatum: isoInTagen(0), betrag: 100, empfaenger: "Bar" },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/api/kassenbuch",
+      headers: { cookie },
+      payload: { buchungsdatum: isoInTagen(0), betrag: -25, zweck: "Porto bar" },
+    });
+
+    const monat = isoInTagen(0).slice(0, 7);
+    const pdf = await app.inject({
+      method: "GET",
+      url: `/api/kassenbuch/pdf?monat=${monat}`,
+      headers: { cookie },
+    });
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.headers["content-type"]).toContain("application/pdf");
+    expect(String(pdf.body.slice(0, 5))).toBe("%PDF-");
+    expect(String(pdf.headers["content-disposition"])).toContain(`Kassenbuch_${monat}.pdf`);
+
+    // Ohne Monatsangabe: laufender Monat
+    const ohneAngabe = await app.inject({
+      method: "GET",
+      url: "/api/kassenbuch/pdf",
+      headers: { cookie },
+    });
+    expect(ohneAngabe.statusCode).toBe(200);
+
+    // Ungueltiger Monat: 400
+    const schrott = await app.inject({
+      method: "GET",
+      url: "/api/kassenbuch/pdf?monat=2026-13",
+      headers: { cookie },
+    });
+    expect(schrott.statusCode).toBe(400);
+
+    // Papier-Weg: PDF landet im Ausgabeordner (Testordner via env)
+    const ordner = path.join(os.tmpdir(), `kasse-test-${Date.now()}`);
+    process.env.DRUCK_AUSGABE = ordner;
+    try {
+      const gedruckt = await app.inject({
+        method: "POST",
+        url: `/api/kassenbuch/drucken?monat=${monat}`,
+        headers: { cookie },
+        payload: {},
+      });
+      expect(gedruckt.statusCode).toBe(200);
+      const r = gedruckt.json();
+      expect(r.ok).toBe(true);
+      const dateien = await fs.readdir(ordner);
+      expect(dateien).toContain(`Kassenbuch_${monat}.pdf`);
+
+      const audit = await app.inject({ method: "GET", url: "/api/audit", headers: { cookie } });
+      expect(audit.statusCode).toBe(200);
+      const aktionen = (audit.json() as Array<{ aktion: string }>).map((a) => a.aktion);
+      expect(aktionen).toContain("KASSENBUCH_GEDRUCKT");
+    } finally {
+      delete process.env.DRUCK_AUSGABE;
+    }
   });
 
   it("NUR_LESEN darf lesen, nicht schreiben", async () => {

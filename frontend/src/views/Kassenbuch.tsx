@@ -1,9 +1,9 @@
 /** Kassenbuch — Barzahlungen: Einnahmen (plus) und Ausgaben (minus). */
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, Wallet } from "lucide-react";
-import { api } from "../api";
+import { CalendarDays, Plus, Trash2, Wallet } from "lucide-react";
+import { api, ladeBase64 } from "../api";
 import { datum, money } from "../format";
-import { Button, Karte, Leerzustand, Skeleton, useToast } from "../ui";
+import { Button, DruckauswahlDialog, Karte, Leerzustand, Skeleton, useToast } from "../ui";
 import type { AnsichtProps } from "./types";
 
 interface KassenEintrag {
@@ -22,6 +22,15 @@ interface KassenAntwort {
   kassenstand: number;
 }
 
+/** "2026-12" → "Dezember 2026" — für Titel und Betreffzeilen. */
+function monatLabel(monat: string): string {
+  const [jahr, m] = monat.split("-").map(Number);
+  if (!jahr || !m || m < 1 || m > 12) return monat;
+  return new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" }).format(
+    new Date(jahr, m - 1, 1),
+  );
+}
+
 export default function KassenbuchView({ admin }: AnsichtProps) {
   const [daten, setDaten] = useState<KassenAntwort | null>(null);
   const toast = useToast();
@@ -32,9 +41,20 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
   const [zweckNeu, setZweckNeu] = useState("");
   const [speichert, Speichert] = useState(false);
 
+  const [steuerberaterEmail, setSteuerberaterEmail] = useState("");
+  const [monatsOffen, setMonatsOffen] = useState(false);
+  const [monat, setMonat] = useState(() => new Date().toISOString().slice(0, 7));
+  const [versandLade, setVersandLade] = useState(false);
+
   const laden = useCallback(() => {
-    api<KassenAntwort>("/api/kassenbuch")
-      .then(setDaten)
+    Promise.all([
+      api<KassenAntwort>("/api/kassenbuch"),
+      api<Record<string, string>>("/api/einstellungen"),
+    ])
+      .then(([kassen, einst]) => {
+        setDaten(kassen);
+        setSteuerberaterEmail(String(einst.steuerberater_email ?? "").trim());
+      })
       .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
   }, [toast]);
 
@@ -76,6 +96,51 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
     }
   }
 
+  /** Monatsende: Kassenbuch per E-Mail als PDF an den Steuerberater (mit Anhang). */
+  async function monatsendePerEmail() {
+    if (!steuerberaterEmail) {
+      toast("Keine Steuerberater-E-Mail konfiguriert (Einstellungen → E-Mail).", true);
+      return;
+    }
+    setVersandLade(true);
+    try {
+      const base64 = await ladeBase64(`/api/kassenbuch/pdf?monat=${monat}`);
+      const betreff = `Kassenbuch ${monatLabel(monat)}`;
+      const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
+        an: steuerberaterEmail,
+        betreff,
+        body: "Kassenbuch im Anhang.",
+      });
+      await api(`/api/email/sendungen/${s.id}/senden`, "POST", {
+        anhaenge: [{ dateiname: `Kassenbuch_${monat}.pdf`, base64 }],
+      });
+      toast(`Kassenbuch ${monatLabel(monat)} per E-Mail an ${steuerberaterEmail} gesendet.`);
+      setMonatsOffen(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
+    } finally {
+      setVersandLade(false);
+    }
+  }
+
+  /** Monatsende: Kassenbuch als Papier an den Drucker übergeben. */
+  async function monatsendePapier() {
+    setVersandLade(true);
+    try {
+      const r = await api<{ ok: boolean; meldung: string }>(
+        `/api/kassenbuch/drucken?monat=${monat}`,
+        "POST",
+        {},
+      );
+      toast(r.ok ? `An Drucker übergeben: ${r.meldung}` : `Drucken fehlgeschlagen: ${r.meldung}`, !r.ok);
+      setMonatsOffen(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Drucken fehlgeschlagen.", true);
+    } finally {
+      setVersandLade(false);
+    }
+  }
+
   const s = daten?.zusammenfassung;
 
   return (
@@ -88,8 +153,9 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
             (Dashboard und EÜR sehen sie mit).
           </p>
         </div>
-        {daten && (
-          <div className="flex gap-4 text-right">
+        <div className="flex flex-wrap items-end gap-4">
+          {daten && (
+            <div className="flex gap-4 text-right">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Einnahmen</div>
               <div className="text-[15px] font-semibold text-success">{money(s?.einnahmen)}</div>
@@ -102,8 +168,12 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Kassenstand</div>
               <div className="text-[15px] font-semibold">{money(daten.kassenstand)}</div>
             </div>
-          </div>
-        )}
+            </div>
+          )}
+          <Button icon={CalendarDays} onClick={() => setMonatsOffen(true)}>
+            Monatsende
+          </Button>
+        </div>
       </div>
 
       {admin && (
@@ -224,6 +294,34 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
           </ul>
         )}
       </Karte>
+
+      {/* Monatsende: Kassenbuch als PDF an den Steuerberater oder als Papier an den Drucker. */}
+      <DruckauswahlDialog
+        offen={monatsOffen}
+        onSchliessen={() => setMonatsOffen(false)}
+        titel={`Kassenbuch ${monatLabel(monat)}`}
+        text={
+          <div className="flex flex-col gap-3">
+            <p>
+              Kassenbuch für diesen Monat — per E-Mail an{" "}
+              {steuerberaterEmail || "(keine Steuerberater-E-Mail konfiguriert)"} senden oder als
+              Papier an den Drucker übergeben.
+            </p>
+            <label className="flex flex-col gap-1 text-[12px] text-muted">
+              Monat
+              <input
+                type="month"
+                value={monat}
+                onChange={(e) => setMonat(e.target.value)}
+                className="rounded-xl border border-white/10 bg-surface-soft px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+              />
+            </label>
+          </div>
+        }
+        lade={versandLade}
+        onPdfEmail={monatsendePerEmail}
+        onPapier={monatsendePapier}
+      />
     </div>
   );
 }
