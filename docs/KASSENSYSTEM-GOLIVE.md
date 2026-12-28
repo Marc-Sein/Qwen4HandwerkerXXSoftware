@@ -1,8 +1,9 @@
 # HandwerksPro — KassenSystem: Go-Live-Checkliste & Verfahrensdokumentation
 
-Stand: Rev. 4 (KASSENSYSTEM-PLAN Phase 5). Diese Dokumentation ist die
-vereinfachte Verfahrensdokumentation (Verfahrenshandbuch) fuer die
-Elektronische Aufzeichnungssysteme (Kasse) nach KassenSichV / § 146a AO.
+Stand: Rev. 5 (KASSENSYSTEM-PLAN Phase 5 + Ausbaustufen). Diese
+Dokumentation ist die vereinfachte Verfahrensdokumentation (Verfahrenshandbuch)
+fuer die Elektronische Aufzeichnungssysteme (Kasse) nach KassenSichV /
+§ 146a AO.
 
 ---
 
@@ -98,13 +99,30 @@ Elektronische Aufzeichnungssysteme (Kasse) nach KassenSichV / § 146a AO.
 
 ## 4. Bekannte Einschraenkungen (erster Schliff)
 - **Stub-TSE** ist nicht zertifiziert — fuer den Produktivbetrieb echte
-  Swissbit-TSE konfigurieren.
-- **Storno ohne eigene TSE-Transaktion** (strict KassenSichV): der Storno
-  bezieht sich auf den TSE-signierten Ursprung; eine eigene Storno-TSE-
-  Transaktion ist eine Ausbaustufe.
-- **Ausfallbeginn/-ende** als eigene Zeiträume: Ausbaustufe (derzeit
-  betroffene Vorgaenge + Live-TSE-Status).
-- **EC-Terminal** ist ein Stub, bis ein echtes Geraet benannt wird.
+  Swissbit-TSE konfigurieren (`tse_anbieter=swissbit-middleware` +
+  `tse_middleware_url` + `tse_client_id` + `tse_guid`; der TCP-Client
+  `SwissbitMiddlewareTseService` ist bereits gebaut, nur Hardware fehlt).
+- **EC-Terminal** ist ein Stub (`StubZahlungsterminalService`), bis ein
+  echtes Geraet benannt ist. Die Schnittstelle `ZahlungsterminalService`
+  steht; echte Geraete (Ingenico/Verifone/SUMUP ueber LAN/USB) folgen als
+  weitere Implementierungen.
 - **Kleinunternehmer** (§ 19 UStG): DSFinV-K-Export haelt sich an die
   konfigurierten USt-Saetze; eine eigene Kleinunternehmer-Logik ist
   eine Ausbaustufe.
+
+## 5. Erledigte Ausbaustufen (Rev. 5)
+- **Storno mit eigener TSE-Transaktion** (Phase 3.1, strikte KassenSichV):
+  jeder Storno laeuft ueber eine eigene TSE-Transaktion; bei TSE-Fehler
+  Rollback (Route 502). Ausfall-Zeitraum wird beim Storno erfasst.
+- **Ausfall-Zeiträume** (Phase 2.5): Tabelle `kasse_ausfall` dokumentiert
+  TSE-Ausfall-Zeiträume automatisch (Oeffnen bei TSE-Fehler, Schliessen bei
+  naechstem erfolgreichen TSE-Vorgang). Route
+  `GET /api/kasse/ausfall/zeiträume` + Anzeige in der Kassenmaske.
+- **Kunden VUID / B2B** (Rev. 5): `vuid`-Feld (USt-IdNr.) mit
+  Normalisierung, Suche `?vuid=`, B2B-Badge in der Kundenliste.
+- **ELSTER Anschaffung/Ausserbetriebnahme** (Phase 4.3): eigene Felder im
+  Datblatt (`anschaffungDatum`, `ausserbetriebnahmeDatum`) +
+  Eingabefelder in "Kasse & TSE".
+- **Haertung** (Phase 5.1): Lasttest zwei gleichzeitige Benutzer
+  (parallele Finalisierung, eindeutige TSE-Nummern) +
+  Serverumzug-Simulation (`test/serverumzug.test.ts`).
