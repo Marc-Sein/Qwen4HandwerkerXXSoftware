@@ -30,6 +30,8 @@ interface OffeneRechnungZeile {
   brutto: number;
   faellig: string;
   zugeordnet: number;
+  /** Finalisierte Gutschriften (0.19.0) mindern die offene Summe. */
+  gutschriftet: number;
 }
 
 function heuteIso(): string {
@@ -70,13 +72,18 @@ export function registerDashboardModul(app: FastifyInstance, ctx: ModulKontext):
 export async function baueDashboardAggregat(db: Db): Promise<Record<string, unknown>> {
     const heute = heuteIso();
 
-    // Umsatz: finalisierte (nicht stornierte) Rechnungen per Rechnungsdatum
+    // Umsatz: finalisierte (nicht stornierte) Rechnungen per Rechnungsdatum,
+    // abzüglich finalisierter Gutschriften (0.19.0 — eine Quelle der Wahrheit).
     const umsatz = await db.one<{ monat: number; jahr: number }>(
-      `SELECT COALESCE(SUM(CASE WHEN datum >= ${placeholderAt(db.dialect, 1)} THEN brutto END), 0) AS monat,
-              COALESCE(SUM(brutto), 0) AS jahr
-       FROM rechnung
-       WHERE status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT')
-         AND datum >= ${placeholderAt(db.dialect, 2)}`,
+      `SELECT COALESCE(SUM(CASE WHEN r.datum >= ${placeholderAt(db.dialect, 1)}
+                                THEN r.brutto - COALESCE((SELECT SUM(g.brutto) FROM gutschrift g
+                                                           WHERE g.rechnung_id = r.id AND g.status = 'FINALISIERT'), 0)
+                           END), 0) AS monat,
+              COALESCE(SUM(r.brutto - COALESCE((SELECT SUM(g.brutto) FROM gutschrift g
+                                                WHERE g.rechnung_id = r.id AND g.status = 'FINALISIERT'), 0)), 0) AS jahr
+       FROM rechnung r
+       WHERE r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT','KORRIGIERT')
+         AND r.datum >= ${placeholderAt(db.dialect, 2)}`,
       [monatsAnfangIso(), jahresAnfangIso()],
     );
 
@@ -110,14 +117,17 @@ export async function baueDashboardAggregat(db: Db): Promise<Record<string, unkn
       "SELECT COUNT(*) AS anzahl, COALESCE(SUM(brutto), 0) AS summe FROM angebot WHERE status = 'ANGENOMMEN'",
     );
 
-    // Offene (nicht voll bezahlte) finalisierte Rechnungen
+    // Offene (nicht voll bezahlte) finalisierte Rechnungen — offene Summe =
+    // brutto - bestaetigte Zahlungen - finalisierte Gutschriften (0.19.0).
     const offeneZeilen = await db.all<OffeneRechnungZeile>(
       `SELECT r.id, r.nummer, r.kunde_id, r.brutto, r.faellig,
               COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
-                        WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0) AS zugeordnet
+                        WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0) AS zugeordnet,
+              COALESCE((SELECT SUM(g.brutto) FROM gutschrift g
+                        WHERE g.rechnung_id = r.id AND g.status = 'FINALISIERT'), 0) AS gutschriftet
        FROM rechnung r
        WHERE r.nummer IS NOT NULL
-         AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+         AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT')
          AND r.zahlungsstatus <> 'BEZAHLT'`,
     );
 
@@ -128,19 +138,31 @@ export async function baueDashboardAggregat(db: Db): Promise<Record<string, unkn
 
     // Kunden-Salden ueber ALLE finalisierten Rechnungen (auch voll bezahlte),
     // damit ein Kunde nach Zahlung nicht aus der Uebersicht verschwindet.
-    const saldenZeilen = await db.all<{ kunde_id: number; brutto: number; status: string; zugeordnet: number }>(
+    // Offene Summe mindert finalisierte Gutschriften (0.19.0).
+    const saldenZeilen = await db.all<{
+      kunde_id: number;
+      brutto: number;
+      status: string;
+      zugeordnet: number;
+      gutschriftet: number;
+    }>(
       `SELECT r.kunde_id, r.brutto, r.status,
               COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
-                        WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0) AS zugeordnet
+                        WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0) AS zugeordnet,
+              COALESCE((SELECT SUM(g.brutto) FROM gutschrift g
+                        WHERE g.rechnung_id = r.id AND g.status = 'FINALISIERT'), 0) AS gutschriftet
        FROM rechnung r
-       WHERE r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT')`,
+       WHERE r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT','KORRIGIERT')`,
     );
     const saldoByKunde = new Map<number, { offen: number; bezahlt: number }>();
     for (const zeile of saldenZeilen) {
       const saldo = saldoByKunde.get(zeile.kunde_id) ?? { offen: 0, bezahlt: 0 };
       saldo.bezahlt += Number(zeile.zugeordnet);
       if (zeile.status !== "BEZAHLT") {
-        saldo.offen += Math.max(0, Number(zeile.brutto) - Number(zeile.zugeordnet));
+        saldo.offen += Math.max(
+          0,
+          Number(zeile.brutto) - Number(zeile.zugeordnet) - Number(zeile.gutschriftet),
+        );
       }
       saldoByKunde.set(zeile.kunde_id, saldo);
     }
@@ -152,7 +174,9 @@ export async function baueDashboardAggregat(db: Db): Promise<Record<string, unkn
     const faelligBaldListe: Array<Record<string, unknown>> = [];
 
     for (const zeile of offeneZeilen) {
-      const offen = rund2(Math.max(0, zeile.brutto - zeile.zugeordnet));
+      const offen = rund2(
+        Math.max(0, Number(zeile.brutto) - Number(zeile.zugeordnet) - Number(zeile.gutschriftet)),
+      );
       offenerBetrag += offen;
 
       const basis = {
@@ -161,6 +185,7 @@ export async function baueDashboardAggregat(db: Db): Promise<Record<string, unkn
         kunde: kundenNamen.get(zeile.kunde_id) ?? `Kunde ${zeile.kunde_id}`,
         brutto: zeile.brutto,
         zugeordnet: rund2(zeile.zugeordnet),
+        gutschriftet: rund2(zeile.gutschriftet),
         offen,
         faellig: zeile.faellig,
       };

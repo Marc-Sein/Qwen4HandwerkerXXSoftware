@@ -14,6 +14,8 @@ export interface eingehendeMail {
   betreff: string;
   empfangenAm: string;
   bodyText: string;
+  /** Anhänge (z. B. E-Rechnungen als ZUGFeRD-PDF oder XML im Email-Anhang). */
+  anhaenge?: MailAnhang[];
 }
 
 export interface MailQuelle {
@@ -61,12 +63,19 @@ export function imapMailQuelle(cfg: { host: string; user: string; pass: string; 
         await client.mailboxOpen(ordner);
         for await (const msg of client.fetch("1:*", { envelope: true, source: true })) {
           const parsed = await simpleParser(msg.source as Buffer);
+          const anhaenge: MailAnhang[] = (parsed.attachments ?? [])
+            .map((anhang) => ({
+              dateiname: String(anhang.filename ?? ""),
+              inhalt: anhang.content as Buffer,
+            }))
+            .filter((anhang) => anhang.dateiname.length > 0);
           ergebnis.push({
             externeId: `${ordner}:${msg.uid ?? msg.seq}`,
             von: parsed.from?.value?.map((teil) => teil.address ?? "").join(", ") ?? "",
             betreff: parsed.subject ?? "",
             empfangenAm: (parsed.date ?? new Date()).toISOString(),
             bodyText: parsed.text ?? "",
+            anhaenge,
           });
         }
         await client.logout();

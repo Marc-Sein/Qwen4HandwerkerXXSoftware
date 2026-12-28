@@ -8,8 +8,10 @@
  * - GET  /api/buchhaltung/bank/status           — Ist die Bank konfiguriert?
  * - POST /api/buchhaltung/bank-import           — Umsaetze direkt von der
  *       Bank holen (FinTS/HBCI ueber npm "fints"; von/bis als ISO-Datum)
+ * - POST /api/buchhaltung/camt-import           — CAMT.052/053-XML (Bank-
+ *       Dateformat) parsen und importieren (regex-basierter Parser, Phase 4)
  *
- * Beide Quellen landen als `zahlung`-Zeilen (Spalte `quelle` = CSV/FINTS) in
+ * Alle Quellen landen als `zahlung`-Zeilen (Spalte `quelle` = CSV/FINTS/CAMT) in
  * derselben Abgleich-Engine:
  *       a) Rechnungsnummer im Verwendungszweck  => AUTO, sofort bestaetigt
  *       b) Betragsgleichheit mit offener Rechnung => AUTO-Vorschlag, Mensch bestaetigt
@@ -28,11 +30,19 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import type { Db } from "../../kernel/db/driver.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
+import { holeEinstellung } from "../../kernel/settings/service.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_buchhaltung.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_buchhaltung_quelle.js";
+import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_buchhaltung_eingangsrechnung.js";
 import type { BankUmsatz } from "./bank/anbindung.js";
 import { erstelleFintsAnbindung } from "./bank/fints.js";
+import { parseCamt } from "./bank/camt.js";
+import {
+  erkenneEingangBeleg,
+  holeZugferdXmlAusPdf,
+  parseZugferd,
+} from "./eingangsrechnung.js";
 
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -246,23 +256,55 @@ async function findeZuordnung(
  * im Event-Payload: GRUEN gibt es erst bei vollstaendiger Bezahlung.
  */
 async function aktualisiereZahlungsstatus(tx: Db, rechnungId: number): Promise<string> {
-  const summen = await tx.one<{ summe: number; brutto: number }>(
+  // Ziel = brutto abzüglich finalisierter Gutschriften (0.19.0): eine
+  // Korrektur nach Finalisierung mindert, was die Rechnung noch fordert.
+  const summen = await tx.one<{ summe: number; ziel: number }>(
     `SELECT COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
                         WHERE z.rechnung_id = ${placeholderAt(tx.dialect, 1)} AND z.bestaetigt = 1), 0) AS summe,
-            r.brutto AS brutto
+            r.brutto
+              - COALESCE((SELECT SUM(g.brutto) FROM gutschrift g
+                          WHERE g.rechnung_id = r.id AND g.status = 'FINALISIERT'), 0) AS ziel
      FROM rechnung r WHERE r.id = ${placeholderAt(tx.dialect, 2)}`,
     [rechnungId, rechnungId],
   );
   if (!summen) return "OFFEN";
+  const zugeordnet = Number(summen.summe ?? 0);
+  const ziel = Number(summen.ziel ?? 0);
   let status = "OFFEN";
-  if (summen.summe >= summen.brutto - 0.005) status = "BEZAHLT";
-  else if (summen.summe > 0) status = "TEILBEZAHLT";
+  if (zugeordnet >= ziel - 0.005) status = "BEZAHLT";
+  else if (zugeordnet > 0) status = "TEILBEZAHLT";
   await tx.run(
     `UPDATE rechnung SET zahlungsstatus = ${placeholderAt(tx.dialect, 1)}
      WHERE id = ${placeholderAt(tx.dialect, 2)}`,
     [status, rechnungId],
   );
   return status;
+}
+
+/**
+ * Erstattungs-Edge-Case (Phase 4): negative Buchung (Rueckzahlung/Ueberzahlung-
+ * Rueckgabe) mit Rechnungsnummer im Zweck => Zielrechnung bestimmen. Findet
+ * auch Rechnung ausserhalb der offenen Liste (z. B. bereits BEZAHLT).
+ */
+async function findeErstattungZiel(tx: Db, zweck: string): Promise<number | null> {
+  const praefixe = [
+    (await holeEinstellung(tx, "praefix_rechnung")).trim() || "HN",
+    (await holeEinstellung(tx, "praefix_angebot")).trim() || "AN",
+    (await holeEinstellung(tx, "praefix_gutschrift")).trim() || "GS",
+  ];
+  const gemustert = praefixe
+    .map((p) => p.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  const muster = new RegExp(`(${gemustert})-(\\d{4})-(\\d{5})`, "i");
+  const treffer = muster.exec(zweck);
+  if (!treffer) return null;
+  const nummer = `${treffer[1]}-${treffer[2]}-${treffer[3]}`;
+  const rechnung = await tx.one<{ id: number; status: string }>(
+    `SELECT id, status FROM rechnung WHERE nummer = ${placeholders(tx.dialect, 1)}`,
+    [nummer],
+  );
+  if (!rechnung || rechnung.status === "ENTWURF") return null;
+  return rechnung.id;
 }
 
 /** Termin-IDs einer Rechnung (fuer das Event-Payload ans Ampelsystem). */
@@ -272,6 +314,61 @@ async function terminIdsVonRechnung(tx: Db, rechnungId: number): Promise<number[
     [rechnungId],
   );
   return zeilen.map((z) => z.termin_id);
+}
+
+/**
+ * Legt eine erkannte Eingangsrechnung an (E-Rechnungs-Empfang, Phase 4).
+ * GoBD: die Original-Bytes bleiben unveraendert als Base64 erhalten; die
+ * erkannten Felder sind Vorschlaege (Status ERKANNT) fuer die manuelle
+ * Pruefung. Genuutz von manuellem Import und Email-Event.
+ */
+async function legeEingangsrechnungAn(
+  db: Db,
+  eingabe: {
+    lieferant: string;
+    nummer: string;
+    datum: string;
+    netto: number;
+    ust: number;
+    brutto: number;
+    waehrung: string;
+    zahlungsreferenz: string;
+    format: string;
+    quelle: string;
+    originalDateiname: string;
+    originalB64: string;
+    wer: string;
+    emailId: number | null;
+  },
+): Promise<number> {
+  const datum = eingabe.datum.length > 0 ? eingabe.datum : new Date().toISOString().slice(0, 10);
+  const inserted = await db.one<{ id: number }>(
+    `INSERT INTO eingangsrechnung (lieferant, nummer, datum, netto, ust, brutto, waehrung,
+                                   zahlungsreferenz, format, status, quelle,
+                                   original_dateiname, original_b64, email_id,
+                                   erstellt_von, erstellt_am)
+     VALUES (${placeholders(db.dialect, 16)})
+     RETURNING id`,
+    [
+      eingabe.lieferant,
+      eingabe.nummer,
+      datum,
+      eingabe.netto,
+      eingabe.ust,
+      eingabe.brutto,
+      eingabe.waehrung,
+      eingabe.zahlungsreferenz,
+      eingabe.format,
+      "ERKANNT",
+      eingabe.quelle,
+      eingabe.originalDateiname,
+      eingabe.originalB64,
+      eingabe.emailId,
+      eingabe.wer,
+      nowIso(),
+    ],
+  );
+  return inserted?.id ?? 0;
 }
 
 /**
@@ -296,15 +393,20 @@ async function importiereUmsaetze(
 
   await db.transaction(async (tx) => {
     // Offene (nicht voll bezahlte) finalisierte Rechnungen fuer den Abgleich.
-    // `offen` = brutto minus bereits bestaetigt zugeordneter Betrag; die
-    // Auto-Zuordnung gleicht den Zahlungsbetrag gegen diese offene Summe ab.
+    // `offen` = brutto minus bestaetigt zugeordneter Betrag minus
+    // finalisierter Gutschriften (0.19.0); die Auto-Zuordnung gleicht den
+    // Zahlungsbetrag gegen diese offene Summe ab. KORRIGIERT (Teil-Gutschrift)
+    // bleibt offen und wird mit der reduzierten Summe abgeglichen.
     const offene = await tx.all<OffeneRechnung>(
       `SELECT r.id, r.nummer, r.brutto,
-              r.brutto - COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
-                                    WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0) AS offen
+              r.brutto
+                - COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
+                            WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0)
+                - COALESCE((SELECT SUM(g.brutto) FROM gutschrift g
+                            WHERE g.rechnung_id = r.id AND g.status = 'FINALISIERT'), 0) AS offen
        FROM rechnung r
        WHERE r.nummer IS NOT NULL
-         AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+         AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT')
          AND r.zahlungsstatus <> 'BEZAHLT'`,
     );
 
@@ -334,6 +436,37 @@ async function importiereUmsaetze(
       );
       const zahlungId = inserted?.id ?? 0;
       importierte.push(zahlungId);
+
+      // Erstattungen/Rueckzahlungen (negativer Betrag, Phase-4-Edge-Case):
+      // Rechnungsnummer im Zweck => negative AUTO-Zuordnung (bestaetigt), die
+      // die zugeordnete Summe mindert; ohne Nummer bleibt die Buchung offen
+      // (der Mensch ordnet sie manuell zu).
+      if (u.betrag < 0) {
+        const erstattungsZiel = await findeErstattungZiel(tx, u.zweck);
+        if (erstattungsZiel !== null) {
+          await tx.run(
+            `INSERT INTO zahlung_zuordnung (zahlung_id, rechnung_id, betrag, art, bestaetigt, bestaetigt_von, bestaetigt_am, erstellt_am)
+             VALUES (${placeholders(db.dialect, 8)})`,
+            [zahlungId, erstattungsZiel, u.betrag, "AUTO", 1, wer, nowIso(), nowIso()],
+          );
+          const ziel = offene.find((r) => r.id === erstattungsZiel);
+          if (ziel) ziel.offen = Number(ziel.offen) - u.betrag; // Erstattung erhoeht die offene Summe
+          const zahlungsstatus = await aktualisiereZahlungsstatus(tx, erstattungsZiel);
+          const terminIds = await terminIdsVonRechnung(tx, erstattungsZiel);
+          await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, {
+            zahlungId,
+            rechnungId: erstattungsZiel,
+            terminIds,
+            zahlungsstatus,
+          });
+          zuordnungen.push({
+            zahlungId,
+            grund: "Erstattung/Rueckzahlung (Rechnungsnummer im Zweck)",
+            bestaetigt: true,
+          });
+        }
+        continue;
+      }
 
       const vorschlag = await findeZuordnung(tx, { betrag: u.betrag, zweck: u.zweck }, offene);
       if (vorschlag) {
@@ -375,7 +508,54 @@ async function importiereUmsaetze(
 // ---------------------------------------------------------------- Routen
 
 export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext): void {
-  const { db, logAudit, einstellung } = ctx;
+  const { db, logAudit, einstellung, events } = ctx;
+
+  // Gutschrift finalisiert (0.19.0): Zahlungsstatus gegen die reduzierte
+  // offene Summe neu berechnen. Abgekoppelt ueber die Outbox — die
+  // Buchhaltung kennt das Gutschrift-Werk nicht direkt (Plan Kap. 3.3).
+  // Voll gutgeschrieben (STORNIERT): der historische Status bleibt stehen —
+  // eine stornierte Rechnung wird nicht als "bezahlt" neu interpretiert.
+  events.subscribe(EVENTS.GUTSCHRIFT_FINALISIERT, async (payload) => {
+    const rechnungId = Number((payload as { rechnungId?: unknown })?.rechnungId);
+    if (!Number.isInteger(rechnungId) || rechnungId <= 0) return;
+    await db.transaction(async (tx) => {
+      const rechnung = await tx.one<{ status: string }>(
+        `SELECT status FROM rechnung WHERE id = ${placeholderAt(tx.dialect, 1)}`,
+        [rechnungId],
+      );
+      if (!rechnung || rechnung.status === "STORNIERT") return;
+      await aktualisiereZahlungsstatus(tx, rechnungId);
+    });
+  });
+
+  // E-Rechnung per Email-Anhang erkannt (Phase 4): Original unveraendert
+  // speichern (GoBD), erkannte Felder als Vorschlag (Status ERKANNT).
+  events.subscribe(EVENTS.E_RECHNUNG_EMPFANGEN, async (payload) => {
+    const p = payload as {
+      emailId?: number;
+      von?: string;
+      dateiname?: string;
+      inhaltB64?: string;
+    };
+    if (typeof p?.inhaltB64 !== "string" || p.inhaltB64.length === 0) return;
+    const inhalt = Buffer.from(p.inhaltB64, "base64");
+    const dateiname = typeof p.dateiname === "string" && p.dateiname.length > 0 ? p.dateiname : "anhang";
+    const format = erkenneEingangBeleg(inhalt, dateiname);
+    if (format === null) return;
+    const xml = format === "ZUGFERD_XML" ? inhalt.toString("utf8") : holeZugferdXmlAusPdf(inhalt);
+    if (xml === null) return;
+    const zugferd = parseZugferd(xml);
+    if (!zugferd) return;
+    await legeEingangsrechnungAn(db, {
+      ...zugferd,
+      format,
+      quelle: "EMAIL",
+      originalDateiname: dateiname,
+      originalB64: p.inhaltB64,
+      wer: typeof p.von === "string" && p.von.length > 0 ? p.von : "SYSTEM",
+      emailId: typeof p.emailId === "number" && Number.isInteger(p.emailId) ? p.emailId : null,
+    });
+  });
 
   // ---- CSV-Import + Abgleich ----
   const ImportSchema = z.object({
@@ -439,6 +619,123 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
       duplikate: ergebnis.duplikate,
       zuordnungen: ergebnis.zuordnungen,
     };
+  });
+
+  // ---- CAMT.052/053-Import (Phase 4: echtes Bank-Dateiformat) ----
+  const CamtImportSchema = z.object({
+    xml: z.string().min(1),
+    dateiname: z.string().max(200).optional(),
+  });
+
+  app.post("/api/buchhaltung/camt-import", async (req, reply) => {
+    const parsed = CamtImportSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "xml: CAMT.052/053-Inhalt erforderlich" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+    const importlauf = `camt-${Date.now()}`;
+
+    const umsaetze = parseCamt(parsed.data.xml);
+    if (umsaetze.length === 0) {
+      return reply.code(400).send({
+        fehler: "Keine erkennbaren Buchungen (Ntry) im CAMT-File — Format nicht erkannt.",
+      });
+    }
+
+    const ergebnis = await importiereUmsaetze(db, umsaetze, wer, importlauf, "CAMT");
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "BANKIMPORT",
+      objekt: importlauf,
+      detail: {
+        quelle: "CAMT",
+        dateiname: parsed.data.dateiname ?? null,
+        zahlungen: ergebnis.importierte,
+        duplikate: ergebnis.duplikate,
+        zuordnungen: ergebnis.zuordnungen.length,
+      },
+    });
+
+    return {
+      importlauf,
+      quelle: "CAMT",
+      importiert: ergebnis.importierte,
+      duplikate: ergebnis.duplikate,
+      zuordnungen: ergebnis.zuordnungen,
+    };
+  });
+
+  // ---- E-Rechnungs-Empfang (Phase 4): ZUGFeRD/Factur-X manuell importieren ----
+  const ERechnungImportSchema = z.object({
+    xml: z.string().optional(),
+    pdfBase64: z.string().optional(),
+    dateiname: z.string().max(200).optional(),
+  });
+
+  app.post("/api/buchhaltung/e-rechnung-import", async (req, reply) => {
+    const parsed = ERechnungImportSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "xml (Text) oder pdfBase64 (Base64) erforderlich" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    let inhalt: Buffer;
+    let dateiname = parsed.data.dateiname?.trim() ?? "";
+    if (typeof parsed.data.xml === "string" && parsed.data.xml.length > 0) {
+      inhalt = Buffer.from(parsed.data.xml, "utf8");
+      if (dateiname.length === 0) dateiname = "eingangsrechnung.xml";
+    } else if (typeof parsed.data.pdfBase64 === "string" && parsed.data.pdfBase64.length > 0) {
+      inhalt = Buffer.from(parsed.data.pdfBase64, "base64");
+      if (dateiname.length === 0) dateiname = "eingangsrechnung.pdf";
+    } else {
+      return reply.code(400).send({ fehler: "xml (Text) oder pdfBase64 (Base64) erforderlich" });
+    }
+
+    const format = erkenneEingangBeleg(inhalt, dateiname);
+    if (format === null) {
+      return reply.code(422).send({
+        fehler: "Kein ZUGFeRD/Factur-X erkannt — dies ist keine unterstuetzte E-Rechnung.",
+      });
+    }
+
+    const xml = format === "ZUGFERD_XML" ? inhalt.toString("utf8") : holeZugferdXmlAusPdf(inhalt);
+    if (xml === null) {
+      return reply.code(422).send({ fehler: "ZUGFeRD-XML konnte nicht gelesen werden." });
+    }
+    const zugferd = parseZugferd(xml);
+    if (!zugferd) {
+      return reply.code(422).send({ fehler: "XML enthaelt kein CrossIndustryInvoice." });
+    }
+
+    const id = await legeEingangsrechnungAn(db, {
+      ...zugferd,
+      format,
+      quelle: "MANUELL",
+      originalDateiname: dateiname,
+      originalB64: inhalt.toString("base64"),
+      wer,
+      emailId: null,
+    });
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "E_RECHNUNG_IMPORTIERT",
+      objekt: `eingangsrechnung:${id}`,
+      detail: { lieferant: zugferd.lieferant, nummer: zugferd.nummer, brutto: zugferd.brutto },
+    });
+    return { id, ...zugferd, format, status: "ERKANNT" };
+  });
+
+  // ---- Eingangsrechnungen listen (ohne Original-Inhalt) ----
+  app.get("/api/buchhaltung/eingangsrechnungen", async () => {
+    return db.all(
+      `SELECT id, lieferant, nummer, datum, netto, ust, brutto, waehrung,
+              zahlungsreferenz, format, status, quelle, original_dateiname, email_id,
+              erstellt_von, erstellt_am
+       FROM eingangsrechnung
+       ORDER BY id DESC LIMIT 200`,
+    );
   });
 
   // ---- Bank-Direktanbindung (FinTS) ----
@@ -702,11 +999,17 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
            WHERE rechnung_id = ${placeholders(db.dialect, 1)} AND bestaetigt = 1`,
           [rechnung.id],
         );
-        const zugeordnet = summen?.summe ?? 0;
+        const zugeordnet = Number(summen?.summe ?? 0);
         bezahlterBetrag += zugeordnet;
         if (rechnung.zahlungsstatus !== "BEZAHLT" && rechnung.status !== "STORNIERT") {
+          const gutschriftZeile = await db.one<{ summe: number }>(
+            `SELECT COALESCE(SUM(brutto), 0) AS summe FROM gutschrift
+             WHERE rechnung_id = ${placeholders(db.dialect, 1)} AND status = 'FINALISIERT'`,
+            [rechnung.id],
+          );
+          const gutschriftet = Number(gutschriftZeile?.summe ?? 0);
           anzahlOffen += 1;
-          offenerBetrag += Math.max(0, rechnung.brutto - zugeordnet);
+          offenerBetrag += Math.max(0, Number(rechnung.brutto) - zugeordnet - gutschriftet);
           if (rechnung.faellig < heute) ueberfaellig = true;
         }
       }
@@ -728,6 +1031,7 @@ export const buchungModul: HandwerkerModul = {
   migrationen: [
     { name: migrationName, sql: migrationSql },
     { name: migration0002Name, sql: migration0002Sql },
+    { name: migration0003Name, sql: migration0003Sql },
   ],
   register: registerBuchhaltungModul,
 };

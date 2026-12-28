@@ -73,15 +73,21 @@ interface Kandidat extends KandidatZeile {
  */
 async function ladeKandidaten(db: Db, mahnfristTage: number): Promise<Kandidat[]> {
   const cutoff = addTage(heuteIso(), -mahnfristTage);
+  // Offene Summe = brutto - bestaetigte Zahlungen - finalisierte Gutschriften
+  // (0.19.0): eine Korrektur nach Finalisierung mindert den Mahnbetrag.
+  // KORRIGIERT (Teil-Gutschrift) bleibt mahnfaellig, solange etwas offen ist.
   const zeilen = await db.all<KandidatZeile>(
     `SELECT r.id, r.nummer, r.brutto,
-            (r.brutto - COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
-                                  WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0)) AS offener_betrag,
+            (r.brutto
+              - COALESCE((SELECT SUM(z.betrag) FROM zahlung_zuordnung z
+                          WHERE z.rechnung_id = r.id AND z.bestaetigt = 1), 0)
+              - COALESCE((SELECT SUM(g.brutto) FROM gutschrift g
+                          WHERE g.rechnung_id = r.id AND g.status = 'FINALISIERT'), 0)) AS offener_betrag,
             r.faellig, r.mahnstufe,
             k.vorname || ' ' || k.nachname AS kunde_name,
             k.strasse AS kunde_strasse, k.plz AS kunde_plz, k.ort AS kunde_ort
      FROM rechnung r JOIN kunde k ON k.id = r.kunde_id
-     WHERE r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+     WHERE r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT')
        AND r.zahlungsstatus <> 'BEZAHLT'
        AND r.faellig <= ${placeholderAt(db.dialect, 1)}`,
     [cutoff],
@@ -180,7 +186,7 @@ export async function pruefeMahnfaellig(db: Db, events: EventBus): Promise<numbe
   const cutoff = addTage(heuteIso(), -tage);
   const offen = await db.all<{ id: number }>(
     `SELECT id FROM rechnung
-     WHERE status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+     WHERE status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT')
        AND zahlungsstatus <> 'BEZAHLT'
        AND faellig <= ${placeholderAt(db.dialect, 1)}
        AND ueberfaellig_gemeldet_am IS NULL`,

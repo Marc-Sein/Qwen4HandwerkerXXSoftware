@@ -83,25 +83,36 @@ interface KundeZeile {
 // Salden-Definition (Memo 0.16.0, Befund 4 — eine Quelle der Wahrheit mit
 // Dashboard und "Wer hat bezahlt?"):
 // - gesamt_bezahlt: nur BESTAETIGTE Zuordnungen
-// - offener_betrag: je offener Rechnung max(0, brutto - bestaetigt zugeordnet),
-//   also Teilzahlungen werden abgezogen.
+// - gesamt_umsatz: finalisierte Rechnungen abzüglich finalisierter
+//   Gutschriften (0.19.0)
+// - offener_betrag: je offener Rechnung max(0, brutto - bestaetigt zugeordnet
+//   - finalisierte Gutschriften), also Teilzahlungen und Korrekturen werden
+//   abgezogen.
 const AUSWAHL = `k.id, k.nummer, k.anrede, k.vorname, k.nachname, k.strasse, k.hsnummer, k.plz, k.ort,
        k.telefon, k.email, k.notizen, k.bemerkung_1, k.bemerkung_2, k.bemerkung_3, k.vip,
        k.erstellt_am, k.erstellt_von,
        (SELECT COALESCE(SUM(r.brutto), 0) FROM rechnung r
-         WHERE r.kunde_id = k.id AND r.nummer IS NOT NULL) AS gesamt_umsatz,
+         WHERE r.kunde_id = k.id AND r.nummer IS NOT NULL)
+       - (SELECT COALESCE(SUM(g.brutto), 0) FROM gutschrift g
+          WHERE g.kunde_id = k.id AND g.status = 'FINALISIERT') AS gesamt_umsatz,
        (SELECT COALESCE(SUM(zzu.betrag), 0) FROM zahlung_zuordnung zzu
          JOIN rechnung r2 ON r2.id = zzu.rechnung_id
          WHERE r2.kunde_id = k.id AND zzu.bestaetigt = 1) AS gesamt_bezahlt,
        (SELECT COALESCE(SUM(
-          CASE WHEN r3.brutto - COALESCE((SELECT SUM(z2.betrag) FROM zahlung_zuordnung z2
-                                           WHERE z2.rechnung_id = r3.id AND z2.bestaetigt = 1), 0) > 0
-               THEN r3.brutto - COALESCE((SELECT SUM(z2.betrag) FROM zahlung_zuordnung z2
-                                           WHERE z2.rechnung_id = r3.id AND z2.bestaetigt = 1), 0)
+          CASE WHEN r3.brutto
+                    - COALESCE((SELECT SUM(z2.betrag) FROM zahlung_zuordnung z2
+                                WHERE z2.rechnung_id = r3.id AND z2.bestaetigt = 1), 0)
+                    - COALESCE((SELECT SUM(g2.brutto) FROM gutschrift g2
+                                WHERE g2.rechnung_id = r3.id AND g2.status = 'FINALISIERT'), 0) > 0
+               THEN r3.brutto
+                    - COALESCE((SELECT SUM(z2.betrag) FROM zahlung_zuordnung z2
+                                WHERE z2.rechnung_id = r3.id AND z2.bestaetigt = 1), 0)
+                    - COALESCE((SELECT SUM(g2.brutto) FROM gutschrift g2
+                                WHERE g2.rechnung_id = r3.id AND g2.status = 'FINALISIERT'), 0)
                ELSE 0 END), 0)
         FROM rechnung r3
         WHERE r3.kunde_id = k.id AND r3.nummer IS NOT NULL
-          AND r3.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+          AND r3.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT')
           AND r3.zahlungsstatus <> 'BEZAHLT') AS offener_betrag,
        (SELECT COUNT(*) FROM rechnung r4
          WHERE r4.kunde_id = k.id AND r4.nummer IS NOT NULL) AS anzahl_rechnungen`;

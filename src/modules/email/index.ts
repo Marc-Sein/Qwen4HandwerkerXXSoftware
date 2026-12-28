@@ -22,6 +22,10 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import type { MailQuelle, MailAbsender, MailAnhang } from "../../kernel/mail/service.js";
 import { imapMailQuelle, smtpAbsender, stubMailQuelle, stubAbsender } from "../../kernel/mail/service.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
+// Geteilte Erkennung fuer Eingangsbelege (E-Rechnung, Phase 4) — reine
+// Hilfsfunktionen ohne DB-Kopplung ( analog: Rechnung importiert Druck-Helfer).
+import { erkenneEingangBeleg } from "../buchhaltung/eingangsrechnung.js";
 
 /**
  * Quelle/Absender: Einstellungen (Hosts und Zugangsdaten aus der DB, im
@@ -124,7 +128,7 @@ async function baueSteuerberaterBrief(db: ModulKontext["db"]): Promise<string> {
     `SELECT r.nummer, k.vorname || ' ' || k.nachname AS kunde, r.brutto, r.faellig
      FROM rechnung r JOIN kunde k ON k.id = r.kunde_id
      WHERE r.nummer IS NOT NULL
-       AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+       AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT')
        AND r.zahlungsstatus <> 'BEZAHLT'
      ORDER BY r.faellig LIMIT 50`,
   );
@@ -155,6 +159,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
     let neu = 0;
     let zahlungsMails = 0;
     let steuerEntwuerfe = 0;
+    let eRechnungen = 0;
 
     for (const mail of mails) {
       const vorhanden = await db.one<{ id: number }>(
@@ -216,14 +221,39 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
           steuerEntwuerfe += 1;
         }
       }
+
+      // E-Rechnungs-Empfang (Phase 4): ZUGFeRD-Anhang erkannt => Event an die
+      // Buchhaltung (Transactional-Outbox). Die Buchhaltung speichert das
+      // Original unveraendert (GoBD) und macht die erkannten Felder als
+      // Vorschlag sichtbar — es wird nichts automatisch gebucht.
+      for (const anhang of mail.anhaenge ?? []) {
+        const format = erkenneEingangBeleg(anhang.inhalt, anhang.dateiname);
+        if (format === null) continue;
+        await enqueueEvent(db, EVENTS.E_RECHNUNG_EMPFANGEN, {
+          emailId,
+          von: mail.von,
+          dateiname: anhang.dateiname,
+          inhaltB64: anhang.inhalt.toString("base64"),
+        });
+        await db.run(
+          `UPDATE email SET routung = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+          ["E_RECHNUNG_ERKANNT", emailId],
+        );
+        await logAudit({
+          benutzer: "SYSTEM",
+          aktion: "E_RECHNUNG_ANHANG_ERKANNT",
+          objekt: `email:${emailId} format:${format}`,
+        });
+        eRechnungen += 1;
+      }
     }
 
     await logAudit({
       benutzer: wer,
       aktion: "EMAIL_SYNCHRONISIEREN",
-      objekt: `neu:${neu} zahlungsmails:${zahlungsMails} steuer:${steuerEntwuerfe} quelle:${quelle.name}`,
+      objekt: `neu:${neu} zahlungsmails:${zahlungsMails} steuer:${steuerEntwuerfe} erechnungen:${eRechnungen} quelle:${quelle.name}`,
     });
-    return { neu, zahlungsMails, steuerEntwuerfe, quelle: quelle.name };
+    return { neu, zahlungsMails, steuerEntwuerfe, eRechnungen, quelle: quelle.name };
   });
 
   // ---- Eingehende Mails ----

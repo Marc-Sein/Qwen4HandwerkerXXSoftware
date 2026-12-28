@@ -57,7 +57,7 @@ export async function pruefeHinweise(db: Db): Promise<Hinweis[]> {
     `SELECT r.id, r.nummer, k.vorname || ' ' || k.nachname AS kunde, r.faellig
      FROM rechnung r JOIN kunde k ON k.id = r.kunde_id
      WHERE r.nummer IS NOT NULL
-       AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT')
+       AND r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT')
        AND r.zahlungsstatus <> 'BEZAHLT'
        AND r.faellig < ${placeholders(db.dialect, 1)}`,
     [heuteSchluessel()],

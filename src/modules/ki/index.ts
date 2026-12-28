@@ -5,12 +5,15 @@
  * KI_PROVIDER/KI_BASE_URL/KI_API_KEY/KI_MODEL) arbeitet ausschliesslich ueber
  * die Kernel-Tools; jedes Tool-Protokoll geht ins Audit-Log (Akteur "KI").
  * GET  /api/ki/tools   — Tool-Definitionen + aktiver Provider.
+ * GET  /api/ki/audit   — KI-Audit-Log (0.19.0): was die KI getan hat +
+ *   menschliche Bestaetigungsstatus der Zahlungsvorschlaege.
  */
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import manifest from "./module.json" with { type: "json" };
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { Db } from "../../kernel/db/driver.js";
+import { placeholders } from "../../kernel/db/driver.js";
 import { KERNEL_TOOLS, fuehreToolAus } from "../../kernel/ki/tools.js";
 import {
   providerAusUmgebung,
@@ -19,7 +22,7 @@ import {
   type LlmProvider,
 } from "../../kernel/ki/provider.js";
 
-const SYSTEMPROMPT = `Du bist der KI-Assistent von HandwerksPro (selbst gehostete Handwerker-Software).
+export const SYSTEMPROMPT = `Du bist der KI-Assistent von HandwerksPro (selbst gehostete Handwerker-Software).
 Antworte auf Deutsch, knapp und sachlich. Nutze fuer alle Fakten ausschliesslich die
 Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen);
 rate nicht ueber Zahlen. Zahlungsvorschlaege bestaetigt spaeter der Mensch.
@@ -58,6 +61,49 @@ async function providerAusKonfiguration(db: Db, hole: (k: string) => Promise<str
   return providerAusUmgebung();
 }
 
+export interface AgentErgebnis {
+  antwort: string | null;
+  toolAufrufe: Array<{ name: string; parameter: Record<string, unknown>; ergebnis: unknown }>;
+}
+
+/**
+ * Agent-Schleife (max. 5 Runden): das LLM arbeitet ausschliesslich ueber die
+ * Kernel-Tools; jedes Tool-Protokoll geht ins Audit-Log (Akteur "KI",
+ * fuehreToolAus). Geteilt zwischen HTTP-Route und Evaluation (scripts/).
+ */
+export async function fuehreAgentAnfrage(
+  db: Db,
+  provider: LlmProvider,
+  frage: string,
+): Promise<AgentErgebnis> {
+  const messages: LlmMessage[] = [
+    { rolle: "system", inhalt: SYSTEMPROMPT },
+    { rolle: "user", inhalt: frage },
+  ];
+  const toolProtokoll: Array<{ name: string; parameter: Record<string, unknown>; ergebnis: unknown }> = [];
+  let antwort: string | null = null;
+
+  for (let runde = 0; runde < 5; runde += 1) {
+    const antwortObj = await provider.sendeAnfrage(messages, KERNEL_TOOLS);
+    if (antwortObj.toolAufrufe.length === 0) {
+      antwort = antwortObj.antwort;
+      break;
+    }
+    for (const aufruf of antwortObj.toolAufrufe) {
+      let ergebnis: unknown;
+      try {
+        ergebnis = await fuehreToolAus(aufruf.name, aufruf.parameter, db);
+      } catch (err) {
+        ergebnis = { fehler: err instanceof Error ? err.message : "unbekannt" };
+      }
+      toolProtokoll.push({ name: aufruf.name, parameter: aufruf.parameter, ergebnis });
+      messages.push({ rolle: "tool", inhalt: JSON.stringify({ tool: aufruf.name, ergebnis }) });
+    }
+  }
+
+  return { antwort, toolAufrufe: toolProtokoll };
+}
+
 export function registerKiModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit, einstellung } = ctx;
   const provider = providerAusKonfiguration(db, einstellung);
@@ -81,32 +127,54 @@ export function registerKiModul(app: FastifyInstance, ctx: ModulKontext): void {
       detail: { frage: parsed.data.frage, provider: providerAktiv.name },
     });
 
-    const messages: LlmMessage[] = [
-      { rolle: "system", inhalt: SYSTEMPROMPT },
-      { rolle: "user", inhalt: parsed.data.frage },
-    ];
-    const toolProtokoll: Array<{ name: string; parameter: Record<string, unknown>; ergebnis: unknown }> = [];
-    let antwort: string | null = null;
+    const ergebnis = await fuehreAgentAnfrage(db, providerAktiv, parsed.data.frage);
+    return { ...ergebnis, provider: providerAktiv.name };
+  });
 
-    for (let runde = 0; runde < 5; runde += 1) {
-      const antwortObj = await providerAktiv.sendeAnfrage(messages, KERNEL_TOOLS);
-      if (antwortObj.toolAufrufe.length === 0) {
-        antwort = antwortObj.antwort;
-        break;
-      }
-      for (const aufruf of antwortObj.toolAufrufe) {
-        let ergebnis: unknown;
-        try {
-          ergebnis = await fuehreToolAus(aufruf.name, aufruf.parameter, db);
-        } catch (err) {
-          ergebnis = { fehler: err instanceof Error ? err.message : "unbekannt" };
-        }
-        toolProtokoll.push({ name: aufruf.name, parameter: aufruf.parameter, ergebnis });
-        messages.push({ rolle: "tool", inhalt: JSON.stringify({ tool: aufruf.name, ergebnis }) });
-      }
+  // ---- KI-Audit-Log (0.19.0): was die KI getan hat + menschliche Kontrolle ----
+  // Zahlungsvorschlaege (KI_TOOL_ZAHLUNGZUORDNEN) tragen die Zuordnungs-ID im
+  // Objekt; der menschliche Bestaetigungsstatus wird dort nachgelesen.
+  app.get("/api/ki/audit", async (req) => {
+    const query = req.query as { limit?: string };
+    const limitRaw = Number(query.limit ?? "100");
+    const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 100;
+
+    const eintraege = await db.all<{
+      id: number;
+      zeit: string;
+      benutzer: string;
+      aktion: string;
+      objekt: string;
+      detail: string | null;
+    }>(
+      `SELECT id, zeit, benutzer, aktion, objekt, detail FROM audit_log
+       WHERE benutzer = 'KI' OR aktion = 'KI_ANFRAGE'
+       ORDER BY id DESC LIMIT ${limit}`,
+    );
+
+    for (const eintrag of eintraege) {
+      if (eintrag.aktion !== "KI_TOOL_ZAHLUNGZUORDNEN") continue;
+      const match = /zuordnung:(\d+)/.exec(eintrag.objekt);
+      if (!match) continue;
+      const zuordnung = await db.one<{
+        bestaetigt: number;
+        bestaetigt_von: string | null;
+        bestaetigt_am: string | null;
+      }>(
+        `SELECT bestaetigt, bestaetigt_von, bestaetigt_am FROM zahlung_zuordnung
+         WHERE id = ${placeholders(db.dialect, 1)}`,
+        [Number(match[1])],
+      );
+      (eintrag as Record<string, unknown>).menschlicheBestaetigung = zuordnung
+        ? {
+            bestaetigt: zuordnung.bestaetigt === 1,
+            von: zuordnung.bestaetigt_von,
+            am: zuordnung.bestaetigt_am,
+          }
+        : null;
     }
 
-    return { antwort, toolAufrufe: toolProtokoll, provider: providerAktiv.name };
+    return { eintraege, limit };
   });
 }
 

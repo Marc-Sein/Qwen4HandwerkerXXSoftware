@@ -6,14 +6,17 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import { z } from "zod";
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Db } from "./db/driver.js";
+import { nowIso, placeholders } from "./db/driver.js";
 import { logAudit, leseAuditLog } from "./audit/audit.js";
 import { EventBus, startEventLoop } from "./events/bus.js";
 import {
   login,
+  loginOhnePasswort,
   logout,
   benutzerVonToken,
   SITZUNGS_COOKIE,
@@ -56,7 +59,7 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
   // ---- Auth-Hook für alle /api-Routen (außer Health + Login) ----
   app.addHook("preHandler", async (req, reply) => {
     if (!req.url.startsWith("/api/")) return;
-    if (req.url === "/api/health" || req.url === "/api/auth/login") return;
+    if (req.url === "/api/health" || req.url === "/api/auth/login" || req.url === "/api/auth/dev-login") return;
 
     const token = req.cookies[SITZUNGS_COOKIE] ?? "";
     const benutzer = token.length > 0 ? await benutzerVonToken(db, token) : null;
@@ -79,17 +82,35 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
   app.get("/api/health", async () => ({ ok: true, dialect: db.dialect, zeit: new Date().toISOString() }));
 
   // ---- Auth-Routen ----
-  const LoginSchema = z.object({
-    name: z.string().min(1).max(80),
-    passwort: z.string().min(1).max(200),
-  });
+  // Dev-Modus (Nutzer-Entscheidung 28.12.2026): Passwort voruebergehend
+  // entfallen — leere Felder loggen den ersten ADMIN ein. Vor dem Release
+  // wieder Pflicht machen: `devOhnePasswort` auf false setzen bzw. die
+  // min(1)-Constraints zurueckholen. Tests (NODE_ENV=test) behalten den
+  // klassischen Pflicht-Check.
+  const devOhnePasswort = process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test";
+  const LoginSchema = devOhnePasswort
+    ? z.object({
+        name: z.string().max(80).optional(),
+        passwort: z.string().max(200).optional(),
+      })
+    : z.object({
+        name: z.string().min(1).max(80),
+        passwort: z.string().min(1).max(200),
+      });
 
   app.post("/api/auth/login", async (req, reply) => {
-    const parsed = LoginSchema.safeParse(req.body);
+    const parsed = LoginSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       return reply.code(400).send({ fehler: "Name und Passwort erforderlich" });
     }
-    const ergebnis = await login(db, parsed.data.name, parsed.data.passwort);
+    const name = parsed.data.name ?? "";
+    const passwort = parsed.data.passwort ?? "";
+    const ergebnis =
+      passwort.length > 0
+        ? await login(db, name, passwort)
+        : devOhnePasswort
+          ? await loginOhnePasswort(db, name)
+          : null;
     if (!ergebnis) {
       return reply.code(401).send({ fehler: "Name oder Passwort falsch" });
     }
@@ -106,6 +127,38 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
     });
     return { benutzer: ergebnis.benutzer };
   });
+
+  // Dev-Login (nur ausserhalb Produktion): Browser-Smoke-Tests ohne
+  // Passworteingabe — legt eine echte Sitzung fuer den ersten ADMIN an.
+  if (process.env.NODE_ENV !== "production") {
+    app.get("/api/auth/dev-login", async (req, reply) => {
+      const zeile = await db.one<{ id: number; name: string; rolle: string }>(
+        `SELECT id, name, rolle FROM benutzer WHERE rolle = 'ADMIN' ORDER BY id LIMIT 1`,
+      );
+      if (!zeile) return reply.code(404).send({ fehler: "Kein ADMIN-Benutzer vorhanden" });
+      const token = randomBytes(32).toString("hex");
+      const jetzt = nowIso();
+      const ablauf = new Date(Date.now() + SIEBEN_TAGE_SEK * 1000).toISOString();
+      await db.run(
+        `INSERT INTO sitzung (token, benutzer_id, erstellt_am, laeuft_ab, ultimo_zugriff_am)
+         VALUES (${placeholders(db.dialect, 5)})`,
+        [token, zeile.id, jetzt, ablauf, jetzt],
+      );
+      await logAudit(db, {
+        benutzer: zeile.name,
+        aktion: "LOGIN",
+        objekt: `benutzer:${zeile.id}`,
+        detail: { dev: true },
+      });
+      reply.setCookie(SITZUNGS_COOKIE, token, {
+        httpOnly: true,
+        path: "/",
+        sameSite: "lax",
+        maxAge: SIEBEN_TAGE_SEK,
+      });
+      return { benutzer: { id: zeile.id, name: zeile.name, rolle: zeile.rolle, aktiv: 1 } };
+    });
+  }
 
   app.post("/api/auth/logout", async (req, reply) => {
     const token = req.cookies[SITZUNGS_COOKIE] ?? "";

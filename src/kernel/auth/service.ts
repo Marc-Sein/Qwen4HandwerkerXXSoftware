@@ -81,6 +81,37 @@ export async function logout(db: Db, token: string): Promise<void> {
   await db.run(`DELETE FROM sitzung WHERE token = ${placeholders(db.dialect, 1)}`, [token]);
 }
 
+/**
+ * Dev-Login OHNE Passwort-Pruefung (nur ausserhalb Produktion/Test —
+ * Nutzer-Entscheidung 28.12.2026: "Passwortsache bei der Entwicklung
+ * erstmal raus"; Pflicht-Check kommt vor dem Release wieder rein).
+ * Leerer Name => erster aktiver ADMIN-Benutzer.
+ */
+export async function loginOhnePasswort(
+  db: Db,
+  name: string,
+): Promise<{ token: string; benutzer: Benutzer } | null> {
+  const zeile =
+    name.length > 0
+      ? await db.one<{ id: number; name: string; rolle: Rolle; aktiv: number }>(
+          `SELECT id, name, rolle, aktiv FROM benutzer WHERE name = ${placeholders(db.dialect, 1)} AND aktiv = 1`,
+          [name],
+        )
+      : await db.one<{ id: number; name: string; rolle: Rolle; aktiv: number }>(
+          `SELECT id, name, rolle, aktiv FROM benutzer WHERE aktiv = 1 ORDER BY id LIMIT 1`,
+        );
+  if (!zeile) return null;
+  const token = randomBytes(32).toString("hex");
+  const jetzt = nowIso();
+  const ablauf = new Date(Date.now() + SITZUNG_TAGE * 24 * 60 * 60 * 1000).toISOString();
+  await db.run(
+    `INSERT INTO sitzung (token, benutzer_id, erstellt_am, laeuft_ab, ultimo_zugriff_am)
+     VALUES (${placeholders(db.dialect, 5)})`,
+    [token, zeile.id, jetzt, ablauf, jetzt],
+  );
+  return { token, benutzer: { id: zeile.id, name: zeile.name, rolle: zeile.rolle, aktiv: zeile.aktiv } };
+}
+
 export async function legeBenutzerAn(
   db: Db,
   opts: { name: string; passwort: string; rolle?: Rolle },

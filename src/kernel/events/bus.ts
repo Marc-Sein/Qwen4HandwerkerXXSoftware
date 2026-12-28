@@ -13,6 +13,9 @@ export const EVENTS = {
   ZAHLUNG_ZUGEORDNET: "ZahlungZugeordnet",
   RECHNUNG_UEBERFAELLIG: "RechnungUeberfaellig",
   TERMIN_ABGESCHLOSSEN: "TerminAbgeschlossen",
+  GUTSCHRIFT_FINALISIERT: "GutschriftFinalisiert",
+  /** E-Rechnung als Email-Anhang erkannt (Phase 4): Original + Erkennung. */
+  E_RECHNUNG_EMPFANGEN: "ERechnungEmpfangen",
 } as const;
 
 export type EventTyp = (typeof EVENTS)[keyof typeof EVENTS];

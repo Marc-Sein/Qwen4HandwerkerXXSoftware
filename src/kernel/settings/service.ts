@@ -88,6 +88,8 @@ export async function speichereFirmendaten(db: Db, daten: Firmendaten): Promise<
 export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.freeze({
   praefix_rechnung: "HN",
   praefix_angebot: "AN",
+  /** Praefix fuer Gutschriften (Korrekturen nach Finalisierung). */
+  praefix_gutschrift: "GS",
   faelligkeit_tage: "14",
   /** Standard-Stundensatz für die Übernahme gebuchter Arbeitszeiten. */
   stundensatz: "60",
@@ -112,6 +114,8 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   // --- Druck / NAS / Backups ---
   druck_ordner: "",
   druck_ziel: "",
+  /** Netzwerkdrucker: PDF-POST an diese URL (leer = PDF-Datei in den Ordner). */
+  drucker_url: "",
   /** Rechnungsordner: finalisierte Rechnungen als PDF ablegen (Default "rechnungen"). */
   rechnung_ordner: "",
   nas_host: "",

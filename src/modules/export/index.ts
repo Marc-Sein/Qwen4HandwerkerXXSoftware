@@ -23,7 +23,15 @@ import { holeEinstellung } from "../../kernel/settings/service.js";
 import { baueRechnungPdf } from "../druck/index.js";
 import { PDFDocument, PDFName } from "pdf-lib";
 
-const OFFENE_STATUS = "('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT')";
+const OFFENE_STATUS = "('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT','KORRIGIERT')";
+
+/**
+ * Alle finalisierten Status inklusive STORNIERT — fuer die USt-Zusammenfassung:
+ * stornierte Rechnungen bleiben drin, damit die Gegenbuchung der
+ * Gutschrift (negativ) sich periodengerecht saldiert.
+ */
+const ALLE_FINALISIERTEN_STATUS =
+  "('FINALISIERT','VERSENDET','TEILBEZAHLT','BEZAHLT','STORNIERT','KORRIGIERT')";
 
 function xmlEscape(wert: string): string {
   return wert
@@ -82,16 +90,46 @@ function zeitraumCond(dialect: "sqlite" | "postgres", von: string, bis: string):
 export async function baueSteuerCsv(db: Db, von: string, bis: string): Promise<string> {
   const { cond, params } = zeitraumCond(db.dialect, von, bis);
 
+  // Rechnungen: alle finalisierten Status (storniert bleibt drin), damit die
+  // Gutschrift-Gegenbuchung sich periodengerecht saldiert (0.19.0).
   const summen = await db.all<{ ust_satz: number; netto: number; ust: number; anzahl: number }>(
     `SELECT p.ust_satz,
             SUM(p.menge * p.einzelpreis) AS netto,
             SUM(p.menge * p.einzelpreis * p.ust_satz / 100) AS ust,
             COUNT(DISTINCT r.id) AS anzahl
      FROM rechnungspost p JOIN rechnung r ON r.id = p.rechnung_id
-     WHERE r.status IN ${OFFENE_STATUS}${cond}
+     WHERE r.status IN ${ALLE_FINALISIERTEN_STATUS}${cond}
      GROUP BY p.ust_satz ORDER BY p.ust_satz`,
     params,
   );
+
+  // Gutschriften (0.19.0): negative Positionen mindern die Summen je Satz.
+  // Periodengleichheit ueber die Ursprungsrechnung (identische cond).
+  const gutschriftSummen = await db.all<{ ust_satz: number; netto: number; ust: number }>(
+    `SELECT p.ust_satz,
+            SUM(p.menge * p.einzelpreis) AS netto,
+            SUM(p.menge * p.einzelpreis * p.ust_satz / 100) AS ust
+     FROM gutschriftspost p JOIN gutschrift g ON g.id = p.gutschrift_id
+     JOIN rechnung r ON r.id = g.rechnung_id
+     WHERE g.status = 'FINALISIERT'${cond}
+     GROUP BY p.ust_satz`,
+    params,
+  );
+  const summeNachSatz = new Map<number, { netto: number; ust: number; anzahl: number }>();
+  for (const s of summen) {
+    summeNachSatz.set(Number(s.ust_satz), {
+      netto: Number(s.netto),
+      ust: Number(s.ust),
+      anzahl: Number(s.anzahl),
+    });
+  }
+  for (const g of gutschriftSummen) {
+    const satz = Number(g.ust_satz);
+    const eintrag = summeNachSatz.get(satz) ?? { netto: 0, ust: 0, anzahl: 0 };
+    eintrag.netto -= Number(g.netto);
+    eintrag.ust -= Number(g.ust);
+    summeNachSatz.set(satz, eintrag);
+  }
 
   const zeilen = await db.all<SteuerZeile>(
     `SELECT r.id, r.nummer, r.datum, r.leistung_datum,
@@ -107,8 +145,9 @@ export async function baueSteuerCsv(db: Db, von: string, bis: string): Promise<s
   zeilenCsv.push(`UMSATZSTEUER-ZUSAMMENFASSUNG;;;`);
   if (von || bis) zeilenCsv.push(`Zeitraum;${isoZuDe(von) || "offen"};bis;${isoZuDe(bis) || "offen"};`);
   zeilenCsv.push(`USt-Satz%;Netto;USt-Betrag;Rechnungen`);
-  for (const s of summen) {
-    zeilenCsv.push(`${String(s.ust_satz).replace(".", ",")};${deZahl(s.netto)};${deZahl(s.ust)};${s.anzahl}`);
+  for (const satz of [...summeNachSatz.keys()].sort((a, b) => a - b)) {
+    const s = summeNachSatz.get(satz)!;
+    zeilenCsv.push(`${String(satz).replace(".", ",")};${deZahl(s.netto)};${deZahl(s.ust)};${s.anzahl}`);
   }
   zeilenCsv.push(``);
   zeilenCsv.push(`RECHNUNGSDETAIL (DATEV-faehig);;;;`);
@@ -128,6 +167,50 @@ export async function baueSteuerCsv(db: Db, von: string, bis: string): Promise<s
       ].join(";"),
     );
   }
+
+  // GUTSCHRIFTEN (0.19.0): Korrekturen nach Finalisierung als negatives
+  // Entgelt. Periodisierung ueber die Ursprungsrechnung (identische cond),
+  // damit Saldo und USt-Zusammenfassung uebereinstimmen.
+  const gutschriften = await db.all<{
+    id: number;
+    nummer: string | null;
+    datum: string;
+    art: string;
+    begruendung: string;
+    kunde_name: string;
+    netto: number;
+    ust: number;
+    brutto: number;
+  }>(
+    `SELECT g.id, g.nummer, g.datum, g.art, g.begruendung,
+            k.vorname || ' ' || k.nachname AS kunde_name,
+            g.netto, g.ust, g.brutto
+     FROM gutschrift g JOIN kunde k ON k.id = g.kunde_id
+     JOIN rechnung r ON r.id = g.rechnung_id
+     WHERE g.status = 'FINALISIERT'${cond}
+     ORDER BY g.datum, g.id`,
+    params,
+  );
+  if (gutschriften.length > 0) {
+    zeilenCsv.push(``);
+    zeilenCsv.push(`GUTSCHRIFTEN (Korrekturen nach Finalisierung);;;`);
+    zeilenCsv.push(`Nummer;Gutschriftsdatum;Art;Begruendung;Kunde;Netto;USt;Brutto`);
+    for (const g of gutschriften) {
+      zeilenCsv.push(
+        [
+          g.nummer ?? `Entwurf-${g.id}`,
+          isoZuDe(g.datum),
+          g.art,
+          csvZelle(g.begruendung ?? ""),
+          csvZelle(g.kunde_name),
+          deZahl(g.netto),
+          deZahl(g.ust),
+          deZahl(g.brutto),
+        ].join(";"),
+      );
+    }
+  }
+
   return `\uFEFF${zeilenCsv.join("\r\n")}\r\n`;
 }
 
@@ -428,6 +511,24 @@ export async function baueDatevCsv(db: Db, von: string, bis: string): Promise<st
     ustNachRechnung.set(u.rechnung_id, liste);
   }
 
+  // Gutschriften (0.19.0): negative USt-Zeilen als Korrekturen nach
+  // Finalisierung. Buchungsdatum = Gutschriftsdatum (Korrekturzeitpunkt),
+  // Periodenfilter ueber die Ursprungsrechnung wie bei der USt-Zusammenfassung.
+  const gutschriftUst = await db.all<{
+    nummer: string | null;
+    datum: string;
+    ust_satz: number;
+    ust: number;
+  }>(
+    `SELECT g.nummer, g.datum, p.ust_satz,
+            SUM(p.menge * p.einzelpreis * p.ust_satz / 100) AS ust
+     FROM gutschriftspost p JOIN gutschrift g ON g.id = p.gutschrift_id
+     JOIN rechnung r ON r.id = g.rechnung_id
+     WHERE g.status = 'FINALISIERT'${cond}
+     GROUP BY g.nummer, g.datum, p.ust_satz`,
+    params,
+  );
+
   const csv: string[] = [];
   csv.push(["Buchungsdatum", "Beleg", "Belegtext", "Konto", "Steuerkey", "Betrag", "Waehrung"].join(";"));
   for (const z of zeilen) {
@@ -439,6 +540,12 @@ export async function baueDatevCsv(db: Db, von: string, bis: string): Promise<st
       const key = ustKeys[String(u.satz)] ?? "";
       csv.push([buchungsdatum, beleg, csvZelle(z.kunde_name), "", key, deZahl(u.ust), "EUR"].join(";"));
     }
+  }
+  for (const g of gutschriftUst) {
+    const ust = Number(g.ust);
+    if (Math.abs(ust) <= 0.005) continue;
+    const key = ustKeys[String(g.ust_satz)] ?? "";
+    csv.push([isoZuDe(g.datum), g.nummer ?? "", "Gutschrift", "", key, deZahl(-ust), "EUR"].join(";"));
   }
   return `\uFEFF${csv.join("\r\n")}\r\n`;
 }
@@ -483,10 +590,10 @@ export async function baueEuerCsv(db: Db, jahr: number): Promise<string> {
  * Bettet das ZUGFeRD/Factur-X-XML als Anhang in das Rechnungs-PDF und ergaenzt
  * XMP-Metadaten (PDF/A-3-Struktur, REVIEW-MEMO-0.16.0 Phase 3c). pdf-lib:
  * Anhang via document.attach, XMP-Stream in den Dokument-Katalog.
- * Ehrliches Limit: strenges PDF/A-3 (veraPDF) verlangt auch eingebettete
- * TrueType-Schriften — die pdfkit-Ausgabe nutzt Standard-Schriften
- * (Helvetica/Nimbus); die Schrift-Einbettung folgt, sobald das Druck-Modul
- * auf gebuendelte TTF-Fonts umstellt.
+ * Stand 0.19.0: das Druck-Modul bettet Arial-TTF (public/fonts) in alle
+ * erzeugten PDFs ein (metrisch zu Helvetica — das Layout bleibt gleich).
+ * Ehrliches Limit: die strenge veraPDF-Validierung (XMP/ICC/Profil) steht
+ * weiterhin aus; die Struktur (eingebettetes XML + XMP + Fonts) steht.
  */
 async function betteZugferdInsPdf(pdf: Buffer, xml: string, dateiname: string): Promise<Buffer> {
   const doc = await PDFDocument.load(pdf);

@@ -1,10 +1,10 @@
 {
   "name": "buchhaltung",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "kernelVersion": "0.1.0",
-  "beschreibung": "Buchhaltungsautomatik (Plan Kap. 4.6/4.7): Kontoauszug-CSV-Import UND Bank-Direktanbindung (FinTS/HBCI), ZahlungsZuordnung m:n (AUTO-Abgleich ueber Rechnungsnummer im Zweck oder Betrags-Vorschlag mit Menschensbestaetigung), Zahlungsstatus-Pflege, Modus 'Wer hat bezahlt?'. Event ZahlungZugeordnet ans Ampelsystem.",
-  "eventsVerbraucht": [],
+  "beschreibung": "Buchhaltungsautomatik (Plan Kap. 4.6/4.7): Kontoauszug-CSV-Import, Bank-Direktanbindung (FinTS/HBCI) und CAMT.052/053-XML-Import, E-Rechnungs-Empfang (ZUGFeRD/Factur-X, Original GoBD), ZahlungsZuordnung m:n (AUTO-Abgleich ueber Rechnungsnummer im Zweck oder Betrags-Vorschlag mit Menschensbestaetigung, Erstattungen als negative AUTO-Zuordnung), Gutschrift-Integration (offene Summe mindert Korrekturen), Zahlungsstatus-Pflege, Modus 'Wer hat bezahlt?'. Events: ZahlungZugeordnet ans Ampelsystem, GutschriftFinalisiert/ERechnungEmpfangen konsumiert.",
+  "eventsVerbraucht": ["GutschriftFinalisiert", "ERechnungEmpfangen"],
   "eventsGesendet": ["ZahlungZugeordnet"],
   "berechtigungen": ["ADMIN: schreiben/importieren", "NUR_LESEN: lesen"],
-  "tabellen": ["zahlung", "zahlung_zuordnung"]
+  "tabellen": ["zahlung", "zahlung_zuordnung", "eingangsrechnung"]
 }

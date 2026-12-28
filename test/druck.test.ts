@@ -90,6 +90,8 @@ describe("Modul Druck", () => {
     expect(res.statusCode).toBe(200);
     expect(String(res.headers["content-type"])).toContain("application/pdf");
     expect(String(res.body).startsWith("%PDF")).toBe(true);
+    // 0.19.0: eingebettete TrueType-Schrift fuer PDF/A-3 (FontFile2 = TTF-Stream)
+    expect(String(res.body)).toContain("FontFile2");
   });
 
   it("Rechnung mit Brief als PDF (Brief-Renderen im neuen Layout)", async () => {
@@ -187,6 +189,77 @@ describe("Modul Druck", () => {
 
     const arbeiten = await app.inject({ method: "POST", url: "/api/druck/arbeiten", headers: { cookie } });
     expect(arbeiten.json()).toEqual({ verarbeitet: 0, fehler: 0 });
+  });
+
+  it("Netzwerkdrucker (drucker_url/DRUCK_URL): PDF per POST uebergeben", async () => {
+    const http = await import("node:http");
+    const erhalt: Array<{
+      contentType: string | undefined;
+      dokument: string | undefined;
+      dateiname: string | undefined;
+      laenge: number;
+    }> = [];
+    const server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c as Buffer));
+      req.on("end", () => {
+        erhalt.push({
+          contentType: req.headers["content-type"],
+          dokument: req.headers["x-dokument"] as string | undefined,
+          dateiname: req.headers["x-dateiname"] as string | undefined,
+          laenge: Buffer.concat(chunks).length,
+        });
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end("ok");
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    process.env.DRUCK_URL = `http://127.0.0.1:${port}/print`;
+
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/druck/rechnung/${rechnungId}/drucken`,
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().ok).toBe(true);
+      expect(erhalt.length).toBe(1);
+      expect(erhalt[0]!.contentType).toBe("application/pdf");
+      expect(erhalt[0]!.dokument).toBe("RECHNUNG");
+      expect(erhalt[0]!.dateiname).toContain(".pdf");
+      expect(erhalt[0]!.laenge).toBeGreaterThan(100);
+    } finally {
+      server.close();
+      delete process.env.DRUCK_URL;
+    }
+  });
+
+  it("Netzwerkdrucker-Fehler: 500 => ok:false mit Statusmeldung", async () => {
+    const http = await import("node:http");
+    const server = http.createServer((_req, res) => {
+      res.writeHead(500, { "content-type": "text/plain" });
+      res.end("Drucker defekt");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    process.env.DRUCK_URL = `http://127.0.0.1:${port}/print`;
+
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/druck/rechnung/${rechnungId}/drucken`,
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.ok).toBe(false);
+      expect(String(body.meldung ?? "")).toContain("500");
+    } finally {
+      server.close();
+      delete process.env.DRUCK_URL;
+    }
   });
 
   it("NUR_LESEN: PDFs lesen ja, Arbeiten nein", async () => {

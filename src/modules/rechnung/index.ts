@@ -34,8 +34,19 @@
  *        Daten (Kunde, Termine, Positionen, Brief); Angebot => UMGEWANDELT,
  *        Rechnung traegt angebot_id.
  *
+ * Gutschriften (Korrekturen nach Finalisierung, GoBD):
+ * - POST /api/rechnungen/:id/gutschrift — Entwurf aus finalisierter Rechnung
+ *       (art VOLL nimmt alle Positionen ueber; art TEIL braucht positionen)
+ * - GET  /api/gutschriften[?status=…]   — Liste
+ * - GET  /api/gutschriften/:id          — Details
+ * - PUT  /api/gutschriften/:id          — Entwurf ändern (finalisiert: 409)
+ * - DELETE /api/gutschriften/:id        — Entwurf löschen (finalisiert: 409)
+ * - POST /api/gutschriften/:id/finalisieren — eigene Nummer (Praefix aus
+ *       Einstellungen, Standard "GS"); Ursprungsrechnung => STORNIERT (VOLL)
+ *       oder KORRIGIERT (TEIL); Event GutschriftFinalisiert ans Buchhaltung.
+ *
  * GoBD-Regeln: Entwurf hat keine echte Nummer ("ENTWURF"); finalisiert wird nie
- * editiert/gelöscht — Korrekturen laufen später über Gutschriften.
+ * editiert/gelöscht — Korrekturen laufen ueber Gutschriften (0.19.0).
  */
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
@@ -46,11 +57,12 @@ import { naechsteNummer } from "../../kernel/numbering/service.js";
 import { jahrAusNummer } from "../../kernel/numbering/kontrolle.js";
 import { holeFirmendaten, type Firmendaten } from "../../kernel/settings/service.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
-import { schreibeRechnungPdfInOrdner } from "../druck/index.js";
+import { schreibeRechnungPdfInOrdner, schreibeGutschriftPdfInOrdner } from "../druck/index.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_rechnung.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_rechnung_brief.js";
 import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_rechnung_angebot.js";
+import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_rechnung_gutschrift.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -429,7 +441,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     if (nurUeberfaellig) {
       params.push(heuteIso());
       bedingungen.push(
-        `r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT') AND r.zahlungsstatus <> 'BEZAHLT' AND r.faellig < ${placeholderAt(db.dialect, params.length)}`,
+        `r.status IN ('FINALISIERT','VERSENDET','TEILBEZAHLT','KORRIGIERT') AND r.zahlungsstatus <> 'BEZAHLT' AND r.faellig < ${placeholderAt(db.dialect, params.length)}`,
       );
     }
     const where = bedingungen.length > 0 ? `WHERE ${bedingungen.join(" AND ")}` : "";
@@ -452,7 +464,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       kunde_vorname: r.kunde_vorname,
       kunde_nachname: r.kunde_nachname,
       ueberfaellig:
-        ["FINALISIERT", "VERSENDET", "TEILBEZAHLT"].includes(r.status) &&
+        ["FINALISIERT", "VERSENDET", "TEILBEZAHLT", "KORRIGIERT"].includes(r.status) &&
         r.zahlungsstatus !== "BEZAHLT" &&
         r.faellig < heute,
     }));
@@ -1260,6 +1272,394 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     });
     return reply.code(201).send(result);
   });
+
+  // ================================================================ Gutschrift
+  // Korrekturen nach der Finalisierung (GoBD, Plan Kap. 4.3): die Rechnung
+  // selbst bleibt unveraendert; die Gutschrift ist ein eigenes Dokument mit
+  // eigener Nummer (Kernel-Nummern-Service, Praefix aus Einstellungen,
+  // Standard "GS") und eigenem Bezug zur Ursprungsrechnung.
+  //   art VOLL => Ursprungsrechnung wird STORNIERT
+  //   art TEIL => Ursprungsrechnung wird KORRIGIERT (Rest bleibt offen)
+  // Die offene-Summe-Logik zieht finalisierte Gutschriften ueberall ab
+  // (Buchhaltung, Mahnwesen, Dashboard, Kunden, Export — eine Quelle).
+
+  const GUTSCHRIFT_STATUS_WERTE = ["ENTWURF", "FINALISIERT"] as const;
+
+  // ---- Gutschrift-Entwurf aus einer finalisierten Rechnung ----
+  app.post<{ Params: { id: string } }>("/api/rechnungen/:id/gutschrift", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+
+    const GutschriftAnlageSchema = z.object({
+      art: z.enum(["VOLL", "TEIL"]).optional(),
+      datum: z.string().regex(NUR_DATUM).optional(),
+      positionen: z.array(PositionSchema).optional(),
+      begruendung: z.string().max(500).optional(),
+      notiz: z.string().max(2000).optional(),
+    });
+    const parsed = GutschriftAnlageSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "Ungültige Daten", details: parsed.error.issues });
+    }
+    const e = parsed.data;
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    const rechnung = await db.one<{
+      id: number;
+      kunde_id: number;
+      status: string;
+      kunde_snapshot: string | null;
+      firma_snapshot: string | null;
+    }>(
+      `SELECT id, kunde_id, status, kunde_snapshot, firma_snapshot
+       FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!rechnung) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
+    if (rechnung.status === "ENTWURF") {
+      return reply.code(409).send({
+        fehler: "Gutschrift erst nach der Finalisierung der Rechnung möglich.",
+      });
+    }
+    if (rechnung.status === "STORNIERT") {
+      return reply.code(409).send({ fehler: "Die Rechnung ist bereits vollständig storniert." });
+    }
+
+    const art = e.art ?? "TEIL";
+    let positionen: ZeitPosition[];
+    if (e.positionen && e.positionen.length > 0) {
+      positionen = e.positionen.map((p) => ({
+        beschreibung: p.beschreibung,
+        menge: p.menge,
+        einzelpreis: p.einzelpreis,
+        ustSatz: p.ustSatz,
+      }));
+    } else if (art === "VOLL") {
+      // Voll-Gutschrift: alle Positionen der Ursprungsrechnung übernehmen.
+      const uebernehmen = await db.all<{
+        beschreibung: string;
+        menge: number;
+        einzelpreis: number;
+        ust_satz: number;
+      }>(
+        `SELECT beschreibung, menge, einzelpreis, ust_satz
+         FROM rechnungspost WHERE rechnung_id = ${placeholders(db.dialect, 1)} ORDER BY pos_nr`,
+        [id],
+      );
+      if (uebernehmen.length === 0) {
+        return reply.code(409).send({ fehler: "Ursprungsrechnung hat keine Positionen." });
+      }
+      positionen = uebernehmen.map((p) => ({
+        beschreibung: p.beschreibung,
+        menge: p.menge,
+        einzelpreis: p.einzelpreis,
+        ustSatz: p.ust_satz,
+      }));
+    } else {
+      return reply.code(400).send({
+        fehler: "TEIL-Gutschrift benötigt positionen — oder art=VOLL zum Übernehmen aller Positionen.",
+      });
+    }
+
+    const summen = berechneSummen(positionen);
+    const datum = e.datum ?? heuteIso();
+    const jahr = Number(datum.slice(0, 4));
+
+    const inserted = await db.one<{ id: number }>(
+      `INSERT INTO gutschrift (rechnung_id, kunde_id, datum, art, status, begruendung, notiz,
+                               kunde_snapshot, firma_snapshot, netto, ust, brutto, waehrung, jahr,
+                               erstellt_von, erstellt_am)
+       VALUES (${placeholders(db.dialect, 16)})
+       RETURNING id`,
+      [
+        id, rechnung.kunde_id, datum, art, "ENTWURF", e.begruendung ?? "", e.notiz ?? "",
+        rechnung.kunde_snapshot ?? null, rechnung.firma_snapshot ?? null,
+        summen.netto, summen.ust, summen.brutto, "EUR", jahr, wer, nowIso(),
+      ],
+    );
+    const neueId = inserted?.id ?? 0;
+    let posNr = 1;
+    for (const p of positionen) {
+      await db.run(
+        `INSERT INTO gutschriftspost (gutschrift_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
+         VALUES (${placeholders(db.dialect, 6)})`,
+        [neueId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz],
+      );
+      posNr += 1;
+    }
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "GUTSCHRIFT_ANLEGEN",
+      objekt: `gutschrift:${neueId} rechnung:${id}`,
+      detail: { art, summen, begruendung: e.begruendung ?? "" },
+    });
+    return reply.code(201).send({ id: neueId, status: "ENTWURF", art, rechnungId: id, ...summen });
+  });
+
+  // ---- Gutschriften: Liste ----
+  app.get("/api/gutschriften", async (req, reply) => {
+    const query = req.query as { status?: string };
+    const status = typeof query.status === "string" ? query.status.trim().toUpperCase() : "";
+    if (status.length > 0 && !(GUTSCHRIFT_STATUS_WERTE as readonly string[]).includes(status)) {
+      return reply.code(400).send({ fehler: `Unbekannter Status: ${status}` });
+    }
+    const params: unknown[] = [];
+    if (status.length > 0) params.push(status);
+    const where = status.length > 0 ? `WHERE g.status = ${placeholderAt(db.dialect, 1)}` : "";
+    return db.all(
+      `SELECT g.id, g.nummer, g.jahr, g.rechnung_id, g.kunde_id, g.datum, g.art, g.status,
+              g.begruendung, g.notiz, g.netto, g.ust, g.brutto, g.waehrung,
+              g.erstellt_von, g.erstellt_am, g.finalisiert_am,
+              k.vorname AS kunde_vorname, k.nachname AS kunde_nachname,
+              r.nummer AS ursprungsrechnung_nummer
+       FROM gutschrift g
+       JOIN kunde k ON k.id = g.kunde_id
+       JOIN rechnung r ON r.id = g.rechnung_id
+       ${where}
+       ORDER BY g.datum DESC, g.id DESC
+       LIMIT 200`,
+      params,
+    );
+  });
+
+  // ---- Gutschrift: Details ----
+  app.get<{ Params: { id: string } }>("/api/gutschriften/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const gutschrift = await db.one<Record<string, unknown>>(
+      `SELECT g.id, g.nummer, g.jahr, g.rechnung_id, g.kunde_id, g.datum, g.art, g.status,
+              g.begruendung, g.notiz, g.kunde_snapshot, g.firma_snapshot,
+              g.netto, g.ust, g.brutto, g.waehrung,
+              g.erstellt_von, g.erstellt_am, g.finalisiert_am,
+              k.vorname AS kunde_vorname, k.nachname AS kunde_nachname,
+              r.nummer AS ursprungsrechnung_nummer, r.status AS ursprungsrechnung_status
+       FROM gutschrift g
+       JOIN kunde k ON k.id = g.kunde_id
+       JOIN rechnung r ON r.id = g.rechnung_id
+       WHERE g.id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!gutschrift) return reply.code(404).send({ fehler: "Gutschrift nicht gefunden" });
+
+    const positionen = await db.all(
+      `SELECT pos_nr, beschreibung, menge, einzelpreis, ust_satz
+       FROM gutschriftspost WHERE gutschrift_id = ${placeholders(db.dialect, 1)} ORDER BY pos_nr`,
+      [id],
+    );
+    return { gutschrift, positionen };
+  });
+
+  // ---- Gutschrift: Entwurf ändern ----
+  app.put<{ Params: { id: string } }>("/api/gutschriften/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+
+    const GutschriftAenderungSchema = z.object({
+      art: z.enum(["VOLL", "TEIL"]).optional(),
+      datum: z.string().regex(NUR_DATUM).optional(),
+      positionen: z.array(PositionSchema).optional(),
+      begruendung: z.string().max(500).optional(),
+      notiz: z.string().max(2000).optional(),
+    });
+    const parsed = GutschriftAenderungSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ fehler: "Ungültige Felder", details: parsed.error.issues });
+    }
+    const e = parsed.data;
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    const vorhanden = await db.one<{ id: number; status: string }>(
+      `SELECT id, status FROM gutschrift WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!vorhanden) return reply.code(404).send({ fehler: "Gutschrift nicht gefunden" });
+    if (vorhanden.status !== "ENTWURF") {
+      return reply.code(409).send({
+        fehler: `Gutschrift ist bereits ${vorhanden.status} — finale Gutschriften werden nicht editiert (GoBD).`,
+      });
+    }
+
+    if (e.positionen && e.positionen.length > 0) {
+      const summen = berechneSummen(e.positionen);
+      await db.run(
+        `UPDATE gutschrift SET netto = ${placeholderAt(db.dialect, 1)}, ust = ${placeholderAt(db.dialect, 2)}, brutto = ${placeholderAt(db.dialect, 3)} WHERE id = ${placeholderAt(db.dialect, 4)}`,
+        [summen.netto, summen.ust, summen.brutto, id],
+      );
+      await db.run(`DELETE FROM gutschriftspost WHERE gutschrift_id = ${placeholders(db.dialect, 1)}`, [id]);
+      let posNr = 1;
+      for (const p of e.positionen) {
+        await db.run(
+          `INSERT INTO gutschriftspost (gutschrift_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
+           VALUES (${placeholders(db.dialect, 6)})`,
+          [id, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz],
+        );
+        posNr += 1;
+      }
+    }
+
+    const setze: string[] = [];
+    const parameter: unknown[] = [];
+    if (e.art !== undefined) {
+      parameter.push(e.art);
+      setze.push(`art = ${placeholderAt(db.dialect, parameter.length)}`);
+    }
+    if (e.datum !== undefined) {
+      parameter.push(e.datum);
+      setze.push(`datum = ${placeholderAt(db.dialect, parameter.length)}`);
+      parameter.push(Number(e.datum.slice(0, 4)));
+      setze.push(`jahr = ${placeholderAt(db.dialect, parameter.length)}`);
+    }
+    if (e.begruendung !== undefined) {
+      parameter.push(e.begruendung);
+      setze.push(`begruendung = ${placeholderAt(db.dialect, parameter.length)}`);
+    }
+    if (e.notiz !== undefined) {
+      parameter.push(e.notiz);
+      setze.push(`notiz = ${placeholderAt(db.dialect, parameter.length)}`);
+    }
+    if (setze.length > 0) {
+      parameter.push(id);
+      await db.run(
+        `UPDATE gutschrift SET ${setze.join(", ")} WHERE id = ${placeholderAt(db.dialect, parameter.length)}`,
+        parameter,
+      );
+    }
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "GUTSCHRIFT_AENDERN",
+      objekt: `gutschrift:${id}`,
+      detail: e,
+    });
+    return { ok: true, id };
+  });
+
+  // ---- Gutschrift: Entwurf löschen ----
+  app.delete<{ Params: { id: string } }>("/api/gutschriften/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const vorhanden = await db.one<{ id: number; status: string }>(
+      `SELECT id, status FROM gutschrift WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!vorhanden) return reply.code(404).send({ fehler: "Gutschrift nicht gefunden" });
+    if (vorhanden.status !== "ENTWURF") {
+      return reply.code(409).send({
+        fehler: `Gutschrift ist bereits ${vorhanden.status} — finale Gutschriften werden nicht gelöscht (GoBD).`,
+      });
+    }
+    await db.run(`DELETE FROM gutschriftspost WHERE gutschrift_id = ${placeholders(db.dialect, 1)}`, [id]);
+    await db.run(`DELETE FROM gutschrift WHERE id = ${placeholders(db.dialect, 1)}`, [id]);
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "GUTSCHRIFT_GELOESCHT",
+      objekt: `gutschrift:${id}`,
+    });
+    return { ok: true };
+  });
+
+  // ---- Gutschrift finalisieren: Nummer + Ursprungsrechnung stornieren/korrigieren ----
+  app.post<{ Params: { id: string } }>("/api/gutschriften/:id/finalisieren", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    const gutschrift = await db.one<{
+      id: number;
+      rechnung_id: number;
+      status: string;
+      art: string;
+      datum: string;
+    }>(
+      `SELECT id, rechnung_id, status, art, datum FROM gutschrift WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!gutschrift) return reply.code(404).send({ fehler: "Gutschrift nicht gefunden" });
+    if (gutschrift.status !== "ENTWURF") {
+      return reply.code(409).send({
+        fehler: `Bereits ${gutschrift.status} — finale Gutschriften werden nicht erneut finalisiert.`,
+      });
+    }
+
+    const rechnung = await db.one<{ id: number; status: string }>(
+      `SELECT id, status FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
+      [gutschrift.rechnung_id],
+    );
+    if (!rechnung) return reply.code(404).send({ fehler: "Ursprungsrechnung nicht gefunden" });
+    if (rechnung.status === "STORNIERT") {
+      return reply.code(409).send({ fehler: "Ursprungsrechnung ist bereits storniert." });
+    }
+
+    const jahr = Number(gutschrift.datum.slice(0, 4));
+    const praefix = (await einstellung("praefix_gutschrift")).trim() || "GS";
+
+    const result = await db.transaction(async (tx) => {
+      const vergabe = await naechsteNummer(tx, jahr, praefix);
+      await tx.run(
+        `UPDATE gutschrift
+         SET nummer = ${placeholderAt(tx.dialect, 1)}, jahr = ${placeholderAt(tx.dialect, 2)},
+             status = 'FINALISIERT', finalisiert_am = ${placeholderAt(tx.dialect, 3)}
+         WHERE id = ${placeholderAt(tx.dialect, 4)}`,
+        [vergabe.nummer, jahr, nowIso(), id],
+      );
+      const neuerStatus = gutschrift.art === "VOLL" ? "STORNIERT" : "KORRIGIERT";
+      await tx.run(
+        `UPDATE rechnung SET status = ${placeholderAt(tx.dialect, 1)} WHERE id = ${placeholderAt(tx.dialect, 2)}`,
+        [neuerStatus, gutschrift.rechnung_id],
+      );
+      // Buchhaltung rechnet den Zahlungsstatus gegen die neue offene Summe neu
+      // (abgekoppelt ueber die Outbox, wie uebrig alle Event-Ketten).
+      await enqueueEvent(tx, EVENTS.GUTSCHRIFT_FINALISIERT, {
+        gutschriftId: id,
+        rechnungId: gutschrift.rechnung_id,
+        art: gutschrift.art,
+      });
+      return { id, nummer: vergabe.nummer, status: "FINALISIERT", rechnungStatus: neuerStatus };
+    });
+
+    await logAudit({
+      benutzer: wer,
+      aktion: "NUMMER_VERGEBEN",
+      objekt: `gutschrift:${id}`,
+      detail: { nummer: result.nummer, jahr },
+    });
+    await logAudit({
+      benutzer: wer,
+      aktion: "GUTSCHRIFT_FINALISIERT",
+      objekt: `gutschrift:${id} rechnung:${gutschrift.rechnung_id}`,
+      detail: { art: gutschrift.art, rechnungStatus: result.rechnungStatus },
+    });
+
+    // PDF in den Rechnungsordner legen (wie bei der Rechnung: erst DB, dann
+    // PDF; ein PDF-Fehler macht die Finalisierung nicht ruegaengig — GoBD).
+    const rechnungsOrdner = (await einstellung("rechnung_ordner")).trim() || "rechnungen";
+    let pdf: { dateiname: string; pfad: string } | null = null;
+    let pdfFehler: string | null = null;
+    try {
+      pdf = await schreibeGutschriftPdfInOrdner(db, id, rechnungsOrdner);
+    } catch (err) {
+      pdfFehler = err instanceof Error ? err.message : "unbekannt";
+    }
+    await logAudit({
+      benutzer: wer,
+      aktion: "GUTSCHRIFT_PDF_ERSTELLT",
+      objekt: `gutschrift:${id}`,
+      detail: pdf ? { pfad: pdf.pfad } : { fehler: pdfFehler },
+    });
+
+    return { ...result, pdf, pdf_fehler: pdfFehler, meldung: "Gutschrift finalisiert." };
+  });
 }
 
 export const rechnungModul: HandwerkerModul = {
@@ -1268,6 +1668,7 @@ export const rechnungModul: HandwerkerModul = {
     { name: migrationName, sql: migrationSql },
     { name: migration0002Name, sql: migration0002Sql },
     { name: migration0003Name, sql: migration0003Sql },
+    { name: migration0004Name, sql: migration0004Sql },
   ],
   register: registerRechnungModul,
 };

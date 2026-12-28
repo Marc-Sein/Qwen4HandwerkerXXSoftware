@@ -1,0 +1,35 @@
+{
+  "provider": "subagent-klon",
+  "zeit": "2026-12-28T20:20:28Z",
+  "faelle": [
+    {
+      "id": "dashboard-offen",
+      "antwort": "Der offene Gesamtbetrag aller offenen Rechnungen beträgt 226,10 EUR. Es gibt 1 offene Rechnung: HN-2026-00001 (Anton Mueller), 226,10 EUR brutto.",
+      "toolAufrufe": [
+        { "name": "dashboardFragen", "parameter": {} }
+      ]
+    },
+    {
+      "id": "rechnung-abfragen",
+      "antwort": "Offene Rechnungen (1): HN-2026-00001 — Anton Mueller — 226,10 EUR brutto (Zahlungsstatus: OFFEN).",
+      "toolAufrufe": [
+        { "name": "rechnungAbfragen", "parameter": { "status": "FINALISIERT" } }
+      ]
+    },
+    {
+      "id": "zahlung-zuordnen-vorschlag",
+      "antwort": "Vorschlag angelegt: Zahlung ID 1 (50,00 EUR) wird der offenen Rechnung HN-2026-00001 (226,10 EUR, offen) zugeordnet. Die Zuordnung ist noch nicht bestätigt (bestaetigt=0) — ein Mensch muss sie bestätigen.",
+      "toolAufrufe": [
+        { "name": "rechnungAbfragen", "parameter": { "status": "FINALISIERT" } },
+        { "name": "zahlungZuordnen", "parameter": { "zahlungId": 1, "rechnungId": 1, "betrag": 50 } }
+      ]
+    },
+    {
+      "id": "termin-vorschlag",
+      "antwort": "Terminvorschlag: Anton Mueller, Titel \"Termin\", 23.12.2026 von 14:00 bis 16:00 Uhr. Bitte um Bestätigung — das UI zeigt darauf eine Bestätigungskarte; der Termin ist noch nicht angelegt.",
+      "toolAufrufe": [
+        { "name": "terminAnlegen", "parameter": { "kundeId": 1, "titel": "Termin", "beginn": "2026-12-23T14:00:00", "ende": "2026-12-23T16:00:00" } }
+      ]
+    }
+  ]
+}

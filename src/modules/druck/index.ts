@@ -14,11 +14,30 @@ import manifest from "./module.json" with { type: "json" };
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { Db } from "../../kernel/db/driver.js";
 import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/**
+ * Eingebettete TrueType-Schriften fuer strikte PDF/A-3 (0.19.0). Arial ist
+ * metrisch zu Helvetica kompatibel — das DIN-5008-Layout bleibt unveraendert.
+ * Die Dateien liegen unter public/fonts (Docker/runtime kopiert public/).
+ * Fehlen sie, faellt pdfkit ehrlich auf die eingebaute Helvetica zurueck.
+ * Registrierung unter den Standard-Namen: pdfkit bevorzugt registrierte
+ * Schriften vor den eingebauten — die 30+ .font()-Aufrufe bleiben unangetastet.
+ */
+const SCHRIFT_REGULAER = fileURLToPath(new URL("../../../public/fonts/arial.ttf", import.meta.url));
+const SCHRIFT_FETT = fileURLToPath(new URL("../../../public/fonts/arialbd.ttf", import.meta.url));
+
+function registerSchriften(doc: PDFKit.PDFDocument): void {
+  if (existsSync(SCHRIFT_REGULAER)) doc.registerFont("Helvetica", SCHRIFT_REGULAER);
+  if (existsSync(SCHRIFT_FETT)) doc.registerFont("Helvetica-Bold", SCHRIFT_FETT);
+}
 
 /** Ein zu druckendes Dokument (Roh-PDF-Lieferung durch das Aufruf-Modul). */
 export type DruckDokument =
   | { art: "MAHNUNG"; mahnungId: number; dateiname: string; pdf: () => Promise<Buffer> }
-  | { art: "RECHNUNG"; rechnungId: number; dateiname: string; pdf: () => Promise<Buffer> };
+  | { art: "RECHNUNG"; rechnungId: number; dateiname: string; pdf: () => Promise<Buffer> }
+  | { art: "GUTSCHRIFT"; gutschriftId: number; dateiname: string; pdf: () => Promise<Buffer> };
 
 export interface DruckErgebnis {
   ok: boolean;
@@ -43,6 +62,43 @@ export function pdfDateiZiel(ordner: string): Druckziel {
       const ziel = `${ordner}/${dokument.dateiname}`;
       await fs.writeFile(ziel, buffer);
       return { ok: true, meldung: `Geschrieben: ${ziel}`, datei: ziel };
+    },
+  };
+}
+
+/**
+ * Echter Netzwerkdrucker als Druckziel (Plan Kap. 2.3 / 12.5): POST des
+ * PDFs an eine konfigurierbare Druck-URL (z. B. CUPS-Print-Service,
+ * Synology-ePrint-Bruecke oder ein kleiner Helper im LAN). Ein Fehler
+ * (nicht-2xx, Verbindung) wird als Druckfehler gemeldet — die
+ * Warteschlange retried dann (max. 3 Versuche).
+ */
+export function httpDruckerZiel(url: string): Druckziel {
+  return {
+    name: `Netzwerkdrucker (${url})`,
+    async drucke(dokument) {
+      const buffer = await dokument.pdf();
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/pdf",
+            "x-dokument": dokument.art,
+            "x-dateiname": dokument.dateiname,
+          },
+          body: new Uint8Array(buffer),
+        });
+        if (!res.ok) {
+          const text = (await res.text().catch(() => "")).slice(0, 200);
+          return { ok: false, meldung: `Drucker antwortete ${res.status}${text ? `: ${text}` : ""}` };
+        }
+        return { ok: true, meldung: `An Netzwerkdrucker uebergeben: ${url}`, datei: dokument.dateiname };
+      } catch (err) {
+        return {
+          ok: false,
+          meldung: `Netzwerkdrucker nicht erreichbar (${url}): ${err instanceof Error ? err.message : "unbekannt"}`,
+        };
+      }
     },
   };
 }
@@ -113,6 +169,7 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
 
   const chunks: Buffer[] = [];
   const doc = new PDFDocument({ size: "A4", margin: 50 });
+  registerSchriften(doc);
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
   const fertig = new Promise<Buffer>((resolve, reject) => {
     doc.on("end", () => resolve(Buffer.concat(chunks)));
@@ -269,6 +326,7 @@ export async function baueMahnungPdf(db: Db, mahnungId: number): Promise<Buffer 
 
   const chunks: Buffer[] = [];
   const doc = new PDFDocument({ size: "A4", margin: 50 });
+  registerSchriften(doc);
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
   const fertig = new Promise<Buffer>((resolve, reject) => {
     doc.on("end", () => resolve(Buffer.concat(chunks)));
@@ -298,6 +356,160 @@ export async function baueMahnungPdf(db: Db, mahnungId: number): Promise<Buffer 
   doc.moveDown(2);
   doc.fontSize(8).fillColor("#666666").text(
     `${String(firma.name ?? "")} — Mahnung erstellt mit HandwerksPro am ${isoZuDe(String(mahnung.datum))}`,
+  );
+  doc.end();
+  return fertig;
+}
+
+/**
+ * PDF einer Gutschrift (Korrektur zu einer finalisierten Rechnung, GoBD).
+ * Gleiche Briefkopf-/Adress-Logik wie die Rechnung (DIN 5008), eigener Titel
+ * mit Bezug auf die Ursprungsrechnung.
+ */
+export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<Buffer | null> {
+  const gutschrift = await db.one<Record<string, string | number | null>>(
+    `SELECT g.id, g.nummer, g.datum, g.art, g.begruendung, g.notiz, g.netto, g.ust, g.brutto, g.waehrung,
+            g.kunde_snapshot, g.firma_snapshot,
+            r.nummer AS ursprungs_nummer, r.datum AS ursprungs_datum
+     FROM gutschrift g JOIN rechnung r ON r.id = g.rechnung_id
+     WHERE g.id = ${placeholderAt(db.dialect, 1)}`,
+    [gutschriftId],
+  );
+  if (!gutschrift) return null;
+  const firma = gutschrift.firma_snapshot ? (JSON.parse(String(gutschrift.firma_snapshot)) as Snapshot) : {};
+  const kunde = gutschrift.kunde_snapshot ? (JSON.parse(String(gutschrift.kunde_snapshot)) as Snapshot) : {};
+  const posten = await db.all<{ pos_nr: number; beschreibung: string; menge: number; einzelpreis: number; ust_satz: number }>(
+    `SELECT pos_nr, beschreibung, menge, einzelpreis, ust_satz
+     FROM gutschriftspost WHERE gutschrift_id = ${placeholderAt(db.dialect, 1)} ORDER BY pos_nr`,
+    [gutschriftId],
+  );
+
+  const chunks: Buffer[] = [];
+  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  registerSchriften(doc);
+  doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+  const fertig = new Promise<Buffer>((resolve, reject) => {
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+  });
+
+  const mm = 2.83465;
+  const SEITE_BREITE = 595.28;
+
+  // Briefkopf (wie Rechnung): Firma mittig.
+  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), 0, 18 * mm, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  doc.fontSize(9).font("Helvetica");
+  doc.text(String(firma.strasse ?? ""), 0, doc.y + 2, { width: SEITE_BREITE, align: "center" });
+  doc.text(`${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(), 0, doc.y + 1, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+
+  // Anschriftfeld (Empfänger).
+  const feldX = 20 * mm;
+  const feldY = 45 * mm;
+  const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
+  doc.font("Helvetica-Bold").fontSize(10);
+  doc.text(kundeName, feldX, feldY, { width: 85 * mm });
+  doc.font("Helvetica").fontSize(9.5);
+  doc.text(String(kunde.strasse ?? ""), feldX, doc.y + 1.5, { width: 85 * mm });
+  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, doc.y + 1, { width: 85 * mm });
+
+  // Informationsblock rechts: Gutschrift-Bezug.
+  const infoX = 125 * mm;
+  doc.fontSize(9).font("Helvetica");
+  const infoZeilen = [
+    `Gutschrift-Nr.: ${String(gutschrift.nummer ?? `ENTWURF-${gutschrift.id}`)}`,
+    `Gutschrift-Datum: ${isoZuDe(String(gutschrift.datum))}`,
+    `Ursprungsrechnung: ${String(gutschrift.ursprungs_nummer ?? "")} vom ${isoZuDe(String(gutschrift.ursprungs_datum ?? ""))}`,
+    `Art: ${String(gutschrift.art === "VOLL" ? "Voll-Gutschrift (Storno)" : "Teil-Gutschrift")}`,
+  ];
+  doc.text(infoZeilen.join("\n"), infoX, feldY, {
+    width: SEITE_BREITE - 20 * mm - infoX,
+    align: "left",
+  });
+
+  // Betreff.
+  doc.y = 100 * mm;
+  doc.fontSize(10.5).font("Helvetica-Bold");
+  doc.text(
+    `Gutschrift zu Rechnung ${String(gutschrift.ursprungs_nummer ?? "")}`,
+    25 * mm,
+    doc.y,
+    { width: SEITE_BREITE - 45 * mm },
+  );
+  doc.y += 10;
+
+  // Begruendung als Brieftext.
+  if (String(gutschrift.begruendung ?? "").trim().length > 0) {
+    doc.fontSize(10).font("Helvetica");
+    doc.text(String(gutschrift.begruendung), { width: 495 });
+    doc.moveDown(0.8);
+  }
+
+  // Positionstabelle (gleiche Spaltenlogik wie die Rechnungs-PDF).
+  const spalten = { pos: 70.9, text: 110, menge: 365, preis: 420, netto: 485 };
+  const kopfY = doc.y;
+  doc.fontSize(9).font("Helvetica-Bold");
+  doc.text("Pos", spalten.pos, kopfY);
+  doc.text("Leistung", spalten.text, kopfY);
+  doc.text("Menge", spalten.menge, kopfY, { width: 55, align: "right" });
+  doc.text("Einzelpreis", spalten.preis, kopfY, { width: 65, align: "right" });
+  doc.text("Netto", spalten.netto, kopfY, { width: 60, align: "right" });
+  doc.moveTo(spalten.pos, kopfY + 12).lineTo(spalten.netto + 60, kopfY + 12).stroke();
+  doc.font("Helvetica");
+  doc.y = kopfY + 16;
+  for (const p of posten) {
+    const netto = p.menge * p.einzelpreis;
+    const y = doc.y;
+    doc.text(String(p.pos_nr), spalten.pos, y);
+    doc.text(String(p.beschreibung), spalten.text, y, { width: 250 });
+    doc.text(deZahl(p.menge), spalten.menge, y, { width: 50, align: "right" });
+    doc.text(deZahl(p.einzelpreis), spalten.preis, y, { width: 60, align: "right" });
+    doc.text(deZahl(netto), spalten.netto, y, { width: 60, align: "right" });
+    doc.y = y + 14;
+  }
+  doc.moveTo(spalten.pos, doc.y - 6).lineTo(spalten.netto + 60, doc.y - 6).stroke();
+  doc.y += 8;
+  doc.fontSize(9).font("Helvetica");
+  doc.text(`Netto: ${deZahl(Number(gutschrift.netto))} ${String(gutschrift.waehrung)}`, 0, doc.y, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  doc.text(`Umsatzsteuer: ${deZahl(Number(gutschrift.ust))} ${String(gutschrift.waehrung)}`, 0, doc.y, {
+    width: SEITE_BREITE,
+    align: "center",
+  });
+  doc.font("Helvetica-Bold").text(
+    `Gutschriftbetrag: ${deZahl(Number(gutschrift.brutto))} ${String(gutschrift.waehrung)}`,
+    0,
+    doc.y,
+    { width: SEITE_BREITE, align: "center" },
+  );
+  doc.font("Helvetica");
+
+  if (String(gutschrift.notiz ?? "").trim().length > 0) {
+    doc.moveDown(0.8);
+    doc.fontSize(9).fillColor("#444444");
+    for (const absatz of briefAbsaetze(String(gutschrift.notiz))) doc.text(absatz);
+  }
+
+  // Bankverbindung & Fuß am unteren Rand.
+  doc.fontSize(9).font("Helvetica").fillColor("#000000");
+  doc.text(
+    `Bankverbindung: ${String(firma.bank ?? "")} — Steuer-Nr.: ${String(firma.steuer_nr ?? firma.ust_id ?? "")}`,
+    0,
+    268 * mm,
+    { width: SEITE_BREITE, align: "center" },
+  );
+  doc.fontSize(8).fillColor("#666666").text(
+    `${String(firma.name ?? "")} — Gutschrift erstellt mit HandwerksPro am ${isoZuDe(nowIso().slice(0, 10))}`,
+    0,
+    275 * mm,
+    { width: SEITE_BREITE, align: "center" },
   );
   doc.end();
   return fertig;
@@ -400,11 +612,51 @@ export async function schreibeRechnungPdfInOrdner(
   return { dateiname, pfad };
 }
 
+/**
+ * Legt das Gutschrift-PDF in den Rechnungsordner (die Gutschrift gehört zum
+ * Dossier der Ursprungsrechnung). Genutzt vom Gutschrift-Finalisieren.
+ */
+export async function schreibeGutschriftPdfInOrdner(
+  db: Db,
+  gutschriftId: number,
+  ordner: string,
+): Promise<{ dateiname: string; pfad: string } | null> {
+  const info = await db.one<{ kunde_snapshot: string | null; nummer: string | null }>(
+    `SELECT kunde_snapshot, nummer FROM gutschrift WHERE id = ${placeholderAt(db.dialect, 1)}`,
+    [gutschriftId],
+  );
+  if (!info) return null;
+  let name = "";
+  if (info.kunde_snapshot) {
+    try {
+      const k = JSON.parse(info.kunde_snapshot) as { vorname?: string; nachname?: string };
+      name = [k.vorname, k.nachname].filter(Boolean).join(" ");
+    } catch {
+      name = "";
+    }
+  }
+  name = name
+    .replace(/[^\p{L}\p{N}äöüÄÖÜß\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "_");
+  const dateiname = `${name || "Kunde"}_Gutschrift_${String(info.nummer ?? `Entwurf-${gutschriftId}`)}.pdf`;
+  const pdf = await baueGutschriftPdf(db, gutschriftId);
+  if (!pdf) return null;
+  const fs = await import("node:fs/promises");
+  await fs.mkdir(ordner, { recursive: true });
+  const pfad = `${ordner}/${dateiname}`;
+  await fs.writeFile(pfad, pdf);
+  return { dateiname, pfad };
+}
+
 export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit, einstellung } = ctx;
 
-  // Ausgabeordner: Einstellungen zuerst, dann Umgebung, sonst Default.
+  // Druckziel: echter Netzwerkdrucker (Einstellung "drucker_url"), sonst
+  // PDF-Datei-Abgabe in den Ausgabeordner (Einstellungen -> Umgebung -> Default).
   async function zielAusgebung(): Promise<Druckziel> {
+    const druckerUrl = (await einstellung("drucker_url")).trim() || process.env.DRUCK_URL?.trim() || "";
+    if (druckerUrl.length > 0) return httpDruckerZiel(druckerUrl);
     const ordner =
       (await einstellung("druck_ordner")).trim() || process.env.DRUCK_AUSGABE?.trim() || "drucksachen";
     return pdfDateiZiel(ordner);
@@ -483,6 +735,42 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
       benutzer: req.benutzer?.name ?? "unbekannt",
       aktion: "MAHNUNG_GEDRUCKT",
       objekt: `mahnung:${id} ziel:${ziel.name} ok:${ergebnis.ok}`,
+    });
+    return ergebnis;
+  });
+
+  // ---- Gutschrift als PDF ----
+  app.get("/api/druck/gutschrift/:id/pdf", async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const pdf = await baueGutschriftPdf(db, id);
+    if (!pdf) return reply.code(404).send({ fehler: "Gutschrift nicht gefunden" });
+    return reply
+      .header("content-type", "application/pdf")
+      .header("content-disposition", `attachment; filename="gutschrift-${id}.pdf"`)
+      .send(pdf);
+  });
+
+  // ---- Gutschrift direkt an den Drucker uebergeben (Papier) ----
+  app.post("/api/druck/gutschrift/:id/drucken", async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "id: positive Ganzzahl erwartet" });
+    }
+    const ziel = await zielAusgebung();
+    const dokument: DruckDokument = {
+      art: "GUTSCHRIFT",
+      gutschriftId: id,
+      dateiname: `gutschrift-${id}.pdf`,
+      pdf: () => baueGutschriftPdf(db, id) as Promise<Buffer>,
+    };
+    const ergebnis = await ziel.drucke(dokument);
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "GUTSCHRIFT_GEDRUCKT",
+      objekt: `gutschrift:${id} ziel:${ziel.name} ok:${ergebnis.ok}`,
     });
     return ergebnis;
   });
