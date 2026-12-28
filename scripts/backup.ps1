@@ -28,7 +28,12 @@ if (-not (Test-Path $BackupDir)) { New-Item -ItemType Directory -Path $BackupDir
 $zeit = Get-Date -Format "yyyyMMdd-HHmmss"
 
 function Test-PostgresCompose {
-  $zeilen = docker compose ps --format "{{.Name}} {{.State}}" 2>$null
+  try {
+    $zeilen = @(docker compose ps --format "{{.Name}} {{.State}}" 2>$null)
+  } catch {
+    # Docker laeuft nicht oder ist nicht erreichbar — SQLite-Pfad verwenden.
+    return $false
+  }
   foreach ($zeile in $zeilen) {
     if ($zeile -match "db-1\s+running") { return $true }
   }
@@ -49,8 +54,13 @@ if (Test-PostgresCompose) {
     throw "Weder ein laufender Postgres-Container (docker compose) noch die SQLite-Datei $quell gefunden."
   }
   $ziel = Join-Path $BackupDir "handwerkspro-$zeit.sqlite"
+  # WAL-Modus (sqlite.ts setzt journal_mode=WAL): Nicht checkpointete
+  # Transaktionen liegen in der .sqlite-wal-Datei und waeren sonst im Backup
+  # fehl (im Test lag die -wal-Datei groesser als die Hauptdatei). Ein
+  # Checkpoint schiebt sie vorher in die Hauptdatei, damit die Kopie vollstaendig ist.
+  node -e "const{DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(process.argv[1]);db.exec('PRAGMA wal_checkpoint(TRUNCATE);');db.close();" $quell
   Copy-Item $quell $ziel
-  Write-Output "Backup (SQLite-Kopie): $ziel"
+  Write-Output "Backup (SQLite-Kopie, WAL-Checkpoint vorab): $ziel"
 }
 
 # Aufbewahrung: Bestandsdateien aelter als RetentionTage loeschen.
