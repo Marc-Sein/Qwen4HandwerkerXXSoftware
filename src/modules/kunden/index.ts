@@ -1,6 +1,7 @@
 /**
- * Modul "Kunden" (Phase 1, Plan Kap. 4.8): Stammdaten mit Suche.
- * - GET  /api/kunden[?q=…]   — Liste/Suche (Name, Ort)
+ * Modul "Kunden" (Phase 1, Plan Kap. 4.8): Stammdaten mit Mehrfeld-Suche.
+ * - GET  /api/kunden[?feld=…] — Liste/Suche: jeder Feldname filtert (UND),
+ *   zusätzlich ?vip=0|1 und ?q= (kombinierte Suche Name/Vorname/Ort).
  * - GET  /api/kunden/:id     — Eintrag
  * - POST /api/kunden         — anlegen (ADMIN; Event KundeAngelegt über Outbox)
  * - PUT  /api/kunden/:id     — ändern (ADMIN)
@@ -115,21 +116,28 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
   const { db, logAudit } = ctx;
 
   // ---- Liste / Suche ----
-  // Mehrfeld-Suche: einzelne Filter-Parameter (nummer, name, vorname, strasse,
-  // plz, ort, email, telefon). Jeder ausgefüllte Parameter filtert per LIKE;
-  // mehrere werden per UND verknüpft. Das Backend durchsucht dabei die GESAMTE
-  // Datenbank — die Auswahl passiert vor dem LIMIT. Leere Anfrage => komplette
-  // Liste (bis LIMIT).
+  // Mehrfeld-Suche: einzelne Filter-Parameter (nummer, anrede, name, vorname,
+  // strasse, hsnummer, plz, ort, telefon, email, bemerkung_1..3, notizen).
+  // Jeder ausgefüllte Parameter filtert per LIKE; mehrere werden per UND
+  // verknüpft. Zusätzlich ?vip=0|1 als Exaktmatch. Das Backend durchsucht
+  // dabei die GESAMTE Datenbank — die Auswahl passiert vor dem LIMIT. Leere
+  // Anfrage => komplette Liste (bis LIMIT).
   // Abwärtskompatibel: ?q= wie bisher (kombinierte Suche Name/Vorname/Ort).
   const KUNDEN_SUCHFELDER: Array<[string, string]> = [
     ["nummer", "k.nummer"],
+    ["anrede", "k.anrede"],
     ["name", "k.nachname"],
     ["vorname", "k.vorname"],
     ["strasse", "k.strasse"],
+    ["hsnummer", "k.hsnummer"],
     ["plz", "k.plz"],
     ["ort", "k.ort"],
-    ["email", "k.email"],
     ["telefon", "k.telefon"],
+    ["email", "k.email"],
+    ["bemerkung_1", "k.bemerkung_1"],
+    ["bemerkung_2", "k.bemerkung_2"],
+    ["bemerkung_3", "k.bemerkung_3"],
+    ["notizen", "k.notizen"],
   ];
   const SORTIERFELDER = ["nachname", "vorname", "strasse", "ort"];
 
@@ -145,6 +153,12 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
         cond.push(`${feld} LIKE ${placeholderAt(db.dialect, pi)} ESCAPE '\\'`);
         params.push(`%${roh.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`);
       }
+    }
+    // VIP-Filter (Exaktmatch): ?vip=0 oder ?vip=1.
+    if (query.vip === "0" || query.vip === "1") {
+      pi += 1;
+      cond.push(`k.vip = ${placeholderAt(db.dialect, pi)}`);
+      params.push(Number(query.vip));
     }
     // Abwärtskompatibilität: ?q= kombiniert wie bisher (Nachname/Vorname/Ort).
     const q = typeof query.q === "string" ? query.q.trim() : "";

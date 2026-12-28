@@ -93,6 +93,47 @@ describe("Modul Kunden", () => {
     expect(treffer[0].nachname).toBe("Müller");
   });
 
+  it("Mehrfeld-Suche: Hausnummer und VIP filtern (UND)", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { nachname: "Müller", hsnummer: "7A", plz: "12345", vip: 1 },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { nachname: "Schmidt", hsnummer: "12", plz: "12345" },
+    });
+
+    const haus = await app.inject({
+      method: "GET",
+      url: "/api/kunden?hsnummer=7A",
+      headers: { cookie },
+    });
+    expect(haus.statusCode).toBe(200);
+    expect(haus.json().length).toBe(1);
+    expect(haus.json()[0].nachname).toBe("Müller");
+
+    const vip = await app.inject({
+      method: "GET",
+      url: "/api/kunden?vip=1",
+      headers: { cookie },
+    });
+    expect(vip.statusCode).toBe(200);
+    expect(vip.json().length).toBe(1);
+    expect(vip.json()[0].nachname).toBe("Müller");
+
+    // UND-Verknüpfung: hsnummer=7A zusammen mit vip=0 findet nichts.
+    const kombi = await app.inject({
+      method: "GET",
+      url: "/api/kunden?hsnummer=7A&vip=0",
+      headers: { cookie },
+    });
+    expect(kombi.json().length).toBe(0);
+  });
+
   it("Einzel-Abruf: 200 / 404", async () => {
     const angelegt = await app.inject({
       method: "POST",

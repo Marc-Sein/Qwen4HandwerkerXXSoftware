@@ -1,9 +1,10 @@
 /**
- * Kunden — Such-first-Modul: eine dominierende Mehrfeld-Suchmaske (ca. 2/3 der
- * Fläche) mit getrennten Eingabefeldern, darüber die Funktionsköpfe, unten eine
- * sortierbare Ergebnisliste (ca. unteres Drittel, maximal). Die Suche läuft
- * serverseitig über die GESAMTE Datenbank (nicht nur eine vorfilterte Teilmenge)
- * und verknüpft mehrere ausgefüllte Felder per UND.
+ * Kunden — eine Maske, zwei Zwecke (Nutzer-Wunsch 28.12.2026): Die Felder
+ * filtern live serverseitig über die GESAMTE Datenbank (UND-Verknüpfung) und
+ * sind gleichzeitig die Eingabefelder für "Neuer Kunde" — der Knopf legt den
+ * Kunden direkt aus diesen Feldern an (ohne Popup; Pflicht: Nachname, Straße,
+ * PLZ, Telefon). Darunter die sortierbare Ergebnisliste; ein Klick öffnet den
+ * Bearbeitungs-Drawer.
  */
 import { useEffect, useState } from "react";
 import { Heart, Mail, Phone, Plus, RefreshCw, Search, UserPlus } from "lucide-react";
@@ -34,27 +35,42 @@ interface Saldo {
   ueberfaellig: boolean;
 }
 
-/** Die getrennten Suchfelder der Eingabemaske. */
+/** Die Felder der Maske — gleichzeitig Suchfilter UND Eingabefelder für
+ *  "Neuer Kunde" (der Knopf übernimmt diese Werte ohne Popup). */
 type Suchfelder = {
   nummer: string;
-  name: string;
+  anrede: string;
   vorname: string;
+  name: string;
   strasse: string;
+  hsnummer: string;
   plz: string;
   ort: string;
-  email: string;
   telefon: string;
+  email: string;
+  bemerkung_1: string;
+  bemerkung_2: string;
+  bemerkung_3: string;
+  notizen: string;
+  vip: string;
 };
 
 const LEERE_FELDER: Suchfelder = {
   nummer: "",
-  name: "",
+  anrede: "",
   vorname: "",
+  name: "",
   strasse: "",
+  hsnummer: "",
   plz: "",
   ort: "",
-  email: "",
   telefon: "",
+  email: "",
+  bemerkung_1: "",
+  bemerkung_2: "",
+  bemerkung_3: "",
+  notizen: "",
+  vip: "",
 };
 
 type FeldDef = {
@@ -63,30 +79,65 @@ type FeldDef = {
   typ?: string;
   maxLaenge?: number;
   inputMode?: "numeric" | "tel";
+  /** Auswahlliste (VIP): leerer Wert = keine Auswahl / kein Filter. */
+  optionen?: ReadonlyArray<{ wert: string; label: string }>;
+  /** Mehrzeilige Eingabe (Notizen). */
+  multiline?: boolean;
   /** Breitenklasse — die Felder haben bewusst unterschiedliche Größen. */
   breite: string;
 };
 
-/** Die Suchfelder, Zeile für Zeile angeordnet (1. Zeile Kundennummer, …). */
+/** Die Felder, Zeile für Zeile angeordnet. Jede Zeile wird als flex-wrap
+ *  gerendert; die Breitenklassen bleiben bewusst unterschiedlich. */
 const SUCHZEILEN: FeldDef[][] = [
-  [{ key: "nummer", label: "Kundennummer", breite: "w-56" }],
+  [
+    { key: "nummer", label: "Kundennummer", breite: "w-40" },
+    { key: "anrede", label: "Anrede", breite: "w-32" },
+    {
+      key: "vip",
+      label: "VIP",
+      breite: "w-28",
+      optionen: [
+        { wert: "", label: "—" },
+        { wert: "0", label: "Nein" },
+        { wert: "1", label: "Ja" },
+      ],
+    },
+  ],
   [
     { key: "name", label: "Nachname", breite: "flex-1" },
     { key: "vorname", label: "Vorname", breite: "flex-1" },
   ],
   [
     { key: "strasse", label: "Straße", breite: "flex-1" },
+    { key: "hsnummer", label: "Nr.", maxLaenge: 20, breite: "w-20" },
     { key: "plz", label: "PLZ", maxLaenge: 6, inputMode: "numeric", breite: "w-24" },
     { key: "ort", label: "Ort", breite: "flex-1" },
   ],
   [
-    { key: "telefon", label: "Telefon", maxLaenge: 20, inputMode: "tel", breite: "w-64" },
+    { key: "telefon", label: "Telefon", maxLaenge: 20, inputMode: "tel", breite: "w-56" },
     { key: "email", label: "E-Mail", typ: "email", breite: "flex-1" },
   ],
+  [
+    { key: "bemerkung_1", label: "Bemerkung 1", maxLaenge: 500, breite: "flex-1" },
+    { key: "bemerkung_2", label: "Bemerkung 2", maxLaenge: 500, breite: "flex-1" },
+    { key: "bemerkung_3", label: "Bemerkung 3", maxLaenge: 500, breite: "flex-1" },
+  ],
+  [{ key: "notizen", label: "Notizen", maxLaenge: 2000, multiline: true, breite: "w-full" }],
 ];
 
 /** Flache Liste aller Felder (zum Aufbau der Such-Query). */
 const ALLE_FELDER: FeldDef[] = SUCHZEILEN.flat();
+
+/** Pflichtangaben für die Neuanlage über den Knopf (Nutzer-Vorgabe
+ *  28.12.2026): ohne diese vier Felder wird nichts angelegt, sondern
+ *  gemeldet — Nachname, Straße, PLZ und Telefon. */
+const PFLICHT_FELDER: ReadonlyArray<[keyof Suchfelder, string]> = [
+  ["name", "Nachname"],
+  ["strasse", "Straße"],
+  ["plz", "PLZ"],
+  ["telefon", "Telefon"],
+];
 
 /** Spalten, über die die Ergebnisliste per Klick sortierbar ist. */
 const SORTIERSPALTEN: Array<{ feld: string; label: string }> = [
@@ -107,7 +158,8 @@ export default function Kunden({ query }: AnsichtProps) {
   const [salden, setSalden] = useState<Map<number, Saldo>>(new Map());
   const [laden, setLaden] = useState(true);
   const [aktualisierung, setAktualisierung] = useState(0);
-  const [auswahl, setAuswahl] = useState<Kunde | "neu" | null>(null);
+  const [auswahl, setAuswahl] = useState<Kunde | null>(null);
+  const [neuLade, setNeuLade] = useState(false);
 
   // Salden (offene Beträge) einmalig laden — für die Badges in der Liste.
   useEffect(() => {
@@ -151,46 +203,108 @@ export default function Kunden({ query }: AnsichtProps) {
 
   const setzen = (key: keyof Suchfelder, wert: string) => setFelder((f) => ({ ...f, [key]: wert }));
   const zuruecksetzen = () => setFelder(LEERE_FELDER);
+
+  // "Neuer Kunde" ohne Popup (Nutzer-Wunsch 28.12.2026): Der Knopf übernimmt
+  // die aktuellen Feldwerte als Eingabe und legt den Kunden direkt an. Pflicht:
+  // Nachname, Straße, PLZ, Telefon — fehlende Felder werden gemeldet. Die
+  // Felder bleiben danach stehen (das Ergebnisliste-Refresh zeigt den neuen
+  // Kunden); "Felder zurücksetzen" räumt auf.
+  const neuenKunden = async () => {
+    const fehlend = PFLICHT_FELDER.filter(([k]) => felder[k].trim().length === 0).map(([, label]) => label);
+    if (fehlend.length > 0) {
+      toast(`Bitte zuerst ausfüllen: ${fehlend.join(", ")}.`, true);
+      return;
+    }
+    setNeuLade(true);
+    try {
+      const kunde = await api<{ id: number; nummer: string }>("/api/kunden", "POST", {
+        anrede: felder.anrede.trim(),
+        vorname: felder.vorname.trim(),
+        nachname: felder.name.trim(),
+        strasse: felder.strasse.trim(),
+        hsnummer: felder.hsnummer.trim(),
+        plz: felder.plz.trim(),
+        ort: felder.ort.trim(),
+        telefon: felder.telefon.trim(),
+        email: felder.email.trim(),
+        notizen: felder.notizen.trim(),
+        bemerkung_1: felder.bemerkung_1.trim(),
+        bemerkung_2: felder.bemerkung_2.trim(),
+        bemerkung_3: felder.bemerkung_3.trim(),
+        vip: felder.vip === "1" ? 1 : 0,
+      });
+      toast(`Kunde ${kunde.nummer} angelegt.`);
+      setAktualisierung((n) => n + 1);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Anlegen fehlgeschlagen.", true);
+    } finally {
+      setNeuLade(false);
+    }
+  };
+
   const sortiere = (feld: string) =>
     setSortierung((s) => (s && s.feld === feld ? { feld, dir: s.dir === "asc" ? "desc" : "asc" } : { feld, dir: "asc" }));
   const pfeil = (feld: string) => (sortierung?.feld === feld ? (sortierung.dir === "asc" ? " ▲" : " ▼") : "");
 
   return (
     <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-3">
-      {/* Funktionsköpfe (oben) — nur noch der Button "Neuer Kunde" */}
-      <div className="flex-none flex items-center rounded-2xl border border-line bg-surface p-2.5 shadow-card">
-        <Button icon={UserPlus} onClick={() => setAuswahl("neu")}>
-          Neuer Kunde
-        </Button>
-      </div>
-
-      {/* Suchmaske — dominiert die Fläche (ca. 2/3) */}
+      {/* Eine Maske, zwei Zwecke: Die Felder filtern live die Ergebnisliste UND
+          sind die Eingabefelder für "Neuer Kunde" — der Knopf legt den Kunden
+          direkt aus diesen Werten an (ohne Popup). */}
       <section className="min-h-0 flex-[2] overflow-auto rounded-2xl border border-line bg-surface p-5 shadow-card">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-semibold tracking-tight">Suchmaske</h2>
-          <Button klein variante="sekundaer" icon={RefreshCw} onClick={zuruecksetzen} disabled={!gesetzt}>
-            Felder zurücksetzen
-          </Button>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
+            <p className="mt-0.5 max-w-3xl text-[12.5px] text-muted">
+              Jedes ausgefüllte Feld filtert die gesamte Datenbank (UND-Verknüpfung).
+              "Neuer Kunde" legt den Kunden direkt aus diesen Feldern an — Pflicht:
+              Nachname, Straße, PLZ und Telefon.
+            </p>
+          </div>
+          <div className="flex flex-none items-center gap-2">
+            <Button klein variante="sekundaer" icon={RefreshCw} onClick={zuruecksetzen} disabled={!gesetzt}>
+              Felder zurücksetzen
+            </Button>
+            <Button icon={UserPlus} lade={neuLade} onClick={neuenKunden}>
+              Neuer Kunde
+            </Button>
+          </div>
         </div>
-        <p className="mb-5 text-[12.5px] text-muted">
-          Jedes ausgefüllte Feld wird zusammen gesucht (UND-Verknüpfung). Die Suche
-          durchsucht die <strong>gesamte Datenbank</strong> — auch Kunden außerhalb
-          der ersten 200 Einträge.
-        </p>
         <div className="flex flex-col gap-5">
           {SUCHZEILEN.map((zeile, zi) => (
             <div key={zi} className="flex flex-wrap gap-4">
               {zeile.map((f) => (
                 <Feld key={f.key} label={f.label} className={f.breite}>
-                  <input
-                    className={eingabeKlasse}
-                    type={f.typ ?? "text"}
-                    value={felder[f.key]}
-                    onChange={(e) => setzen(f.key, e.target.value)}
-                    autoComplete="off"
-                    maxLength={f.maxLaenge}
-                    inputMode={f.inputMode}
-                  />
+                  {f.optionen ? (
+                    <select
+                      className={eingabeKlasse}
+                      value={felder[f.key]}
+                      onChange={(e) => setzen(f.key, e.target.value)}
+                    >
+                      {f.optionen.map((o) => (
+                        <option key={o.wert} value={o.wert}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : f.multiline ? (
+                    <textarea
+                      className={cx(eingabeKlasse, "min-h-16")}
+                      value={felder[f.key]}
+                      onChange={(e) => setzen(f.key, e.target.value)}
+                      maxLength={f.maxLaenge}
+                    />
+                  ) : (
+                    <input
+                      className={eingabeKlasse}
+                      type={f.typ ?? "text"}
+                      value={felder[f.key]}
+                      onChange={(e) => setzen(f.key, e.target.value)}
+                      autoComplete="off"
+                      maxLength={f.maxLaenge}
+                      inputMode={f.inputMode}
+                    />
+                  )}
                 </Feld>
               ))}
             </div>
@@ -293,18 +407,19 @@ export default function Kunden({ query }: AnsichtProps) {
   );
 }
 
+/** Bearbeitungs-Drawer für einen vorhandenen Kunden. Die Neuanlage läuft
+ *  ohne Popup direkt über den Knopf "Neuer Kunde" in der Maske. */
 function KundenDrawer({
   auswahl,
   onSchliessen,
   onGespeichert,
 }: {
-  auswahl: Kunde | "neu" | null;
+  auswahl: Kunde | null;
   onSchliessen: () => void;
   onGespeichert: () => void;
 }) {
   const toast = useToast();
-  const istNeu = auswahl === "neu";
-  const k = istNeu ? null : auswahl;
+  const k = auswahl;
 
   const [felder, setFelder] = useState<Record<string, string>>({});
   const [vip, setVip] = useState(0);
@@ -343,7 +458,7 @@ function KundenDrawer({
     }
   }, [auswahl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!auswahl) return null;
+  if (!k) return null;
 
   const setzen = (name: string, wert: string) => setFelder((f) => ({ ...f, [name]: wert }));
 
@@ -351,10 +466,8 @@ function KundenDrawer({
     setLade(true);
     setFehler(null);
     try {
-      const body = { ...felder, vip };
-      if (istNeu) await api("/api/kunden", "POST", body);
-      else await api(`/api/kunden/${k!.id}`, "PUT", body);
-      toast(istNeu ? "Kunde angelegt." : "Kunde gespeichert.");
+      await api(`/api/kunden/${k.id}`, "PUT", { ...felder, vip });
+      toast("Kunde gespeichert.");
       onGespeichert();
     } catch (e) {
       setFehler(e instanceof Error ? e.message : "Speichern fehlgeschlagen.");
@@ -364,19 +477,19 @@ function KundenDrawer({
   };
 
   return (
-    <Dialog offen onSchliessen={onSchliessen} titel={istNeu ? "Neuer Kunde" : `${k!.vorname} ${k!.nachname}`} breite="sm:max-w-2xl">
+    <Dialog offen onSchliessen={onSchliessen} titel={`${k.vorname} ${k.nachname}`} breite="sm:max-w-2xl">
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-3">
           {fehler && <p className="rounded-xl border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-danger">{fehler}</p>}
-          {!istNeu && (k!.telefon || k!.email) && (
+          {(k.telefon || k.email) && (
             <div className="flex gap-2">
-              {k!.telefon && (
-                <a href={`tel:${k!.telefon}`} className="flex items-center gap-1.5 rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium">
-                  <Phone size={13} /> {k!.telefon}
+              {k.telefon && (
+                <a href={`tel:${k.telefon}`} className="flex items-center gap-1.5 rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium">
+                  <Phone size={13} /> {k.telefon}
                 </a>
               )}
-              {k!.email && (
-                <a href={`mailto:${k!.email}`} className="flex items-center gap-1.5 rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium">
+              {k.email && (
+                <a href={`mailto:${k.email}`} className="flex items-center gap-1.5 rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium">
                   <Mail size={13} /> E-Mail
                 </a>
               )}
@@ -448,41 +561,39 @@ function KundenDrawer({
           <Feld label="Notizen">
             <textarea className={cx(eingabeKlasse, "min-h-16")} value={felder.notizen ?? ""} onChange={(e) => setzen("notizen", e.target.value)} />
           </Feld>
-          {!istNeu && (
-            <div className="rounded-xl border border-line bg-surface-soft p-3">
-              <p className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-muted">Vorgänge</p>
-              {!vorgaenge ? (
-                <p className="text-[12.5px] text-muted">Lade …</p>
-              ) : (
-                <ul className="flex flex-col gap-1.5 text-[12.5px]">
-                  {(vorgaenge.rechnungen ?? []).map((r) => (
-                    <li key={String(r.id)} className="flex items-center justify-between gap-2">
-                      <button className="truncate font-medium text-accent hover:underline" onClick={() => { onSchliessen(); navigate("mahnwesen", { fokus: String(r.id) }); }}>
-                        {String(r.nummer ?? "Entwurf")} · {datum(String(r.datum))}
-                      </button>
-                      <span className="tabular-nums">{money(Number(r.brutto))}</span>
-                    </li>
-                  ))}
-                  {(vorgaenge.mahnungen ?? []).map((m) => (
-                    <li key={String(m.id)} className="flex items-center gap-2 text-muted">
-                      <StatusPill status={String(m.status)} /> Mahnung {String(m.nummer ?? "")} Stufe {String(m.stufe)}
-                    </li>
-                  ))}
-                  {(vorgaenge.rechnungen ?? []).length === 0 && (vorgaenge.mahnungen ?? []).length === 0 && (
-                    <li className="text-muted">Keine Vorgänge.</li>
-                  )}
-                </ul>
-              )}
-              <div className="mt-3 flex gap-2">
-                <Button klein variante="sekundaer" icon={Plus} onClick={() => { onSchliessen(); navigate("termine", { kunde: String(k!.id) }); }}>
-                  Termin
-                </Button>
-                <Button klein variante="sekundaer" icon={Plus} onClick={() => { onSchliessen(); navigate("rechnungen", { kunde: String(k!.id) }); }}>
-                  Rechnung
-                </Button>
-              </div>
+          <div className="rounded-xl border border-line bg-surface-soft p-3">
+            <p className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-muted">Vorgänge</p>
+            {!vorgaenge ? (
+              <p className="text-[12.5px] text-muted">Lade …</p>
+            ) : (
+              <ul className="flex flex-col gap-1.5 text-[12.5px]">
+                {(vorgaenge.rechnungen ?? []).map((r) => (
+                  <li key={String(r.id)} className="flex items-center justify-between gap-2">
+                    <button className="truncate font-medium text-accent hover:underline" onClick={() => { onSchliessen(); navigate("mahnwesen", { fokus: String(r.id) }); }}>
+                      {String(r.nummer ?? "Entwurf")} · {datum(String(r.datum))}
+                    </button>
+                    <span className="tabular-nums">{money(Number(r.brutto))}</span>
+                  </li>
+                ))}
+                {(vorgaenge.mahnungen ?? []).map((m) => (
+                  <li key={String(m.id)} className="flex items-center gap-2 text-muted">
+                    <StatusPill status={String(m.status)} /> Mahnung {String(m.nummer ?? "")} Stufe {String(m.stufe)}
+                  </li>
+                ))}
+                {(vorgaenge.rechnungen ?? []).length === 0 && (vorgaenge.mahnungen ?? []).length === 0 && (
+                  <li className="text-muted">Keine Vorgänge.</li>
+                )}
+              </ul>
+            )}
+            <div className="mt-3 flex gap-2">
+              <Button klein variante="sekundaer" icon={Plus} onClick={() => { onSchliessen(); navigate("termine", { kunde: String(k.id) }); }}>
+                Termin
+              </Button>
+              <Button klein variante="sekundaer" icon={Plus} onClick={() => { onSchliessen(); navigate("rechnungen", { kunde: String(k.id) }); }}>
+                Rechnung
+              </Button>
             </div>
-          )}
+          </div>
         </div>
       </div>
     </Dialog>

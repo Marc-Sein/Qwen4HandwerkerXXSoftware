@@ -63,6 +63,19 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Ergebnis steht im Audit (`RECHNUNG_PDF_ERSTELLT`).
 
 ### Geändert
+- **Kunden-Modul: eine Maske fuer Suche UND Neuanlage (Nutzer-Wunsch
+  28.12.2026)**: Der eigene Bereich mit dem "Neuer Kunde"-Knopf entfaellt;
+  der Knopf sitzt jetzt im Kopfbereich der Suchmaske ("Suche & Neuanlage").
+  Die Suchfelder umfassen alle Kundenfelder (Anrede, Vorname, Nachname,
+  Strasse, Hausnummer [NEU im Suchfeld], PLZ, Ort, Telefon, E-Mail,
+  Bemerkung 1-3, Notizen, VIP) und dienen gleichzeitig als Eingabefelder:
+  "Neuer Kunde" legt den Kunden direkt aus den aktuellen Feldwerten an —
+  ohne Popup. Pflicht laut Nutzer: Nachname, Strasse, PLZ, Telefon (fehlende
+  Felder werden gemeldet, nichts gespeichert). Das Backend filtert jetzt
+  zusaetzlich per Anrede, Hausnummer, Bemerkungen und Notizen (LIKE) sowie
+  VIP (?vip=0|1, Exaktmatch); POST/PUT unveraendert. Der Bearbeitungs-Drawer
+  bleibt fuer vorhandene Kunden. Test `test/kunden.test.ts` um Mehrfeld-Suche
+  (Hausnummer + VIP, UND) erweitert. SW-Cache v50.
 - **E-Mail-Modul: Zahlungsmails werden nur noch sortiert (Nutzer-Entscheidung
   28.12.2026)**: Die automatische Buchung eingehender Zahlungsmails entfaellt
   — Kunden zahlen nicht per E-Mail, und die erzeugten Eintraege waren weder
