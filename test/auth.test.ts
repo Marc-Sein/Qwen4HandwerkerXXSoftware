@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
-import { legeBenutzerAn } from "../src/kernel/auth/service";
+import { legeBenutzerAn, loginOhnePasswort } from "../src/kernel/auth/service";
 import {
   createTestDb,
   createTestApp,
@@ -122,5 +122,38 @@ describe("Auth (Kernel)", () => {
     const aktionen = eintraege.map((e) => e.aktion);
     expect(aktionen.includes("LOGIN")).toBe(true);
     expect(aktionen.includes("LOGOUT")).toBe(true);
+  });
+
+  // ---- Dev-Login ohne Passwort (0.19.0, Nutzer-Entscheidung 28.12.2026) ----
+  // Vor dem Release wieder Pflicht: diese Faelle dokumentieren den Dev-Pfad.
+
+  it("loginOhnePasswort: leerer Name loggt den ersten aktiven ADMIN ein", async () => {
+    const result = await loginOhnePasswort(db, "");
+    expect(result?.benutzer.name).toBe("admin");
+    expect(result?.benutzer.rolle).toBe("ADMIN");
+    expect(result?.token.length).toBeGreaterThan(0);
+  });
+
+  it("loginOhnePasswort: Name loggt genau diesen Benutzer, ohne Passwort", async () => {
+    await legeBenutzerAn(db, { name: "zweiter", passwort: TEST_PASSWORT, rolle: "NUR_LESEN" });
+    const result = await loginOhnePasswort(db, "zweiter");
+    expect(result?.benutzer.name).toBe("zweiter");
+  });
+
+  it("loginOhnePasswort: unbekannter oder inaktiver Name => null", async () => {
+    expect(await loginOhnePasswort(db, "gibt es nicht")).toBeNull();
+    await db.run("UPDATE benutzer SET aktiv = 0 WHERE name = 'admin'", []);
+    expect(await loginOhnePasswort(db, "admin")).toBeNull();
+    expect(await loginOhnePasswort(db, "")).toBeNull();
+  });
+
+  it("dev-login-Endpunkt erzeugt eine Sitzung (nur ausserhalb Produktion)", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/auth/dev-login" });
+    expect(res.statusCode).toBe(200);
+    const cookie = cookieAusAntwort(res);
+    expect(cookie.startsWith("sitzung=")).toBe(true);
+    const me = await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie } });
+    expect(me.statusCode).toBe(200);
+    expect(me.json().name).toBe("admin");
   });
 });

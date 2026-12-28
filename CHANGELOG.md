@@ -83,7 +83,7 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   laesst auf localhost die Pflicht-Checks weg und zeigt einen Hinweis.
   **Vor dem Release wieder Pflicht machen** (Kommentare in `server.ts` und
   `App.tsx` markieren die Stelle).
-- **Testbestand**: 26 Dateien, **172 Tests** (vorher 152). `npx tsc --noEmit`
+- **Testbestand**: 26 Dateien, **176 Tests** (vorher 152). `npx tsc --noEmit`
   und `npx tsc -p frontend/tsconfig.json --noEmit` bleiben sauber.
 
 ## [0.18.0] - 2026-12-28

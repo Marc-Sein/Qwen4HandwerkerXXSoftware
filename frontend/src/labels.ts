@@ -25,6 +25,8 @@ const STATUS_LABEL: Record<string, string> = {
   ANGENOMMEN: "Angenommen",
   ABGELEHNT: "Abgelehnt",
   UMGEWANDELT: "In Rechnung gewandelt",
+  // Eingangsbelege (E-Rechnungs-Empfang)
+  ERKANNT: "Erkannt (Vorschlag)",
   // Mahnwesen
   VORGESCHLAGEN: "Wartet auf Bestätigung",
   BESTAETIGT: "Bestätigt",
@@ -55,7 +57,7 @@ export function statusTon(status: string): Ton {
   if (["BEZAHLT", "ERLEDIGT", "BESTAETIGT", "ABGESCHLOSSEN", "GEDRUCKT", "GESENDET", "ANGENOMMEN"].includes(s)) return "success";
   if (["UEBERFAELLIG", "FEHLER", "STORNIERT", "ABGELEHNT"].includes(s)) return "danger";
   if (["TEILBEZAHLT", "VORGESCHLAGEN", "IN_WARTESCHLANGE", "OFFEN"].includes(s)) return "warn";
-  if (["FINALISIERT", "VERSENDET", "GEPLACED", "UMGEWANDELT"].includes(s)) return "info";
+  if (["FINALISIERT", "VERSENDET", "GEPLACED", "UMGEWANDELT", "ERKANNT"].includes(s)) return "info";
   return "neutral";
 }
 
