@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
+import type { EventBus } from "../src/kernel/events/bus";
 import {
   createTestDb,
   createTestApp,
@@ -30,6 +31,7 @@ import { baueAnfrage, parseFelder } from "../src/modules/kasse/tse/swissbit";
 describe("Kasse (Stub-TSE)", () => {
   let db: Db;
   let app: FastifyInstance;
+  let events: EventBus;
   let cookie: string;
 
   beforeEach(async () => {
@@ -37,6 +39,7 @@ describe("Kasse (Stub-TSE)", () => {
     await seedAdmin(db);
     const testApp = await createTestApp(db);
     app = testApp.app;
+    events = testApp.events;
     cookie = await loginAdmin(app);
   });
 
@@ -210,5 +213,86 @@ describe("Kasse (Stub-TSE)", () => {
     expect(body.anbieter).toBe("stub");
     expect(body.zertifiziert).toBe(false);
     expect(body.erreichbar).toBe(true);
+  });
+
+  it("Bar-Verkauf => Kassenbuch-Eintrag nach Event-Zustellung", async () => {
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "Bar-Test", menge: 1, einzelpreis: 20, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 23.8 }],
+      },
+    });
+    const { id } = anlage.json();
+    const sluss = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(sluss.statusCode).toBe(200);
+    await events.dispatchPending(db);
+    const kasse = await db.all<{ betrag: number | string; quelle: string }>(
+      "SELECT betrag, quelle FROM zahlung WHERE quelle = 'KASSE'",
+    );
+    expect(kasse.length).toBe(1);
+    expect(Number(kasse[0]!.betrag)).toBeCloseTo(23.8, 2);
+  });
+
+  it("EC-Zahlung => Terminal-Referenz wird festgeschrieben", async () => {
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "EC-Test", menge: 1, einzelpreis: 50, ustSatz: 19 }],
+        zahlungen: [{ art: "EC", betrag: 59.5 }],
+      },
+    });
+    const { id } = anlage.json();
+    const sluss = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(sluss.statusCode).toBe(200);
+    const zahlung = await db.one<{ terminal_referenz: string }>(
+      "SELECT terminal_referenz FROM kasse_zahlung WHERE vorgang_id = 1",
+    );
+    expect(zahlung?.terminal_referenz).toBe("STUB-EC-5950");
+  });
+
+  it("EC-Terminal offline => Fallback, Vorgang bleibt buchbar", async () => {
+    await db.run(
+      "INSERT INTO einstellung (schluessel, wert, geaendert_am) VALUES (?, ?, ?)",
+      ["ec_terminal_anbieter", "stub-fehler", "2026-12-28T12:00:00.000Z"],
+    );
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "EC-Offline-Test", menge: 1, einzelpreis: 10, ustSatz: 19 }],
+        zahlungen: [{ art: "EC", betrag: 11.9 }],
+      },
+    });
+    const { id } = anlage.json();
+    const sluss = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    // Terminal-Fehler blockiert NICHT — nur ein TSE-Fehler tut das.
+    expect(sluss.statusCode).toBe(200);
+    const zahlung = await db.one<{ terminal_referenz: string }>(
+      "SELECT terminal_referenz FROM kasse_zahlung WHERE vorgang_id = 1",
+    );
+    expect(zahlung?.terminal_referenz).toBe("");
+    const vorgang = await db.one<{ status: string }>("SELECT status FROM kasse_vorgang WHERE id = 1");
+    expect(vorgang?.status).toBe("ABGESCHLOSSEN");
   });
 });

@@ -21,6 +21,8 @@ import { holeEinstellung } from "../../kernel/settings/service.js";
 import type { TSEService, TseSignatur, TseTransaktionsStart } from "./tse/types.js";
 import { StubTseService } from "./tse/stub.js";
 import { SwissbitMiddlewareTseService } from "./tse/swissbit.js";
+import type { ZahlungsterminalService } from "./zahlungsterminal.js";
+import { StubZahlungsterminalService } from "./zahlungsterminal.js";
 
 export type Zahlungsart = "BAR" | "EC" | "UEBERWEISUNG" | "SONSTIG";
 
@@ -133,6 +135,66 @@ export async function holeTseService(db: Db): Promise<TSEService> {
 }
 
 /**
+ * EC-Terminal-Service aus den Einstellungen bauen. Aktuell nur Stub;
+ * echte Geraete folgen (Schnittstelle wie beim TSE-Service).
+ */
+export async function holeZahlungsterminalService(db: Db): Promise<ZahlungsterminalService> {
+  const anbieter = (await holeEinstellung(db, "ec_terminal_anbieter")).trim() || "stub";
+  if (anbieter === "stub-fehler") {
+    // Nur fuer Tests: Terminal immer nicht erreichbar (Offline-Fallback-Pfad).
+    return new StubZahlungsterminalService(true);
+  }
+  if (anbieter === "stub") {
+    return new StubZahlungsterminalService();
+  }
+  // Unbekannter Anbieter => Stub mit Warnung (kein harter Fehler).
+  return new StubZahlungsterminalService();
+}
+
+/**
+ * Offene EC-Zahlungen eines Vorgangs ans Terminal schicken.
+ * - Nur Zahlungen OHNE bestehende terminal_referenz (Idempotenz).
+ * - Terminal-Fehler => Offline-Fallback: Referenz bleibt leer, der
+ *   Vorgang bleibt buchbar (manuelle EC-Erfassung).
+ * - Erfolg => Referenz in kasse_zahlung festgeschrieben.
+ */
+async function stelleEcTerminalAn(
+  db: Db,
+  wer: string,
+  zahlungen: Array<{ id: number; art: string; betrag: number | string; terminal_referenz: string }>,
+): Promise<void> {
+  const offeneEc = zahlungen.filter((z) => z.art === "EC" && !z.terminal_referenz);
+  if (offeneEc.length === 0) return;
+  const terminal = await holeZahlungsterminalService(db);
+  for (const z of offeneEc) {
+    try {
+      const ergebnis = await terminal.zahlungSenden(Number(z.betrag));
+      if (!ergebnis.bestaetigt) {
+        throw new Error("Terminalzahlung nicht bestaetigt");
+      }
+      await db.run(
+        `UPDATE kasse_zahlung SET terminal_referenz = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+        [ergebnis.referenz, z.id],
+      );
+      await logAudit(db, {
+        benutzer: wer,
+        aktion: "KASSE_EC_TERMINAL_BESTAETIGT",
+        objekt: `kasse_zahlung:${z.id}`,
+        detail: { referenz: ergebnis.referenz, betrag: Number(z.betrag), terminal: terminal.name },
+      });
+    } catch (err) {
+      // Offline-Fallback: Vorgang bleibt buchbar, manuelle EC-Erfassung.
+      await logAudit(db, {
+        benutzer: wer,
+        aktion: "KASSE_EC_TERMINAL_OFFLINE",
+        objekt: `kasse_zahlung:${z.id}`,
+        detail: { fehler: err instanceof Error ? err.message : String(err), hinweis: "manuelle EC-Erfassung noetig" },
+      });
+    }
+  }
+}
+
+/**
  * Kassen-Vorgang anlegen (Status OFFEN). Betraege werden aus den
  * Positionen berechnet; die Zahlungssumme muss der Bruttosumme
  * entsprechen (keine Teilsummen-Randherei im Service).
@@ -207,8 +269,8 @@ export async function finalisiereKassenVorgang(
   vorgangId: number,
   wer: string,
 ): Promise<{ status: string; transaktionsnummer: string; signatur: string }> {
-  const vorgang = await db.one<{ id: number; status: string; uuid: string; brutto: number | string }>(
-    `SELECT id, status, uuid, brutto FROM kasse_vorgang WHERE id = ${placeholderAt(db.dialect, 1)}`,
+  const vorgang = await db.one<{ id: number; status: string; uuid: string; brutto: number | string; kunde_id: number | null }>(
+    `SELECT id, status, uuid, brutto, kunde_id FROM kasse_vorgang WHERE id = ${placeholderAt(db.dialect, 1)}`,
     [vorgangId],
   );
   if (!vorgang) throw new KasseZustandsFehler("Kassen-Vorgang nicht gefunden");
@@ -216,12 +278,12 @@ export async function finalisiereKassenVorgang(
     throw new KasseZustandsFehler(`Vorgang kann nicht finalisiert werden (Status ${vorgang.status})`);
   }
 
-  const positionen = await db.all<{ menge: number; einzelpreis: number; ust_satz: number }>(
-    `SELECT menge, einzelpreis, ust_satz FROM kasse_position WHERE vorgang_id = ${placeholderAt(db.dialect, 1)}`,
+  const positionen = await db.all<{ artikel_id: number | null; bezeichnung: string; menge: number; einzelpreis: number; ust_satz: number }>(
+    `SELECT artikel_id, bezeichnung, menge, einzelpreis, ust_satz FROM kasse_position WHERE vorgang_id = ${placeholderAt(db.dialect, 1)}`,
     [vorgangId],
   );
-  const zahlungen = await db.all<{ art: string; betrag: number | string }>(
-    `SELECT art, betrag FROM kasse_zahlung WHERE vorgang_id = ${placeholderAt(db.dialect, 1)}`,
+  const zahlungen = await db.all<{ id: number; art: string; betrag: number | string; terminal_referenz: string }>(
+    `SELECT id, art, betrag, terminal_referenz FROM kasse_zahlung WHERE vorgang_id = ${placeholderAt(db.dialect, 1)}`,
     [vorgangId],
   );
   const ustSummen = ustSummenAusPositionen(
@@ -235,6 +297,13 @@ export async function finalisiereKassenVorgang(
   );
 
   const clientId = (await holeEinstellung(db, "tse_client_id")).trim() || "kasse-0001";
+
+  // 0) EC-Terminal: offene EC-Zahlungen ans Terminal schicken und die
+  //    Referenz festreiben. Nur wenn noch keine Referenz existiert
+  //    (Idempotenz bei Wiederholung nach TSE-Fehler). Terminal-Fehler
+  //    blockiert NICHT: Offline-Fallback = manuelle EC-Erfassung, der
+  //    Vorgang bleibt buchbar (Plan 1.6).
+  await stelleEcTerminalAn(db, wer, zahlungen);
 
   // 1) TSE starten — Fehler => Vorgang bleibt/ wird TSE_GESTARTET, nichts abschliessen.
   let start: TseTransaktionsStart;
@@ -292,6 +361,14 @@ export async function finalisiereKassenVorgang(
       vorgangId,
       uuid: vorgang.uuid,
       brutto: Number(vorgang.brutto),
+      kundeId: vorgang.kunde_id,
+      benutzer: wer,
+      positionen: positionen.map((p) => ({
+        artikelId: p.artikel_id,
+        bezeichnung: p.bezeichnung,
+        menge: p.menge,
+      })),
+      zahlungen: zahlungen.map((z) => ({ art: z.art, betrag: Number(z.betrag) })),
     });
     await logAudit(tx, {
       benutzer: wer,

@@ -33,6 +33,28 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Tests: `test/kasse.test.ts` (10 Tests: Flow, Idempotenz 409, Summen-Check,
   Abbruch, TSE-Fehlerpfad, Wiederherstellung, ProcessData-Format,
   Swissbit-Protokoll-Helfer, Status-Endpunkt). Gesamtsuite: 186 Tests.
+- **Event-Consumer (Modul-Kopplung ohne direkte Abhaengigkeit):**
+  - Lager-Modul abonniert `KassenVorgangAbgeschlossen`: jeder Verkauf
+    bucht den Bestand als Warenausgang ab (Belegbezug Kasse, Plan 1.2/1.5).
+  - Kassenbuch-Modul abonniert `KassenVorgangAbgeschlossen`: die BAR-Summe
+    wird als Eintrag mit `quelle='KASSE'` in die gemeinsame `zahlung`-
+    Tabelle geschrieben (eine Quelle der Wahrheit; EC/UEBERWEISUNG laufen
+    ueber Terminal/Bank, nicht als Bargeldbestand — Plan 1.7).
+  - `KassenVorgangAbgeschlossen`-Payload angereichert (positionen mit
+    artikelId, zahlungen, kundeId, benutzer) — Consumer brauchen keine
+    Cross-Modul-Tabellenleses.
+- **EC-Zahlungsterminal (erster Schliff, Plan 1.6):**
+  `src/modules/kasse/zahlungsterminal.ts` (ZahlungsterminalService-
+  Schnittstelle + Stub) und Integration in `finalisiereKassenVorgang`:
+  offene EC-Zahlungen werden ans Terminal geschickt, die Referenz in
+  `kasse_zahlung.terminal_referenz` festgeschrieben (nur ohne bestehende
+  Referenz = Idempotenz bei Wiederholung). Offline-Fallback: Terminal-
+  Fehler blockiert NICHT (manuelle EC-Erfassung), der Vorgang bleibt
+  buchbar. Settings `ec_terminal_anbieter`/`ec_terminal_url`. Echtes
+  Geraet (Protokoll) folgt.
+- Tests: `test/kasse.test.ts` +3 (Bar=>Kassenbuch, EC=>Referenz, EC-
+  Offline-Fallback), `test/lager.test.ts` +1 (Verkauf bucht ab).
+  Gesamtsuite: 199 Tests.
 - **Lager-Modul** (KASSENSYSTEM-PLAN Phase 1.1/1.2): neues Modul
   `src/modules/lager` mit Tabellen `artikel` (SKU unique, Bezeichnung,
   Verkaufspreis, USt-Satz, Bestand, Mindestbestand, aktiv) und

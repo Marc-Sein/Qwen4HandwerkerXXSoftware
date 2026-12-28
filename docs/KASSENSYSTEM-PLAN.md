@@ -92,8 +92,10 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   — **TEILWEISE (Rev. 3):** manuelle Bewegungen (Eingang/Ausgang/
   Korrektur mit Begruendung + Referenz Kasse/Rechnung), Minusstand-
   Sperre, `/api/lager/niedrig` (Unterbestand-Warnung), Archivierung
-  (aktiv=0). Offen: Kassen-Verkauf bucht automatisch ab (Phase 1.5),
-  Storno/Rückerstattung bucht zurueck (Phase 3).
+  (aktiv=0), **Kassen-Verkauf bucht automatisch ab** (Lager-Modul
+  abonniert `KassenVorgangAbgeschlossen`, bucht Warenausgang mit
+  Belegbezug Kasse). Offen: Storno/Rückerstattung bucht zurueck
+  (Phase 3).
 - 1.3 Kasse-Modul-Gerüst: Migrationen (`kasse_vorgang`,
   `kasse_position`, `kasse_zahlung`, `kasse_tagesabschluss`), Events
   (KassenVorgangAbgeschlossen), Stub-TSE. — **ERLEDIGT (Rev. 3):**
@@ -109,8 +111,19 @@ Jeder Schritt endet mit Tests + Typecheck + Dev-Smoke.
   an das Terminal, wartet auf die Bestätigung und speichert die
   Terminal-Referenz in `kasse_zahlung`. Offline-Fallback: manuelle
   EC-Erfassung oder Barzahlung — der Vorgang bleibt buchbar.
+  — **TEILWEISE (Rev. 3):** `src/modules/kasse/zahlungsterminal.ts`
+  (Schnittstelle + Stub, `ec_terminal_anbieter`/`ec_terminal_url`
+  Settings), Integration in `finalisiereKassenVorgang` (nur ohne
+  bestehende Referenz = Idempotenz; Terminal-Fehler blockiert NICHT,
+  Offline-Fallback audiirt). Offen: echtes Geraet (Ingenico/Verifone/
+  SUMUP?) — Geraete-Protokoll noch offen.
 - 1.7 Kassenbuch-Anbindung über Events: Bareinnahmen/Barausgaben,
   Einlagen/Entnahmen; EC/Überweisung nicht als Bargeldbestand.
+  — **ERLEDIGT (Rev. 3):** Kassenbuch-Modul abonniert
+  `KassenVorgangAbgeschlossen`; BAR-Summe wird als Eintrag mit
+  `quelle='KASSE'` in die gemeinsame `zahlung`-Tabelle geschrieben
+  (eine Quelle der Wahrheit). EC/UEBERWEISUNG laufen ueber Terminal/
+  Bank-Import, nicht als Bargeldbestand. Tests in `test/kasse.test.ts`.
 - 1.8 Beleg-PDF (ohne TSE-Felder) + Druck über das Druck-Modul;
   **E-Rechnung-Option für B2B-Kunden** (nutzt das Export-Modul).
 - 1.9 Basis-Tagesabschluss: Summen je Zahlungsart, Vorgangsliste.

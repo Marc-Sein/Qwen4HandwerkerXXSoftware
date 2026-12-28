@@ -140,6 +140,11 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   tse_guid: "",
   /** Seriennummer des Kassen-Systems fuer die Meldung nach §146a Abs. 4 AO. */
   kasse_seriennummer: "",
+  // --- EC-Zahlungsterminal ---
+  /** EC-Terminal-Anbieter: "stub" (Entwicklung/Test) oder ein echtes Geraet (folgt). */
+  ec_terminal_anbieter: "stub",
+  /** Adresse/Konfiguration des EC-Terminals (anbiangerabhaengig). */
+  ec_terminal_url: "",
   // --- KI (API-Key bleibt in .env) ---
   ki_provider: "",
   ki_base_url: "",

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "kernelVersion": "0.1.0",
   "beschreibung": "Lager-Modul (Artikelverwaltung + Bestandsfuehrung): Artikelkatalog mit SKU, Verkaufspreis, USt-Satz und Bestand; jeder Bestandswechsel wird als Lager-Bewegung (Eingang/Ausgang/Korrektur) mit Begruendung und optionalem Belegbezug (Kasse/Rechnung) festgeschrieben. Lower-third-party: Kasse bucht Verkaeufe als Ausgaenge, Einkauf als Eingaenge. Event LagerBewegungGebucht fuer Consumer (z. B. Kasse/Warnungen).",
-  "eventsVerbraucht": [],
+  "eventsVerbraucht": ["KassenVorgangAbgeschlossen"],
   "eventsGesendet": ["LagerBewegungGebucht"],
   "berechtigungen": ["ADMIN: schreiben/buchen", "NUR_LESEN: lesen"],
   "tabellen": ["artikel", "lager_bewegung"]

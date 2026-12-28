@@ -13,6 +13,7 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
+import { EVENTS } from "../../kernel/events/bus.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_lager.js";
 import {
@@ -61,7 +62,43 @@ const BewegungSchema = z.object({
 });
 
 export function registerLagerModul(app: FastifyInstance, ctx: ModulKontext): void {
-  const { db } = ctx;
+  const { db, events } = ctx;
+
+  // ---- Automatik: Kassen-Verkauf => Bestand abbuchen (Plan 1.2/1.5) ----
+  // Der Event traegt die Positionen; jede Position mit Artikel wird als
+  // Warenausgang gebucht (Belegbezug Kasse). Ein Fehler bei einem Artikel
+  // (z. B. archiviert) stoppt nicht die anderen — nur protokolliert.
+  events.subscribe(EVENTS.KASSEN_VORGANG_ABGESCHLOSSEN, async (payload) => {
+    const p = payload as {
+      vorgangId?: unknown;
+      benutzer?: unknown;
+      positionen?: Array<{ artikelId?: number | null; bezeichnung?: string; menge?: number }>;
+    };
+    const vorgangId = Number(p?.vorgangId ?? 0);
+    for (const pos of p?.positionen ?? []) {
+      const artikelId = Number(pos.artikelId ?? 0);
+      const menge = Number(pos.menge ?? 0);
+      if (!Number.isFinite(artikelId) || artikelId <= 0) continue;
+      if (!Number.isFinite(menge) || menge <= 0) continue;
+      try {
+        await bucheLagerBewegung(db, {
+          artikelId,
+          typ: "AUSGANG",
+          menge,
+          grund: "Kassenverkauf",
+          referenzTyp: "KASSE",
+          referenzId: Number.isFinite(vorgangId) && vorgangId > 0 ? vorgangId : null,
+          notiz: pos.bezeichnung ?? "",
+          benutzer: typeof p?.benutzer === "string" && p.benutzer.length > 0 ? p.benutzer : "SYSTEM",
+        });
+      } catch (err) {
+        app.log.warn(
+          { err, artikelId, menge },
+          "Lager: Kassen-Verkauf konnte nicht abgebucht werden (Artikel archiviert?)",
+        );
+      }
+    }
+  });
 
   app.get("/api/lager/artikel", async (req) => {
     const query = req.query as { suche?: string; nurAktive?: string };

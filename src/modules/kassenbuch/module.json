@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "kernelVersion": "0.1.0",
   "beschreibung": "Kassenbuch (Plan Kap. 14): Barzahlungen als eigenes Buchungsmodul. Einnahmen (betrag > 0) und Ausgaben (betrag < 0) landen in der gemeinsamen Zahlungstabelle (quelle 'KASSE') — Dashboard-Ergebnis-KPIs, Euer-Export und Zahlungs-Zuordnung sehen sie ohne Sonderfall. GoBD-orientiert: Loeschen nur ohne bestaetigte Zuordnung, Audit-Log fuehrt die Spur.",
-  "eventsVerbraucht": [],
+  "eventsVerbraucht": ["KassenVorgangAbgeschlossen"],
   "eventsGesendet": [],
   "berechtigungen": ["ADMIN: schreiben/loeschen", "NUR_LESEN: lesen"],
   "tabellen": ["zahlung"]

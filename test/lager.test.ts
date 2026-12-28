@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
+import type { EventBus } from "../src/kernel/events/bus";
 import {
   createTestDb,
   createTestApp,
@@ -16,6 +17,7 @@ import {
 describe("Lager (Artikel + Bestandsfuehrung)", () => {
   let db: Db;
   let app: FastifyInstance;
+  let events: EventBus;
   let cookie: string;
 
   beforeEach(async () => {
@@ -23,6 +25,7 @@ describe("Lager (Artikel + Bestandsfuehrung)", () => {
     await seedAdmin(db);
     const testApp = await createTestApp(db);
     app = testApp.app;
+    events = testApp.events;
     cookie = await loginAdmin(app);
   });
 
@@ -193,5 +196,45 @@ describe("Lager (Artikel + Bestandsfuehrung)", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().length).toBe(1);
     expect(res.json()[0].sku).toBe("SKU-NIEDRIG");
+  });
+
+  it("Kassen-Verkauf bucht den Bestand ab (Event => Warenausgang)", async () => {
+    const artikelId = await legeArtikel("SKU-KASSENVERKAUF", 10);
+    // Kassen-Vorgang mit Artikel-Position + Barzahlung, dann finalisieren.
+    const anlage = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ artikel_id: artikelId, bezeichnung: "SKU-KASSENVERKAUF", menge: 3, einzelpreis: 10, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 35.7 }],
+      },
+    });
+    expect(anlage.statusCode).toBe(201);
+    const { id } = anlage.json();
+    const sluss = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(sluss.statusCode).toBe(200);
+    // Event zustellen => Lager bucht den Warenausgang.
+    await events.dispatchPending(db);
+    const artikel = await app.inject({
+      method: "GET",
+      url: `/api/lager/artikel/${artikelId}`,
+      headers: { cookie },
+    });
+    expect(artikel.json().bestand).toBe(7);
+    const bewegungen = await app.inject({
+      method: "GET",
+      url: `/api/lager/artikel/${artikelId}/bewegungen`,
+      headers: { cookie },
+    });
+    const ausgang = bewegungen.json().find((b: { typ: string }) => b.typ === "AUSGANG");
+    expect(ausgang).toBeDefined();
+    expect(ausgang.referenz_typ).toBe("KASSE");
+    expect(ausgang.menge).toBe(3);
   });
 });

@@ -27,6 +27,7 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import type { Db } from "../../kernel/db/driver.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import { holeFirmendaten } from "../../kernel/settings/service.js";
+import { EVENTS } from "../../kernel/events/bus.js";
 import manifest from "./module.json" with { type: "json" };
 
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -208,7 +209,36 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
 }
 
 export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext): void {
-  const { db, logAudit, einstellung } = ctx;
+  const { db, logAudit, einstellung, events } = ctx;
+
+  // ---- Automatik: Kassen-Verkauf => Bareinnahme im Kassenbuch (Plan 1.7) ----
+  // Nur BAR-Zahlungen werden als Bargeldbestand gebucht; EC/UEBERWEISUNG
+  // laufen ueber das EC-Terminal bzw. Bank-Import und kommen nicht hierher.
+  events.subscribe(EVENTS.KASSEN_VORGANG_ABGESCHLOSSEN, async (payload) => {
+    const p = payload as {
+      vorgangId?: unknown;
+      uuid?: unknown;
+      benutzer?: unknown;
+      zahlungen?: Array<{ art?: unknown; betrag?: unknown }>;
+    };
+    const barSumme = (p?.zahlungen ?? [])
+      .filter((z) => z.art === "BAR")
+      .reduce((s, z) => s + Number(z.betrag ?? 0), 0);
+    if (barSumme <= 0) return;
+    const wer = typeof p?.benutzer === "string" && p.benutzer.length > 0 ? p.benutzer : "SYSTEM";
+    const inserted = await db.one<{ id: number }>(
+      `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
+       VALUES (${placeholders(db.dialect, 9)})
+       RETURNING id`,
+      [null, nowIso().slice(0, 10), "", `Kassenverkauf ${p?.uuid ?? p?.vorgangId ?? ""}`, barSumme, "KASSE", nowIso(), wer, "KASSE"],
+    );
+    await logAudit({
+      benutzer: wer,
+      aktion: "KASSE_EINTRAG_ANGELEGT",
+      objekt: `zahlung:${inserted?.id}`,
+      detail: { quelle: "KASSEN_VORGANG", vorgangId: p?.vorgangId, betrag: barSumme },
+    });
+  });
 
   // ---- Liste + Summen ----
   app.get("/api/kassenbuch", async (req) => {

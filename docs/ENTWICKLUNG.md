@@ -255,11 +255,12 @@ Buchhaltung-Modul aktualisiert die offene-Summe-Beziehung) und
 `ERechnungEmpfangen` (`{ emailId, von, dateiname, inhaltB64 }`, Producer
 E-Mail-Modul bei erkanntem E-Rechnung-Anhang; Consumer Buchhaltung-Modul legt
 den Eingangsbeleg an). Seit 0.20.0: `KassenVorgangAbgeschlossen`
-(`{ vorgangId, uuid, brutto }`, Producer Kasse-Modul bei erfolgreichem
-TSE-Abschluss; Consumer folgen in späteren Phasen z. B. Kassenbuch/Dedup) und
-`LagerBewegungGebucht` (`{ bewegungId, artikelId, typ, menge, bestand,
-referenzTyp, referenzId }`, Producer Lager-Modul bei jeder Buchung; Consumer
-z. B. Kasse fuer automatischen Abbuch bei Verkauf).
+(`{ vorgangId, uuid, brutto, kundeId, benutzer, positionen[], zahlungen[] }`,
+Producer Kasse-Modul bei erfolgreichem TSE-Abschluss; Consumer: Lager-Modul
+bucht den Verkauf als Warenausgang, Kassenbuch-Modul bucht die BAR-Summe als
+`quelle='KASSE'`-Eintrag). Und `LagerBewegungGebucht` (`{ bewegungId,
+artikelId, typ, menge, bestand, referenzTyp, referenzId }`, Producer
+Lager-Modul bei jeder Buchung).
 Weitere Producer-Module andocken ohne Umbau —
 ereignisgesteuert nach Plan Kap. 3.1.
 
