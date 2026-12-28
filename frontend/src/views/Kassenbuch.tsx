@@ -42,6 +42,7 @@ interface KassenEintrag {
   betrag: number;
   erstelltAm: string;
   zugeordnet: boolean;
+  system?: boolean;
 }
 
 interface KassenAntwort {
@@ -91,6 +92,7 @@ interface KassenVorgang {
   erstellt_von: string;
   erstellt_am: string;
   finalisiert_am?: string | null;
+  positionen_zusammenfassung?: string;
 }
 
 const ZAHLUNGSART_ICON: Record<string, typeof Banknote> = {
@@ -385,10 +387,10 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
                   <Icon size={16} className="flex-none text-muted" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] text-ink">
-                      Verkauf #{v.id} · {kunde}
+                      {v.positionen_zusammenfassung || `Verkauf #${v.id}`} · {kunde}
                     </span>
                     <span className="block text-[12px] text-muted">
-                      {datum(v.erstellt_am)} · {v.erstellt_von}
+                      Verkauf #{v.id} · {datum(v.erstellt_am)} · {v.erstellt_von}
                     </span>
                   </span>
                   <StatusPill status={v.status} />
@@ -477,11 +479,11 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
                   {e.betrag >= 0 ? "+" : "−"}
                   {money(Math.abs(e.betrag))}
                 </span>
-                {admin && !e.zugeordnet && (
+                {admin && !e.zugeordnet && !e.system && (
                   <button
                     onClick={() => loeschen(e.id)}
                     aria-label="Eintrag löschen"
-                    title="Eintrag löschen"
+                    title="Eintrag löschen (nur manuelle Einträge — Verkäufe/Korrekturen laufen über Storno)"
                     className="flex-none rounded-full p-1.5 text-muted hover:bg-surface-soft hover:text-danger"
                   >
                     <Trash2 size={15} />

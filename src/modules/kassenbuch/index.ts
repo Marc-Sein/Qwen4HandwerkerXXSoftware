@@ -3,15 +3,15 @@
  *
  *DESIGN-ENTSCHEIDUNG: Eigene Module, aber KEINE eigene Tabelle. Das Kassenbuch
  * soll Einnahmen/Ausgaben-Daten liefern, wenn kein Bank-Import da ist (der
- * Steuerberater-Bedarf aus dem Review-Memo 0.16.0 §5). Die Eintraege schreiben
- * in die gemeinsame "zahlung"-Tabelle mit quelle='KASSE' — damit sehen
+ * Steuerberater-Bedarf aus dem Review-Memo 0.16.0 Â§5). Die Eintraege schreiben
+ * in die gemeinsame "zahlung"-Tabelle mit quelle='KASSE' â€” damit sehen
  * Dashboard-Ergebnis-KPIs, Euer-Export und die Zahlungs-Zuordnung ("Wer hat
  * bezahlt?") Kasse-Eintraege ohne Sonderfall. Eine Quelle der Wahrheit.
  *
- * - GET    /api/kassenbuch?von=&bis=  — Eintraege + Perioden-Summe + Kassenstand
- * - POST   /api/kassenbuch            — Eintrag (betrag > 0 = Einnahme, < 0 = Ausgabe)
- * - DELETE /api/kassenbuch/:id        — nur Kasse-Eintraege ohne bestaetigte Zuordnung
- * - GET    /api/kassenbuch/pdf?monat= — Monatsende-PDF (chronologisch + Summen +
+ * - GET    /api/kassenbuch?von=&bis=  â€” Eintraege + Perioden-Summe + Kassenstand
+ * - POST   /api/kassenbuch            â€” Eintrag (betrag > 0 = Einnahme, < 0 = Ausgabe)
+ * - DELETE /api/kassenbuch/:id        â€” nur Kasse-Eintraege ohne bestaetigte Zuordnung
+ * - GET    /api/kassenbuch/pdf?monat= â€” Monatsende-PDF (chronologisch + Summen +
  *   Kassenstand) zum Download; POST /api/kassenbuch/drucken?monat= legt dieselbe
  *   PDF in den Ausgabeordner (Papier-Weg fuer den Steuerberater).
  *
@@ -53,11 +53,12 @@ interface KasseZeile {
   zweck: string;
   betrag: number;
   erstellt_am: string;
+  externe_id: string | null;
   hatZuordnung: number;
 }
 
 function rund2(wert: number | string): number {
-  // PG liefert SUM(numeric) als String — Number() normalisiert beide Dialekte.
+  // PG liefert SUM(numeric) als String â€” Number() normalisiert beide Dialekte.
   return Math.round(Number(wert) * 100) / 100;
 }
 
@@ -146,14 +147,14 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
   doc.fontSize(16).font("Helvetica-Bold");
   doc.text("Kassenbuch", 25 * mm, doc.y);
   doc.fontSize(10).font("Helvetica");
-  doc.text(`Zeitraum: ${isoZuDe(von)} – ${isoZuDe(bis)}`, 25 * mm, doc.y + 4);
+  doc.text(`Zeitraum: ${isoZuDe(von)} â€“ ${isoZuDe(bis)}`, 25 * mm, doc.y + 4);
 
-  // Tabelle: Datum | Empfaenger/Zweck | Betrag — eine Zeile pro Eintrag
+  // Tabelle: Datum | Empfaenger/Zweck | Betrag â€” eine Zeile pro Eintrag
   const spalten = { datum: 70.9, text: 140, betrag: 460 };
   const kopfY = doc.y + 16;
   doc.fontSize(9).font("Helvetica-Bold");
   doc.text("Datum", spalten.datum, kopfY);
-  doc.text("Empfänger / Zweck", spalten.text, kopfY);
+  doc.text("EmpfÃ¤nger / Zweck", spalten.text, kopfY);
   doc.text("Betrag", spalten.betrag, kopfY, { width: 85, align: "right" });
   doc.moveTo(spalten.datum, kopfY + 12).lineTo(spalten.betrag + 85, kopfY + 12).stroke();
   doc.font("Helvetica");
@@ -166,12 +167,12 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
     const y = doc.y;
     const text = [String(e.empfaenger ?? "").trim(), String(e.zweck ?? "").trim()]
       .filter((s) => s.length > 0)
-      .join(" — ");
+      .join(" â€” ");
     doc.text(isoZuDe(String(e.buchungsdatum)), spalten.datum, y);
     // Eine Zeile pro Eintrag: lange Texte hart kuerzen (pdfkit-Typen kennen
     // kein lineCount, und Umbruch wuerde den Spaltenfluss verschieben).
     const kurz = text.length > 60 ? `${text.slice(0, 59)}...` : text;
-    doc.text(kurz || "—", spalten.text, y, { width: 300 });
+    doc.text(kurz || "â€”", spalten.text, y, { width: 300 });
     doc.text(deZahl(rund2(e.betrag)), spalten.betrag, y, { width: 85, align: "right" });
     doc.y = y + 14;
   }
@@ -182,21 +183,21 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
   const ausgaben = rund2(summe?.ausgaben ?? 0);
   doc.y += 10;
   doc.fontSize(9);
-  doc.text(`Einnahmen: ${deZahl(einnahmen)} €`, 0, doc.y, {
+  doc.text(`Einnahmen: ${deZahl(einnahmen)} â‚¬`, 0, doc.y, {
     width: SEITE_BREITE - 50 * mm,
     align: "right",
   });
-  doc.text(`Ausgaben: ${deZahl(ausgaben)} €`, 0, doc.y + 12, {
+  doc.text(`Ausgaben: ${deZahl(ausgaben)} â‚¬`, 0, doc.y + 12, {
     width: SEITE_BREITE - 50 * mm,
     align: "right",
   });
   doc.font("Helvetica-Bold");
-  doc.text(`Saldo (Zeitraum): ${deZahl(einnahmen - ausgaben)} €`, 0, doc.y + 12, {
+  doc.text(`Saldo (Zeitraum): ${deZahl(einnahmen - ausgaben)} â‚¬`, 0, doc.y + 12, {
     width: SEITE_BREITE - 50 * mm,
     align: "right",
   });
   doc.font("Helvetica");
-  doc.text(`Kassenstand per ${isoZuDe(bis)}: ${deZahl(rund2(standBis?.saldo ?? 0))} €`, 0, doc.y + 16, {
+  doc.text(`Kassenstand per ${isoZuDe(bis)}: ${deZahl(rund2(standBis?.saldo ?? 0))} â‚¬`, 0, doc.y + 16, {
     width: SEITE_BREITE - 50 * mm,
     align: "right",
   });
@@ -214,7 +215,7 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
   // Der Kasse-Modul schreibt die kanonische Zahlung bei Abschluss selbst in
   // die gemeinsame `zahlung`-Tabelle (quelde 'KASSE', `importlauf` =
   // 'KASSE' fuer Bargeld bzw. 'KASSE-EC'/'KASSE-UEBERWEISUNG' fuer
-  // Nicht-Bargeld). Dieser Consumer ist daher nicht mehr noetig — das
+  // Nicht-Bargeld). Dieser Consumer ist daher nicht mehr noetig â€” das
   // Kassenbuch zeigt Eintraege mit `importlauf = 'KASSE'` (Bargeldbestand),
   // EC/Ueberweisung bleiben aussen vor (kein Bargeldbestand).
 
@@ -224,7 +225,7 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
     const von = qs.von && NUR_DATUM.test(qs.von) ? qs.von : null;
     const bis = qs.bis && NUR_DATUM.test(qs.bis) ? qs.bis : null;
 
-    // Dynamisches WHERE — jeder Placeholder-Index wird genau einmal
+    // Dynamisches WHERE â€” jeder Placeholder-Index wird genau einmal
     // verwendet (SQLite-Parameter sind positional). Bargeldbestand =
     // `importlauf='KASSE'` (manuelle Eintraege + Kasse-BAR); EC/UEBERWEISUNG
     // aus dem Kasse-Modul (importlauf 'KASSE-EC'/'KASSE-UEBERWEISUNG') sind
@@ -243,6 +244,7 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
 
     const eintraege = await db.all<KasseZeile>(
       `SELECT z.id, z.buchungsdatum, z.empfaenger, z.zweck, z.betrag, z.erstellt_am,
+              z.externe_id,
               (SELECT COUNT(*) FROM zahlung_zuordnung zz
                WHERE zz.zahlung_id = z.id AND zz.bestaetigt = 1) AS hatZuordnung
        FROM zahlung z
@@ -272,6 +274,7 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
         betrag: rund2(zeile.betrag),
         erstelltAm: zeile.erstellt_am,
         zugeordnet: Number(zeile.hatZuordnung) > 0,
+        system: Boolean(zeile.externe_id),
       })),
       zusammenfassung: {
         einnahmen: rund2(summe?.einnahmen ?? 0),
@@ -369,8 +372,8 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
     }
     const wer = req.benutzer?.name ?? "unbekannt";
 
-    const zeile = await db.one<{ id: number; quelle: string; buchungsdatum: string; betrag: number }>(
-      `SELECT id, quelle, buchungsdatum, betrag FROM zahlung WHERE id = ${placeholderAt(db.dialect, 1)}`,
+    const zeile = await db.one<{ id: number; quelle: string; buchungsdatum: string; betrag: number; externe_id: string | null }>(
+      `SELECT id, quelle, buchungsdatum, betrag, externe_id FROM zahlung WHERE id = ${placeholderAt(db.dialect, 1)}`,
       [id],
     );
     if (!zeile) {
@@ -379,7 +382,13 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
     if (zeile.quelle !== "KASSE") {
       return reply
         .code(409)
-        .send({ fehler: "Das ist kein Kassen-Eintrag (Bank-Import) — Loeschen läuft ueber die Buchhaltung" });
+        .send({ fehler: "Das ist kein Kassen-Eintrag (Bank-Import) â€” Loeschen lÃ¤uft ueber die Buchhaltung" });
+    }
+
+    if (zeile.externe_id) {
+      return reply
+        .code(409)
+        .send({ fehler: "Systemeintrag aus einem Kasse-Vorgang — Korrektur per Storno, nicht per Loeschen" });
     }
 
     const zugeordnet = await db.one<{ n: number | string }>(
@@ -390,7 +399,7 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
     if (Number(zugeordnet?.n ?? 0) > 0) {
       return reply
         .code(409)
-        .send({ fehler: "Eintrag ist einer Rechnung zugeordnet — zuerst die Zuordnung in der Buchhaltung aufheben" });
+        .send({ fehler: "Eintrag ist einer Rechnung zugeordnet â€” zuerst die Zuordnung in der Buchhaltung aufheben" });
     }
 
     await db.run(`DELETE FROM zahlung WHERE id = ${placeholderAt(db.dialect, 1)}`, [id]);

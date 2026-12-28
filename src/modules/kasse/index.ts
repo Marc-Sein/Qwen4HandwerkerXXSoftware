@@ -23,7 +23,7 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
-import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import { logAudit } from "../../kernel/audit/audit.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kasse.js";
@@ -147,7 +147,7 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
       where = `WHERE v.status = ${placeholderAt(db.dialect, 1)}`;
       params.push(status);
     }
-    return db.all(
+    const rows = await db.all<Record<string, unknown>>(
       `SELECT v.id, v.uuid, v.status, v.netto, v.ust, v.brutto, v.waehrung, v.zahlungsart,
               v.kunde_id, k.vorname AS kunde_vorname, k.nachname AS kunde_nachname,
               v.notiz, v.erstellt_von, v.erstellt_am, v.finalisiert_am
@@ -158,6 +158,27 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
        LIMIT 200`,
       params,
     );
+    // Was wurde verkauft? Positionen je Vorgang als lesbare Zusammenfassung.
+    const ids = rows.map((r) => Number(r.id));
+    if (ids.length > 0) {
+      const pos = await db.all<{ vorgang_id: number; bezeichnung: string; menge: number }>(
+        `SELECT vorgang_id, bezeichnung, menge FROM kasse_position
+         WHERE vorgang_id IN (${placeholders(db.dialect, ids.length)})`,
+        ids,
+      );
+      const map = new Map<number, string[]>();
+      for (const p of pos) {
+        const arr = map.get(Number(p.vorgang_id)) ?? [];
+        arr.push(`${p.bezeichnung} ×${p.menge}`);
+        map.set(Number(p.vorgang_id), arr);
+      }
+      for (const r of rows) {
+        const arr = map.get(Number(r.id)) ?? [];
+        r.positionen_zusammenfassung =
+          arr.slice(0, 3).join(", ") + (arr.length > 3 ? ` (+${arr.length - 3} weitere)` : "");
+      }
+    }
+    return rows;
   });
 
   app.get<{ Params: { id: string } }>("/api/kasse/vorgang/:id", async (req, reply) => {

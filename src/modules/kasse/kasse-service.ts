@@ -400,7 +400,14 @@ export async function finalisiereKassenVorgang(
       );
       if (kunde) empfaenger = `${kunde.vorname} ${kunde.nachname}`.trim();
     }
-    let zweck = `Kassenverkauf ${vorgang.uuid}`;
+    // Zweck lesbar machen: was wurde verkauft (statt nur der UUID).
+    const posZusammenfassung = positionen
+      .map((p) => `${p.bezeichnung} ×${p.menge}`)
+      .join(", ")
+      .slice(0, 200);
+    let zweck = posZusammenfassung
+      ? `Kassenverkauf #${vorgangId}: ${posZusammenfassung}`
+      : `Kassenverkauf ${vorgang.uuid}`;
     if (vorgang.rechnung_id) {
       const rechnung = await tx.one<{ nummer: string | null }>(
         `SELECT nummer FROM rechnung WHERE id = ${placeholderAt(tx.dialect, 1)}`,
@@ -496,6 +503,23 @@ export async function abbrecheKassenVorgang(db: Db, vorgangId: number, wer: stri
  * sich auf den TSE-signierten Ursprung. Eine eigene Storno-TSE-Transaktion
  * (strict KassenSichV) ist eine spaetere Ausbaustufe.
  */
+/** Lesbarer Zweck fuer Storno-Eintraege: was wurde zurueckgegeben. */
+function stornoZweck(
+  vorgangId: number,
+  teil: boolean,
+  positionen: Array<{ bezeichnung: string; menge: number }>,
+): string {
+  const basis = teil
+    ? `Teilrueckerstattung zu Verkauf #${vorgangId}`
+    : `Storno zu Verkauf #${vorgangId}`;
+  if (teil) return basis;
+  const summe = positionen
+    .map((p) => `${p.bezeichnung} ×${Math.abs(p.menge)}`)
+    .join(", ")
+    .slice(0, 200);
+  return summe ? `${basis}: ${summe}` : basis;
+}
+
 export async function storniereKassenVorgang(
   db: Db,
   tse: TSEService,
@@ -666,7 +690,7 @@ export async function storniereKassenVorgang(
       `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
        VALUES (${placeholders(tx.dialect, 9)})
        RETURNING id`,
-      [`KASSE-${uuid}`, jetzt.slice(0, 10), empfaenger, `${teil ? "Teilrueckerstattung" : "Storno"} zu ${vorgang.uuid}`, stornoBrutto, importlauf, jetzt, wer, "KASSE"],
+      [`KASSE-${uuid}`, jetzt.slice(0, 10), empfaenger, stornoZweck(vorgangId, teil, positionen), stornoBrutto, importlauf, jetzt, wer, "KASSE"],
     );
     const zahlungId = zahlungInserted?.id ?? 0;
 
