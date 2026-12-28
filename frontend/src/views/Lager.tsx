@@ -134,10 +134,10 @@ const SUCHZEILEN: FeldDef[][] = [
     { key: "uvp", label: "UVP €", inputMode: "numeric", breite: "w-28" },
   ],
   [
-    { key: "ust", label: "USt-Satz (fest)", breite: "w-28" },
-    { key: "ist", label: "IST Bestand", inputMode: "numeric", breite: "w-28" },
-    { key: "min", label: "Sollbestand", inputMode: "numeric", breite: "w-28" },
-    { key: "lieferant", label: "Lieferant", maxLaenge: 200, breite: "flex-1 min-w-40" },
+    { key: "ust", label: "USt-Satz (fest)", breite: "w-24" },
+    { key: "ist", label: "IST Bestand", inputMode: "numeric", breite: "w-24" },
+    { key: "min", label: "Sollbestand", inputMode: "numeric", breite: "w-24" },
+    { key: "lieferant", label: "Lieferant", maxLaenge: 200, breite: "flex-1" },
   ],
   [{ key: "beschreibung", label: "Beschreibung", maxLaenge: 1000, multiline: true, breite: "w-full" }],
 ];
