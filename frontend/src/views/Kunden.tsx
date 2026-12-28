@@ -117,6 +117,8 @@ const SUCHZEILEN: FeldDef[][] = [
   [
     { key: "strasse", label: "Straße", breite: "flex-1" },
     { key: "hsnummer", label: "Nr.", maxLaenge: 20, breite: "w-20" },
+  ],
+  [
     { key: "plz", label: "PLZ", maxLaenge: 6, inputMode: "numeric", breite: "w-24" },
     { key: "ort", label: "Ort", breite: "flex-1" },
   ],
@@ -276,25 +278,29 @@ export default function Kunden({ query }: AnsichtProps) {
           sind die Eingabefelder für "Neuer Kunde" — der Knopf legt den Kunden
           direkt aus diesen Werten an (ohne Popup). */}
       <section className="min-h-0 flex-[2] overflow-auto rounded-2xl border border-line bg-surface p-5 shadow-card">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
-            <p className="mt-0.5 max-w-3xl text-[12.5px] text-muted">
+        <div className="mb-4">
+          <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
+          {/* Knöpfe ganz links (Nutzer-Wunsch 28.12.2026): "Neuer Kunde" zuerst,
+              daneben "Felder zurücksetzen". Der Hinweistext steht rechts — an
+              der bisherigen Stelle der Knöpfe. */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-none items-center gap-2">
+              <Button icon={UserPlus} lade={neuLade} onClick={neuenKunden}>
+                Neuer Kunde
+              </Button>
+              <Button klein variante="sekundaer" icon={RefreshCw} onClick={zuruecksetzen} disabled={!gesetzt}>
+                Felder zurücksetzen
+              </Button>
+            </div>
+            <p className="max-w-md text-[12.5px] text-muted">
               Jedes ausgefüllte Feld filtert die gesamte Datenbank (UND-Verknüpfung).
               "Neuer Kunde" legt den Kunden direkt aus diesen Feldern an — Pflicht:
               Nachname, Straße, PLZ und Telefon.
             </p>
           </div>
-          <div className="flex flex-none items-center gap-2">
-            <Button klein variante="sekundaer" icon={RefreshCw} onClick={zuruecksetzen} disabled={!gesetzt}>
-              Felder zurücksetzen
-            </Button>
-            <Button icon={UserPlus} lade={neuLade} onClick={neuenKunden}>
-              Neuer Kunde
-            </Button>
-          </div>
         </div>
-        <div className="flex flex-col gap-5">
+        {/* Eingabefelder nur in der linken Hälfte (Nutzer-Wunsch 28.12.2026). */}
+        <div className="flex flex-col gap-5 md:w-1/2">
           {SUCHZEILEN.map((zeile, zi) => (
             <div key={zi} className="flex flex-wrap gap-4">
               {zeile.map((f) => (

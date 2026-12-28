@@ -63,6 +63,10 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Ergebnis steht im Audit (`RECHNUNG_PDF_ERSTELLT`).
 
 ### Geändert
+- **Kunden-Maske umgestellt (Nutzer-Wunsch 28.12.2026)**: "Neuer Kunde" und
+  "Felder zurücksetzen" stehen ganz links ("Neuer Kunde" zuerst), der
+  Hinweistext rechts. Die Eingabefelder beschränken sich auf die linke
+  Hälfte; PLZ und Ort erhalten eine eigene Zeile (Straße/Nr. davor).
 - **Kunden: Anrede als Auswahlliste (Nutzer-Wunsch 28.12.2026)**: Das Feld
   "Anrede" ist in der Such-/Neuanlage-Maske und im Bearbeitungs-Drawer ein
   Dropdown mit den Optionen Herr/Frau (Standard), Firma, Herr, Frau,
