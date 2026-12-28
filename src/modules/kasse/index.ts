@@ -30,6 +30,7 @@ import * as m0001 from "./migrations/0001_kasse.js";
 import * as m0002 from "./migrations/0002_kasse_rechnung.js";
 import * as m0003 from "./migrations/0003_kasse_kassensturz.js";
 import * as m0004 from "./migrations/0004_kasse_ausfall.js";
+import * as m0005 from "./migrations/0005_kasse_zweck_lesbar.js";
 import {
   KasseZustandsFehler,
   TseFehler,
@@ -397,6 +398,7 @@ export const kasseModul: HandwerkerModul = {
     { name: m0002.name, sql: m0002.sql },
     { name: m0003.name, sql: m0003.sql },
     { name: m0004.name, sql: m0004.sql },
+    { name: m0005.name, sql: m0005.sql },
   ],
   register: registerKasseModul,
 };
