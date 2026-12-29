@@ -359,6 +359,16 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   const infoX = 350;
   const infoY = Math.max(doc.y, 52 * mm);
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
+  // Absender-Zeile ganz dicht ueber dem Empfaenger-Namen (fein), damit die
+  // Post zurueckschicken kann (Nutzer-Wunsch 29.12.2026).
+  doc.fontSize(7.5).font("Helvetica").fillColor("#444444");
+  doc.text(
+    `${String(firma.name ?? "")}, ${String(firma.strasse ?? "")}, ${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(),
+    feldX,
+    infoY - 12,
+    { width: 220 },
+  );
+  doc.fillColor("#111111");
   doc.font("Helvetica-Bold").fontSize(13);
   doc.text(kundeName, feldX, infoY, { width: 150 * mm });
   doc.font("Helvetica").fontSize(11.5);
@@ -540,6 +550,15 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   const infoX = 350;
   const infoY = Math.max(doc.y, 52 * mm);
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
+  // Absender-Zeile ganz dicht ueber dem Empfaenger-Namen (fein).
+  doc.fontSize(7.5).font("Helvetica").fillColor("#444444");
+  doc.text(
+    `${String(firma.name ?? "")}, ${String(firma.strasse ?? "")}, ${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(),
+    feldX,
+    infoY - 12,
+    { width: 220 },
+  );
+  doc.fillColor("#111111");
   doc.font("Helvetica-Bold").fontSize(13);
   doc.text(kundeName, feldX, infoY, { width: 150 * mm });
   doc.font("Helvetica").fontSize(11.5);
