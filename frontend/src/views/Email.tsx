@@ -115,6 +115,23 @@ export default function EmailView(_props: AnsichtProps) {
     }
   };
 
+  /** Antwort-Knopf im Mail-Dialog: Entwurf anlegen und direkt zum
+   *  Pruefen/Versand oeffnen (Nutzer-Wunsch 29.12.2026). */
+  const antwortenMail = async (id: number) => {
+    try {
+      const r = await api<{ id: number }>(`/api/email/${id}/antwort-entwurf`, "POST");
+      const s = await api<Sendung[]>("/api/email/sendungen");
+      setSendungen(s);
+      const gefunden = s.find((x) => x.id === r.id);
+      setDetailId(null);
+      setDetail(null);
+      if (gefunden) setEditSendung(gefunden);
+      toast("Antwort-Entwurf angelegt — bitte pruefen und senden.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Antwort-Entwurf fehlgeschlagen.", true);
+    }
+  };
+
   /** Entwurf ueber den SMTP-Absender versenden (bestehender Backend-Endpoint). */
   const sendeSendung = async (id: number) => {
     setSendeId(id);
@@ -291,7 +308,7 @@ export default function EmailView(_props: AnsichtProps) {
           setDetailId(null);
           setDetail(null);
         }}
-        onGeaendert={neuLaden}
+        onAntworten={antwortenMail}
       />
 
       {editSendung && (
@@ -364,50 +381,43 @@ function SendungEditDialog({
   );
 }
 
+/** Mail-Detail-Dialog: gross und menschlich lesbar (Nutzer-Wunsch
+ *  29.12.2026) — Kopf-Block, voller Text, grosser Antworten-Knopf. */
 function MailDetail({
   id,
   detail,
   onSchliessen,
-  onGeaendert,
+  onAntworten,
 }: {
   id: number | null;
   detail: Record<string, unknown> | null;
   onSchliessen: () => void;
-  onGeaendert: () => void;
+  onAntworten: (id: number) => void;
 }) {
-  const toast = useToast();
   if (id === null) return null;
   return (
-    <Dialog offen onSchliessen={onSchliessen} titel="Mail" breite="sm:max-w-xl">
+    <Dialog offen onSchliessen={onSchliessen} titel="Mail" breite="sm:max-w-3xl">
       {!detail ? (
-        <Skeleton anzahl={2} hoehe="h-10" />
+        <Skeleton anzahl={3} hoehe="h-16" />
       ) : (
-        <div className="flex flex-col gap-3">
-          <div className="text-[13px]">
-            <p><span className="text-muted">Von:</span> {String(detail.von)}</p>
-            <p><span className="text-muted">Betreff:</span> {String(detail.betreff)}</p>
-            <p><span className="text-muted">Empfangen:</span> {datum(String(detail.empfangen_am))}</p>
+        <div className="flex flex-col gap-4">
+          <div className="rounded-xl border border-line bg-surface-soft p-4">
+            <p className="text-[16px] font-semibold tracking-tight">
+              {String(detail.betreff) || "(ohne Betreff)"}
+            </p>
+            <p className="mt-1.5 text-[12.5px] text-muted">Von: {String(detail.von)}</p>
+            <p className="text-[12.5px] text-muted">Empfangen: {datum(String(detail.empfangen_am))}</p>
           </div>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-surface-soft p-3 text-[12.5px]">
-            {String(detail.body_text ?? "(kein Text)") }
+          <pre className="max-h-[45vh] min-h-40 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 text-[13.5px] leading-relaxed">
+            {String(detail.body_text ?? "(kein Text)")}
           </pre>
-          <div className="flex justify-end">
-            <Button
-              variante="sekundaer"
-              icon={Mail}
-              onClick={async () => {
-                try {
-                  await api(`/api/email/${id}/antwort-entwurf`, "POST");
-                  toast("Antwort-Entwurf als Sendung angelegt.");
-                  onSchliessen();
-                  onGeaendert();
-                } catch (e) {
-                  toast(e instanceof Error ? e.message : "Fehler", true);
-                }
-              }}
-            >
-              Antwort-Entwurf anlegen
+          <div className="flex items-center gap-3">
+            <Button icon={Mail} onClick={() => onAntworten(id)}>
+              Antworten
             </Button>
+            <span className="text-[11.5px] text-muted">
+              Legt einen editierbaren Antwort-Entwurf an und oeffnet ihn zum Pruefen und Senden.
+            </span>
           </div>
         </div>
       )}
