@@ -58,6 +58,17 @@ import EinstellungenView from "./views/Einstellungen";
 type Theme = "hell" | "dunkel";
 type Dichte = "komfortabel" | "kompakt";
 
+const KI_EINTRAG = { name: "ki", titel: "QWen4", icon: Sparkles };
+/** Werkzeug-Eintraege: leben jetzt als eigene Gruppe direkt unter Logistik
+ *  in der Hauptnavigation (Nutzer-Wunsch 29.12.2026), nicht mehr unten. */
+const WERKZEUG = [
+  { name: "dashboard", titel: "Dashboard", icon: LayoutDashboard },
+  KI_EINTRAG,
+  { name: "email", titel: "E-Mail", icon: Mail },
+  { name: "notizen", titel: "Notizen", icon: StickyNote },
+  { name: "kontakte", titel: "Kontakte", icon: Contact },
+];
+
 const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: string; icon: LucideIcon }> }> = [
   {
     gruppe: "Planung",
@@ -83,22 +94,14 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
     gruppe: "Logistik",
     eintraege: [{ name: "lager", titel: "Lager", icon: Boxes }],
   },
+  // Werkzeug-Gruppe direkt unter Logistik (Nutzer-Wunsch 29.12.2026).
+  {
+    gruppe: "Werkzeug",
+    eintraege: WERKZEUG,
+  },
 ];
 
-/** QWen4 steht unten in der Seitenleiste, direkt ueber dem Strich ueber dem
- *  Benutzerblock (Nutzer-Wunsch 29.12.2026) — deshalb nicht in NAV. */
-const KI_EINTRAG = { name: "ki", titel: "QWen4", icon: Sparkles };
-/** Werkzeug-Block unten in der Seitenleiste (Nutzer-Wunsch 29.12.2026):
- *  Dashboard ueber QWen4, E-Mail unter QWen4 — deshalb nicht in NAV. */
-const WERKZEUG = [
-  { name: "dashboard", titel: "Dashboard", icon: LayoutDashboard },
-  KI_EINTRAG,
-  { name: "email", titel: "E-Mail", icon: Mail },
-  // Notizen und Kontakte leben im Werkzeug-Block (Nutzer-Wunsch
-  // 29.12.2026) — keine Stammdaten-/Planungs-Gruppe.
-  { name: "notizen", titel: "Notizen", icon: StickyNote },
-  { name: "kontakte", titel: "Kontakte", icon: Contact },
-];
+
 const TITEL: Record<string, string> = {
   ...Object.fromEntries(NAV.flatMap((g) => g.eintraege.map((e) => [e.name, e.titel]))),
   // Einstellungen lives als Zahnrad neben dem Benutzer (Sidebar-Fuß / Handy-Menü).
@@ -442,35 +445,8 @@ function Shell({
             </div>
           ))}
         </nav>
-        {/* QWen4 unten in der Seitenleiste, direkt ueber dem Strich ueber dem
-            Benutzerblock (Nutzer-Wunsch 29.12.2026); Kategorie-Label "Werkzeug"
-            steht darueber (Nutzer-Wunsch 29.12.2026). */}
-        <div className={cx(sidebarKlein ? "px-1.5 pb-1.5" : "px-3 pb-1.5")}>
-          {!sidebarKlein && (
-            <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Werkzeug
-            </p>
-          )}
-          {WERKZEUG.map((e) => (
-            <a
-              key={e.name}
-              href={`#${e.name}`}
-              aria-current={route.name === e.name ? "page" : undefined}
-              aria-label={sidebarKlein ? e.titel : undefined}
-              title={sidebarKlein ? e.titel : undefined}
-              className={cx(
-                "flex items-center rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
-                sidebarKlein ? "justify-center" : "gap-2",
-                route.name === e.name
-                  ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
-                  : "text-ink-soft hover:bg-surface-soft",
-              )}
-            >
-              <e.icon size={19} />
-              {!sidebarKlein && e.titel}
-            </a>
-          ))}
-        </div>
+        {/* Werkzeug-Gruppe lebt in der Hauptnavigation unter Logistik
+            (Nutzer-Wunsch 29.12.2026) — kein eigener Block mehr unten. */}
         <div className="border-t border-white/8 p-2.5">
           <div className={cx("flex items-center gap-1.5 px-1", sidebarKlein && "justify-center px-0")}>
             <Avatar name={benutzer.name} />
@@ -600,27 +576,6 @@ function Shell({
                   ))}
                 </div>
               ))}
-              <div className="px-1 pb-1">
-                <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  Werkzeug
-                </p>
-                {WERKZEUG.map((e) => (
-                  <a
-                    key={e.name}
-                    href={`#${e.name}`}
-                    onClick={() => setMenueOffen(false)}
-                    className={cx(
-                      "flex items-center gap-2 rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
-                      route.name === e.name
-                        ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
-                        : "text-ink-soft hover:bg-surface-soft",
-                    )}
-                  >
-                    <e.icon size={19} />
-                    {e.titel}
-                  </a>
-                ))}
-              </div>
               <div className="border-t border-white/8 pt-2.5">
                 <div className="flex items-center gap-2 px-2">
                   <p className="flex-1 text-[12px] text-muted">
