@@ -262,11 +262,17 @@ function RechnungsEditor({
   const [gutschriftPositionen, setGutschriftPositionen] = useState<Position[]>([]);
   /** Erhoehen => Dokument + Gutschriften neu laden. */
   const [reloadZaehler, setReloadZaehler] = useState(0);
+  const [stundensatz, setStundensatz] = useState("");
   const briefRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setFehler(null);
     api<Firmenkopf>("/api/einstellungen/firma").then(setFirma).catch(() => {});
+    // Stundensatz aus den Einstellungen fuer den Arbeit-Toggle (Nutzer-
+    // Wunsch 29.12.2026).
+    api<Record<string, string>>("/api/einstellungen")
+      .then((s) => setStundensatz(String(s.stundensatz ?? "")))
+      .catch(() => {});
     if (bearbeitungId !== null) {
       api<Record<string, unknown>>(`${apiBase}/${bearbeitungId}`)
         .then((d) => {
@@ -783,7 +789,20 @@ function RechnungsEditor({
                         ? "Arbeitsleistung — zu Lagerverkauf umschalten"
                         : "Lagerverkauf — zu Arbeitsleistung umschalten"
                     }
-                    onClick={() => setzen(i, "posArt", p.posArt === "ARBEIT" ? "MATERIAL" : "ARBEIT")}
+                    onClick={() => {
+                      if (p.posArt === "MATERIAL") {
+                        // Umschalten auf Arbeit: Stundenlohn aus den
+                        // Einstellungen uebernehmen (Nutzer-Wunsch
+                        // 29.12.2026).
+                        setPositionen((ps) =>
+                          ps.map((x, idx) =>
+                            idx === i ? { ...x, posArt: "ARBEIT", einzelpreis: stundensatz || x.einzelpreis } : x,
+                          ),
+                        );
+                      } else {
+                        setzen(i, "posArt", "MATERIAL");
+                      }
+                    }}
                     className={`flex-none rounded-full p-1.5 transition ${
                       p.posArt === "ARBEIT" ? "text-accent" : "text-muted hover:bg-surface-soft hover:text-ink"
                     }`}
@@ -801,7 +820,6 @@ function RechnungsEditor({
                   />
                 </td>
                 <td className="py-1">
-                  {p.posArt === "ARBEIT" && <span className="block text-[9px] text-muted">Arbeitszeit (h)</span>}
                   <input
                     className="w-full bg-transparent text-right text-[12.5px] outline-none"
                     inputMode="decimal"
@@ -815,7 +833,6 @@ function RechnungsEditor({
                     Output); gespeichert bleibt netto, geteilt um den
                     USt-Faktor (Nutzer-Wunsch 29.12.2026). */}
                 <td className="py-1">
-                  {p.posArt === "ARBEIT" && <span className="block text-[9px] text-muted">Stundenlohn</span>}
                   <input
                     className="w-full bg-transparent text-right text-[12.5px] outline-none"
                     inputMode="decimal"
