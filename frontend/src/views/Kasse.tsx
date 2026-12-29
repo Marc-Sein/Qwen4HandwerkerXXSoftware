@@ -606,10 +606,14 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
           </div>
 
-          {/* Kunde + Abschluss-Aktion links (Zahlungsart kommt im Popup) */}
+          {/* Abschluss: Kassieren ganz links, Kunde daneben (gleich gross),
+              TSE-Status ganz rechts als kurzer Farb-Balken */}
           <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button icon={ReceiptText} onClick={abschlussOeffnen} lade={lade}>
+              Kassieren
+            </Button>
             <select
-              className={cx(eingabeKlasse, "w-56")}
+              className="h-10 w-[7.5rem] rounded-xl border border-white/10 bg-surface-soft px-2 text-sm text-ink os-spring focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
               value={kundeId ?? ""}
               onChange={(e) => setKundeId(e.target.value ? Number(e.target.value) : null)}
             >
@@ -620,23 +624,14 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </option>
               ))}
             </select>
+            <div className="flex-1" />
             {tse && (
               <div
-                className={cx(
-                  "flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px]",
-                  tseOffen
-                    ? "border-warning/40 bg-warning-soft text-warning"
-                    : "border-success/40 bg-success-soft text-success",
-                )}
-              >
-                <span className="font-semibold">TSE:</span>
-                <span>{tse.erreichbar ? "erreichbar" : "nicht erreichbar"}</span>
-              </div>
+                title={tseOffen ? "TSE: nicht erreichbar" : "TSE: erreichbar"}
+                aria-label={tseOffen ? "TSE nicht erreichbar" : "TSE erreichbar"}
+                className={cx("h-3 w-9 rounded-full", tseOffen ? "bg-danger" : "bg-success")}
+              />
             )}
-            <Button icon={ReceiptText} onClick={abschlussOeffnen} lade={lade}>
-              Kassieren &amp; signieren
-            </Button>
-            <div className="flex-1" />
           </div>
         </Karte>
       )}
