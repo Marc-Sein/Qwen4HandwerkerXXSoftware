@@ -61,9 +61,11 @@ function logoPfadAusFirma(firma: Snapshot): string | null {
 }
 
 /**
- * Moderner Briefkopf fuer alle Dokumente: Logo links, Firmendaten rechts,
- * gelbe Akzentlinie, Dokumenttitel links, Meta-Daten rechtsbuendig. Setzt
- * doc.y unterhalb des Kopfes — der Body danach continued normal.
+ * Moderner Briefkopf fuer alle Dokumente (Nutzer-Wunsch 29.12.2026):
+ * Logo links, Firmenname rechts so gross wie das Logo und buendig zur
+ * Logo-Mitte; eine Zeile tiefer die Kontaktzeile zentriert; darunter die
+ * blauschwarze Akzentlinie; Dokumenttitel links, Meta-Daten rechtsbuendig.
+ * Setzt doc.y unterhalb des Kopfes — der Body danach continued normal.
  */
 function zeichneBriefkopf(
   doc: InstanceType<typeof PDFDocument>,
@@ -75,22 +77,26 @@ function zeichneBriefkopf(
   const RAND = 50;
   const BREITE = 595.28 - 2 * RAND;
   const y = 34;
+  const LOGO_H = 15 * mm;
   const logo = logoPfadAusFirma(firma);
   if (logo) {
     try {
-      doc.image(logo, RAND, y, { fit: [46 * mm, 15 * mm] });
+      doc.image(logo, RAND, y, { fit: [46 * mm, LOGO_H] });
     } catch {
       // Bild unlesbar — der Kopf bleibt ohne Logo, das Dokument druckbar.
     }
   }
-  const textX = logo ? RAND + 52 * mm : RAND;
-  const textBreite = BREITE - (logo ? 52 * mm : 0);
-  doc.fillColor("#111111");
-  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), textX, y, {
-    width: textBreite,
+  // Firmenname rechts so gross wie das Logo: Schriftgrad an der Logo-Hoehe
+  // ausgerichtet und vertikal zur Logo-Mitte gebuendigt.
+  const nameX = logo ? RAND + 52 * mm : RAND;
+  const nameBreite = BREITE - (logo ? 52 * mm : 0);
+  const nameGroesse = 30;
+  const nameY = y + Math.max(0, (LOGO_H - nameGroesse * 1.15) / 2);
+  doc.fillColor("#111111").fontSize(nameGroesse).font("Helvetica-Bold").text(String(firma.name ?? ""), nameX, nameY, {
+    width: nameBreite,
     align: "right",
   });
-  doc.fontSize(8.5).font("Helvetica").fillColor("#555555");
+  // Eine Zeile tiefer: Kontakt (Strasse · PLZ Ort · Telefon · E-Mail) zentriert.
   const kontakt = [
     String(firma.strasse ?? ""),
     `${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(),
@@ -99,8 +105,14 @@ function zeichneBriefkopf(
   ]
     .filter(Boolean)
     .join("  ·  ");
-  if (kontakt) doc.text(kontakt, textX, doc.y + 3, { width: textBreite, align: "right" });
-  const ruleY = Math.max(doc.y, y + 16 * mm) + 5;
+  const kontaktY = Math.max(doc.y, y + LOGO_H) + 6;
+  if (kontakt) {
+    doc.fontSize(8.5).font("Helvetica").fillColor("#555555").text(kontakt, RAND, kontaktY, {
+      width: BREITE,
+      align: "center",
+    });
+  }
+  const ruleY = kontaktY + (kontakt ? 13 : 5);
   doc.rect(RAND, ruleY, BREITE, 1.6).fill(AKZENT);
   doc.y = ruleY + 16;
   doc.fontSize(13).font("Helvetica-Bold").fillColor("#111111");
