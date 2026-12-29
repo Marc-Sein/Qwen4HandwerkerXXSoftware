@@ -454,7 +454,9 @@ export default function KasseView({ admin }: AnsichtProps) {
     }
   }
 
-  /** Monatsende: Kassenbuch per E-Mail als PDF an den Steuerberater (mit Anhang). */
+  /** Monatsende: Kassenbuch (PDF) UND DSFinV-K-Export (XLSX) per E-Mail an den
+   *  Steuerberater — beide als Anhaenge in einer Mail (Nutzer-Wunsch 29.12.2026:
+   *  er soll jeden Monat beides bekommen). */
   async function monatsendePerEmail() {
     if (!steuerberaterEmail) {
       toast("Keine Steuerberater-E-Mail konfiguriert (Einstellungen → E-Mail).", true);
@@ -462,17 +464,24 @@ export default function KasseView({ admin }: AnsichtProps) {
     }
     setVersandLade(true);
     try {
-      const base64 = await ladeBase64(`/api/kassenbuch/pdf?monat=${monat}`);
-      const betreff = `Kassenbuch ${monatLabel(monat)}`;
+      const [jahr, m] = monat.split("-").map(Number);
+      const von = `${monat}-01`;
+      const bis = new Date(jahr, m, 0).toISOString().slice(0, 10); // letzter Tag des Monats
+      const kassenbuchBase64 = await ladeBase64(`/api/kassenbuch/pdf?monat=${monat}`);
+      const dsfinvBase64 = await ladeBase64(`/api/kasse/dsfinvk?von=${von}&bis=${bis}`);
+      const betreff = `Kassenbuch ${monatLabel(monat)} inkl. DSFinV-K`;
       const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
         an: steuerberaterEmail,
         betreff,
-        body: "Kassenbuch im Anhang.",
+        body: "Kassenbuch und DSFinV-K-Export im Anhang.",
       });
       await api(`/api/email/sendungen/${s.id}/senden`, "POST", {
-        anhaenge: [{ dateiname: `Kassenbuch_${monat}.pdf`, base64 }],
+        anhaenge: [
+          { dateiname: `Kassenbuch_${monat}.pdf`, base64: kassenbuchBase64 },
+          { dateiname: `DSFinV-K_${monat}.xlsx`, base64: dsfinvBase64 },
+        ],
       });
-      toast(`Kassenbuch ${monatLabel(monat)} per E-Mail an ${steuerberaterEmail} gesendet.`);
+      toast(`Kassenbuch + DSFinV-K (${monatLabel(monat)}) per E-Mail an ${steuerberaterEmail} gesendet.`);
       setMonatsOffen(false);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
@@ -938,9 +947,9 @@ export default function KasseView({ admin }: AnsichtProps) {
         text={
           <div className="flex flex-col gap-3">
             <p>
-              Kassenbuch für diesen Monat — per E-Mail an{" "}
-              {steuerberaterEmail || "(keine Steuerberater-E-Mail konfiguriert)"} senden oder als
-              Papier an den Drucker übergeben.
+              Kassenbuch (PDF) und DSFinV-K-Export (XLSX) fuer diesen Monat — per E-Mail an{" "}
+              {steuerberaterEmail || "(keine Steuerberater-E-Mail konfiguriert)"} senden (beide
+              Anhänge in einer Mail) oder das Kassenbuch als Papier an den Drucker übergeben.
             </p>
             <label className="flex flex-col gap-1 text-[12px] text-muted">
               Monat
