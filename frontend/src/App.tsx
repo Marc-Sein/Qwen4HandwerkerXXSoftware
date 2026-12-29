@@ -61,16 +61,12 @@ type Dichte = "komfortabel" | "kompakt";
 const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: string; icon: LucideIcon }> }> = [
   {
     gruppe: "Planung",
-    eintraege: [
-      { name: "termine", titel: "Kalender", icon: CalendarDays },
-      { name: "notizen", titel: "Notizen", icon: StickyNote },
-    ],
+    eintraege: [{ name: "termine", titel: "Kalender", icon: CalendarDays }],
   },
   {
     gruppe: "Stammdaten",
     eintraege: [
       { name: "kunden", titel: "Kunden", icon: Users },
-      { name: "kontakte", titel: "Kontakte", icon: Contact },
       { name: "rechnungen", titel: "Rechnungen", icon: FileText },
       { name: "kasse", titel: "Kasse", icon: ReceiptText },
     ],
@@ -98,6 +94,10 @@ const WERKZEUG = [
   { name: "dashboard", titel: "Dashboard", icon: LayoutDashboard },
   KI_EINTRAG,
   { name: "email", titel: "E-Mail", icon: Mail },
+  // Notizen und Kontakte leben im Werkzeug-Block (Nutzer-Wunsch
+  // 29.12.2026) — keine Stammdaten-/Planungs-Gruppe.
+  { name: "notizen", titel: "Notizen", icon: StickyNote },
+  { name: "kontakte", titel: "Kontakte", icon: Contact },
 ];
 const TITEL: Record<string, string> = {
   ...Object.fromEntries(NAV.flatMap((g) => g.eintraege.map((e) => [e.name, e.titel]))),
@@ -107,6 +107,9 @@ const TITEL: Record<string, string> = {
   ki: KI_EINTRAG.titel,
   dashboard: "Dashboard",
   email: "E-Mail",
+  // Werkzeug-Block-Eintraege (Nutzer-Wunsch 29.12.2026).
+  notizen: "Notizen",
+  kontakte: "Kontakte",
 };
 
 /** Kurze Seitenbeschreibung je Modul — steht einheitlich unter dem fetten
