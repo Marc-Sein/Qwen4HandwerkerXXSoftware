@@ -117,11 +117,12 @@ function zeichneBriefkopf(
   // Mehr Luft zwischen Akzentlinie und Dokumenttitel (Nutzer-Wunsch 29.12.2026).
   doc.y = ruleY + 30;
   doc.fontSize(13).font("Helvetica-Bold").fillColor("#111111");
-  doc.text(titel, RAND, doc.y, { width: 260 });
+  doc.text(titel, RAND, doc.y, { width: BREITE, align: "center" });
   if (metaZeilen.length > 0) {
     // Mehr Luft zwischen Titel und Beleg-Nr./Datum-Zeilen (Nutzer-Wunsch).
-    doc.y += 10;
-    doc.fontSize(8.5).font("Helvetica").fillColor("#555555");
+    doc.y += 18;
+    // Gleiche Sichtbarkeit wie der TSE-Block-Titel: 8pt fett schwarz.
+    doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
     // Block bleibt rechts, die Zeilen darin linksbuendig (Nutzer-Wunsch
     // 29.12.2026): x = rechte Kante minus breitesten Zeile.
     const metaBreite = Math.max(...metaZeilen.map((z) => doc.widthOfString(z)));
@@ -131,7 +132,7 @@ function zeichneBriefkopf(
     });
   }
   // Mehr Luft zwischen dem Meta-Block und dem Body (Artikel-Tabelle).
-  doc.y += 36;
+  doc.y += 50;
 }
 
 /**
