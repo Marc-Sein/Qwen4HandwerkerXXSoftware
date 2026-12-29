@@ -263,6 +263,7 @@ function RechnungsEditor({
   /** Erhoehen => Dokument + Gutschriften neu laden. */
   const [reloadZaehler, setReloadZaehler] = useState(0);
   const [stundensatz, setStundensatz] = useState("");
+  const [betreff, setBetreff] = useState("");
   const briefRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -285,6 +286,7 @@ function RechnungsEditor({
           setFaellig(String(r.faellig ?? r.gueltig_bis ?? "").slice(0, 10));
           setLeistung(String(r.leistung_datum ?? "").slice(0, 10));
           setBriefHtml(String(r.brief ?? ""));
+          setBetreff(String(r.betreff ?? ""));
           setNummer(String(r.nummer ?? "") || null);
           const umgewandelt = d.umgewandelt_in_rechnung as { id?: number } | null | undefined;
           setUmgewandeltIn(umgewandelt?.id ?? null);
@@ -311,6 +313,7 @@ function RechnungsEditor({
       setFaellig(spaeter.toISOString().slice(0, 10));
       setLeistung("");
       setBriefHtml("");
+      setBetreff("");
       setNummer(null);
       setKundeId(query.get("kunde") ?? (kunden[0] ? String(kunden[0].id) : ""));
       const titel = query.get("titel") ?? "";
@@ -412,6 +415,7 @@ function RechnungsEditor({
         kundeId: Number(kundeId),
         datum: datum || undefined,
         brief: briefRef.current?.innerHTML ?? briefHtml,
+        betreff,
         positionen: pos,
       };
       if (art === "ANGEBOT") {
@@ -757,8 +761,20 @@ function RechnungsEditor({
           </div>
         </div>
 
-        <p className="mt-5 text-[14px] font-semibold tracking-tight">
-          {dokWort}{nummer ? ` Nr. ${nummer}` : ""} — {erstePos?.beschreibung ?? ""}
+        {/* Betreff-Eingabe (3-5 Woerter, Groesse passend); leer bleibt die
+            Auto-Zeile aus Position 1 als Platzhalter sichtbar und wird
+            dann auch gedruckt (Nutzer-Wunsch 29.12.2026). */}
+        <p className="mt-5 flex items-center gap-1 text-[14px] font-semibold tracking-tight">
+          <span className="whitespace-nowrap">
+            {dokWort}{nummer ? ` Nr. ${nummer}` : ""} —
+          </span>
+          <input
+            className="w-[240px] bg-transparent text-[14px] font-semibold outline-none placeholder:font-normal placeholder:text-muted/60"
+            placeholder={erstePos?.beschreibung ?? "Betreff"}
+            value={betreff}
+            disabled={!schreibbar}
+            onChange={(e) => setBetreff(e.target.value)}
+          />
         </p>
 
         <table className="mt-3 w-full border-collapse text-[12.5px]">

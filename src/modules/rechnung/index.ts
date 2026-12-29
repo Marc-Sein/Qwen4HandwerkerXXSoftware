@@ -90,6 +90,8 @@ const EntwurfAnlegenSchema = z.object({
   faellig: z.string().regex(NUR_DATUM).optional(),
   notiz: z.string().max(2000).optional(),
   brief: z.string().max(20000).optional(),
+  /** Eigener Betreff (3-5 Woerter); leer = automatisch aus Position 1. */
+  betreff: z.string().max(200).optional(),
   positionen: z.array(PositionSchema).max(100).optional(),
   /** Gebuchte Arbeitszeiten der Termine als Positionen uebernehmen. */
   zeitUEbernahme: z.boolean().optional(),
@@ -103,6 +105,8 @@ const EntwurfAendernSchema = z.object({
   faellig: z.string().regex(NUR_DATUM).optional(),
   notiz: z.string().max(2000).optional(),
   brief: z.string().max(20000).optional(),
+  /** Eigener Betreff (3-5 Woerter); leer = automatisch aus Position 1. */
+  betreff: z.string().max(200).optional(),
   positionen: z.array(PositionSchema).min(1).max(100).optional(),
 });
 
@@ -113,6 +117,8 @@ const AngebotAnlegenSchema = z.object({
   gueltigBis: z.string().regex(NUR_DATUM).optional(),
   notiz: z.string().max(2000).optional(),
   brief: z.string().max(20000).optional(),
+  /** Eigener Betreff (3-5 Woerter); leer = automatisch aus Position 1. */
+  betreff: z.string().max(200).optional(),
   positionen: z.array(PositionSchema).max(100).optional(),
   zeitUEbernahme: z.boolean().optional(),
 });
@@ -124,6 +130,8 @@ const AngebotAendernSchema = z.object({
   gueltigBis: z.string().regex(NUR_DATUM).optional(),
   notiz: z.string().max(2000).optional(),
   brief: z.string().max(20000).optional(),
+  /** Eigener Betreff (3-5 Woerter); leer = automatisch aus Position 1. */
+  betreff: z.string().max(200).optional(),
   positionen: z.array(PositionSchema).min(1).max(100).optional(),
 });
 
@@ -373,12 +381,12 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       const vergabe = await naechsteNummer(tx, jahr, praefix);
       const inserted = await tx.one<{ id: number }>(
         `INSERT INTO rechnung (kunde_id, datum, leistung_datum, faellig, jahr, netto, ust, brutto,
-                               waehrung, notiz, brief, nummer, erstellt_von, erstellt_am, status, druck_status, zahlungsstatus, mahnstufe)
-         VALUES (${placeholders(db.dialect, 14)}, 'ENTWURF', 'OFFEN', 'OFFEN', 0)
+                               waehrung, notiz, brief, betreff, nummer, erstellt_von, erstellt_am, status, druck_status, zahlungsstatus, mahnstufe)
+         VALUES (${placeholders(db.dialect, 15)}, 'ENTWURF', 'OFFEN', 'OFFEN', 0)
          RETURNING id`,
         [
           kundeId, datum, e.leistungDatums ?? null, faellig, jahr,
-          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "", e.brief ?? "", vergabe.nummer,
+          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "", e.brief ?? "", e.betreff ?? "", vergabe.nummer,
           wer, nowIso(),
         ],
       );
@@ -497,7 +505,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     const rechnung = await db.one<RechnungZeile>(
       `SELECT id, nummer, jahr, kunde_id, datum, leistung_datum, faellig, status, druck_status,
               zahlungsstatus, mahnstufe, kunde_snapshot, firma_snapshot, netto, ust, brutto,
-              waehrung, notiz, brief, erstellt_von, erstellt_am, finalisiert_am
+              waehrung, notiz, brief, betreff, erstellt_von, erstellt_am, finalisiert_am
        FROM rechnung WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
@@ -569,6 +577,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     if (a.faellig !== undefined) felder.push(["faellig", "faellig", a.faellig]);
     if (a.notiz !== undefined) felder.push(["notiz", "notiz", a.notiz]);
     if (a.brief !== undefined) felder.push(["brief", "brief", a.brief]);
+    if (a.betreff !== undefined) felder.push(["betreff", "betreff", a.betreff]);
     if (a.kundeId !== undefined) felder.push(["kunde_id", "kunde_id", a.kundeId]);
     if (summenNeu) {
       felder.push(["netto", "netto", summenNeu.netto]);
@@ -865,12 +874,12 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       const vergabe = await naechsteNummer(tx, jahr, praefix);
       const inserted = await tx.one<{ id: number }>(
         `INSERT INTO angebot (kunde_id, datum, gueltig_bis, jahr, netto, ust, brutto,
-                               waehrung, notiz, brief, nummer, erstellt_von, erstellt_am, status)
-         VALUES (${placeholders(db.dialect, 13)}, 'ENTWURF')
+                               waehrung, notiz, brief, betreff, nummer, erstellt_von, erstellt_am, status)
+         VALUES (${placeholders(db.dialect, 14)}, 'ENTWURF')
          RETURNING id`,
         [
           kundeId, datum, e.gueltigBis ?? null, jahr,
-          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "", e.brief ?? "",
+          summen.netto, summen.ust, summen.brutto, "EUR", e.notiz ?? "", e.brief ?? "", e.betreff ?? "",
           vergabe.nummer, wer, nowIso(),
         ],
       );
@@ -937,7 +946,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     }
     const angebot = await db.one<AngebotZeile>(
       `SELECT id, nummer, jahr, kunde_id, datum, gueltig_bis, status,
-              kunde_snapshot, firma_snapshot, netto, ust, brutto, waehrung, notiz, brief,
+              kunde_snapshot, firma_snapshot, netto, ust, brutto, waehrung, notiz, brief, betreff,
               erstellt_von, erstellt_am, finalisiert_am
        FROM angebot WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
@@ -1013,6 +1022,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     if (a.gueltigBis !== undefined) felder.push(["gueltig_bis", a.gueltigBis]);
     if (a.notiz !== undefined) felder.push(["notiz", a.notiz]);
     if (a.brief !== undefined) felder.push(["brief", a.brief]);
+    if (a.betreff !== undefined) felder.push(["betreff", a.betreff]);
     if (a.kundeId !== undefined) felder.push(["kunde_id", a.kundeId]);
     if (summenNeu) {
       felder.push(["netto", summenNeu.netto]);

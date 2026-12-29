@@ -399,7 +399,7 @@ function adresseBlock(doc: InstanceType<typeof PDFDocument>, zeilen: string[]): 
 /** PDF einer finalisierten (oder sonstigen) Rechnung. */
 export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffer | null> {
   const rechnung = await db.one<Record<string, string | number | null>>(
-    `SELECT id, nummer, datum, leistung_datum, faellig, status, waehrung, netto, ust, brutto, brief,
+    `SELECT id, nummer, datum, leistung_datum, faellig, status, waehrung, netto, ust, brutto, brief, betreff,
             kunde_snapshot, firma_snapshot
      FROM rechnung WHERE id = ${placeholderAt(db.dialect, 1)}`,
     [rechnungId],
@@ -484,10 +484,15 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   // 29.12.2026); der Abstand Betreff-zu-Anrede unten ebenfalls drei Zeilen.
   doc.y = infoY + 80 + 25 * mm - 36;
 
-  // Betreff unter dem Anschriftfeld
-  const betreff = posten[0]?.beschreibung
-    ? `Rechnung Nr. ${nummerText} — ${String(posten[0].beschreibung).slice(0, 90)}`
-    : `Rechnung Nr. ${nummerText}`;
+  // Betreff unter dem Anschriftfeld: eigener Betreff aus den Einstellungen
+  // des Nutzers winscht vor der Auto-Zeile aus Position 1 (Nutzer-Wunsch
+  // 29.12.2026).
+  const eigenerBetreff = String(rechnung.betreff ?? "").trim();
+  const betreff = eigenerBetreff
+    ? `Rechnung — ${eigenerBetreff}`
+    : posten[0]?.beschreibung
+      ? `Rechnung Nr. ${nummerText} — ${String(posten[0].beschreibung).slice(0, 90)}`
+      : `Rechnung Nr. ${nummerText}`;
   doc.fontSize(10.5).font("Helvetica-Bold");
   doc.text(betreff, 25 * mm, doc.y, { width: SEITE_BREITE - 45 * mm });
   // Drei Zeilen Abstand zwischen Betreff und Anrede (Nutzer-Wunsch
