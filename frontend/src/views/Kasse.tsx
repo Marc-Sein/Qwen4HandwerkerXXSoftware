@@ -60,9 +60,9 @@ function leerPosition(ustSatz = 19): Position {
   return { modus: "verkauf", artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz };
 }
 
-/** Startzustand: drei leere Zeilen, damit direkt drei Artikel eingetragen
+/** Startzustand: sechs leere Zeilen, damit direkt sechs Artikel eingetragen
  *  werden koennen (Nutzer-Wunsch 29.12.2026). */
-const LEERE_ZEILEN = 3;
+const LEERE_ZEILEN = 6;
 function leerZeilen(ustSatz = 19): Position[] {
   return Array.from({ length: LEERE_ZEILEN }, () => leerPosition(ustSatz));
 }
