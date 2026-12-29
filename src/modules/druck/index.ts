@@ -228,7 +228,8 @@ function zeichneFusszeile(
   doc.fontSize(7.5).font("Helvetica");
   const gruppeBreite = 50 + doc.widthOfString("sind kostenlos.");
   const startX = RAND + (BREITE - gruppeBreite) / 2;
-  doc.fillColor("#FFFFFF").strokeColor("#555555").lineWidth(0.8);
+  // Weisse Fuellung braucht schwarze Umrandung, sonst Weiss auf Weiss.
+  doc.fillColor("#FFFFFF").strokeColor("#111111").lineWidth(1);
   for (let i = 0; i < 5; i++) zeichneStern(doc, startX + 4 + i * 10, sterCy, 4);
   doc.fontSize(7.5).font("Helvetica").fillColor("#666666").strokeColor("#000000");
   doc.text("sind kostenlos.", startX + 50, sterCy - 4, { width: 160, align: "left" });
