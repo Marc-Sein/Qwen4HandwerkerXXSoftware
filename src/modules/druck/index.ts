@@ -232,6 +232,8 @@ interface Snapshot {
   bank?: string;
   telefon?: string;
   email?: string;
+  /** Logo-Referenz aus den Firmendaten (relativ oder absolut). */
+  logo_ref?: string;
   kleinunternehmer?: boolean;
 }
 
