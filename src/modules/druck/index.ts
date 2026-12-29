@@ -201,6 +201,9 @@ function zeichneFusszeile(
   const mm = 2.83465;
   const RAND = 50;
   const BREITE = 595.28 - 2 * RAND;
+  // Unten links auf der Linie: Bewertungshinweis (Nutzer-Wunsch 29.12.2026).
+  doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
+  doc.text("★★★★★ sind kostenlos", RAND, 252 * mm - 10, { width: 220, align: "left" });
   doc.strokeColor(AKZENT).lineWidth(1);
   doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
   doc.strokeColor("#000000");
