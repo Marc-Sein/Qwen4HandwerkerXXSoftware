@@ -235,8 +235,10 @@ tr[data-befuellt="1"] input::placeholder {
    entsaeftigtes Graublau (#AAB8C8) statt des dunklen Eingabe-Hintergrunds —
    schwarze Schrift bleibt gut lesbar, keine blendenden weissen Flaechen,
    leer vs. ausgefuellt klar unterscheidbar, dunkles Design bleibt erhalten
-   (Nutzer-Vorschlag 29.12.2026). */
-tr[data-befuellt="1"] input {
+   (Nutzer-Vorschlag 29.12.2026). Auch die Summe-Zelle bekommt den neuen
+   Hintergrund (Nutzer-Nachtrag 29.12.2026). */
+tr[data-befuellt="1"] input,
+tr[data-befuellt="1"] .summeZelle {
   background: #aab8c8;
 }
 

@@ -858,7 +858,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                       <td className="ustZelle px-2 py-1 text-[13px] tabular-nums text-muted">
                         {p.modus === "ausgabe" ? "—" : `${p.ustSatz}%`}
                       </td>
-                      <td className="px-2 py-1 text-right text-[15px] font-semibold tabular-nums">
+                      <td className="summeZelle px-2 py-1 text-right text-[15px] font-semibold tabular-nums">
                         {p.modus === "ausgabe" ? (
                           <span className="text-amber">-{money(p.einzelpreis)}</span>
                         ) : (
