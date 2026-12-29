@@ -233,8 +233,8 @@ function zeichneFusszeile(
   // Fuenf Sterne mit weisser Fuelle und grauer Umrandung (Outline-Stil wie
   // Google-Bewertung) — keine Textglyphe, damit sie in jeder Schrift
   // sichtbar bleiben. Eng am Textzeile, ohne grosser Luecke.
-  // Sterne ~1cm ueber der Linie (mehr Luft im Fusseilen-Bereich).
-  const sterCy = 252 * mm - 24;
+  // Sterne direkt ueber der Linie (Rueckgaengig der Hoeh-Optik).
+  const sterCy = 252 * mm - 6;
   // Sterne + Text als Gruppe mittig (Nutzer-Wunsch 29.12.2026).
   doc.fontSize(7.5).font("Helvetica");
   const gruppeBreite = 50 + doc.widthOfString("sind kostenlos.");
@@ -758,9 +758,9 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
 
   const chunks: Buffer[] = [];
   const doc = new PDFDocument({ size: "A4", margin: 50 });
-  // Unterkene fuer den Beleg enger (30pt statt 50pt), damit der Fusseilen-
-  // Block (Sterne, Linie, Kontakt, TSE) wieder Luft bekommt.
-  doc.page.margins.bottom = 30;
+  // Unterkene fuer den Beleg enger (18pt statt 50pt): der um einen cm
+  // gesenkte TSE-Block muss sonst auf Seite 2 ausweichen.
+  doc.page.margins.bottom = 18;
   registerSchriften(doc);
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
   const fertig = new Promise<Buffer>((resolve, reject) => {
@@ -879,14 +879,13 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   // (Nutzer-Wunsch 29.12.2026).
   zeichneFusszeile(doc, firma, []);
   doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
-  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, 262 * mm, {
+  // TSE-Block einen cm tiefer (Nutzer-Wunsch 29.12.2026).
+  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, 269 * mm, {
     width: SEITE_BREITE,
     align: "center",
   });
-  // Normale Zeilenabstaende; die engere Unterkante (30pt) laesst alle
-  // 6 Zeilen auf eine Seite passen.
   doc.font("Helvetica").fillColor("#333333");
-  doc.text(tseZeilen.join("\n"), 0, 266 * mm, { width: SEITE_BREITE, align: "center" });
+  doc.text(tseZeilen.join("\n"), 0, 273 * mm, { width: SEITE_BREITE, align: "center" });
   doc.end();
   return fertig;
 }
