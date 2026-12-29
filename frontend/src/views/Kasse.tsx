@@ -1363,17 +1363,17 @@ export default function KasseView({ admin }: AnsichtProps) {
           <div className="flex flex-col gap-3">
             {bonPdfUrl ? (
               /* Viewer-Chrome (Werkzeugleiste + Miniatur-Spalte) abschalten und
-                 die Seite auf ~92 % der Originalgroesse zoomen: A4 ist 794 px
-                 breit (96 dpi), der Dialog-Inhalt ~728 px — dadurch füllt die
-                 Seite den iframe randlos und es gibt keine Viewer-Restaende
-                 (Nutzer-Wunsch 29.12.2026). */
+                 den iframe im A4-Seitenverhältnis (0,707) halten: der Viewer
+                 zoomt beim Öffnen auf "Seite einpassen", dadurch füllt das
+                 Blatt den iframe exakt randlos — keine Viewer-Restaende, ein
+                 sauberes Foto-Objekt fuer den Kunden (Nutzer-Wunsch 29.12.2026). */
               <iframe
                 title="Kassenbeleg"
-                src={`${bonPdfUrl}#toolbar=0&navpanes=0&zoom=92`}
-                className="h-[70vh] w-full rounded-xl border border-white/10 bg-white"
+                src={`${bonPdfUrl}#toolbar=0&navpanes=0`}
+                className="mx-auto h-[75vh] w-[53vh] rounded-xl border border-white/10 bg-white"
               />
             ) : (
-              <div className="flex h-[70vh] items-center justify-center rounded-xl border border-white/10 bg-surface-soft text-[13px] text-muted">
+              <div className="flex h-[75vh] items-center justify-center rounded-xl border border-white/10 bg-surface-soft text-[13px] text-muted">
                 Kassenbeleg wird geladen ...
               </div>
             )}
