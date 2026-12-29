@@ -523,7 +523,9 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
     doc.text(String(p.pos_nr), spalten.pos, y);
     doc.text(String(p.beschreibung), spalten.text, y, { width: 250 });
     doc.text(deZahl(p.menge), spalten.menge, y, { width: 50, align: "right" });
-    doc.text(deZahl(p.einzelpreis), spalten.preis, y, { width: 60, align: "right" });
+    // Einzelpreis brutto (mit USt) wie auf dem Kassenbeleg — konsistent
+    // zur Summe-Spalte (Nutzer-Wunsch 29.12.2026).
+    doc.text(deZahl(p.einzelpreis * (1 + p.ust_satz / 100)), spalten.preis, y, { width: 60, align: "right" });
     doc.text(deZahl(netto), spalten.netto, y, { width: 60, align: "right" });
     doc.y = y + 14;
   }
@@ -715,7 +717,9 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
     doc.text(String(p.pos_nr), spalten.pos, y);
     doc.text(String(p.beschreibung), spalten.text, y, { width: 250 });
     doc.text(deZahl(p.menge), spalten.menge, y, { width: 50, align: "right" });
-    doc.text(deZahl(p.einzelpreis), spalten.preis, y, { width: 60, align: "right" });
+    // Einzelpreis brutto (mit USt) wie auf dem Kassenbeleg — konsistent
+    // zur Summe-Spalte (Nutzer-Wunsch 29.12.2026).
+    doc.text(deZahl(p.einzelpreis * (1 + p.ust_satz / 100)), spalten.preis, y, { width: 60, align: "right" });
     doc.text(deZahl(netto), spalten.netto, y, { width: 60, align: "right" });
     doc.y = y + 14;
   }
