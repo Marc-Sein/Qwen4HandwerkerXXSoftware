@@ -1061,9 +1061,14 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
     if (!dateiname) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
     const pdf = await baueRechnungPdf(db, id);
     if (!pdf) return reply.code(404).send({ fehler: "Rechnung nicht gefunden" });
+    // ?inline=1 zeigt die Rechnung direkt im Browser-Tab (sonst Download).
+    const inline = (req.query as { inline?: string } | undefined)?.inline === "1";
     return reply
       .header("content-type", "application/pdf")
-      .header("content-disposition", `attachment; filename="${dateiname}"`)
+      .header(
+        "content-disposition",
+        inline ? `inline; filename="${dateiname}"` : `attachment; filename="${dateiname}"`,
+      )
       .send(pdf);
   });
 
