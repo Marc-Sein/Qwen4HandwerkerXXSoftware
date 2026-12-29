@@ -350,7 +350,7 @@ function Shell({
         </div>
         <nav className="flex-1 overflow-y-auto px-3" aria-label="Hauptnavigation">
           {NAV.map((gruppe) => (
-            <div key={gruppe.gruppe} className="mb-2">
+            <div key={gruppe.gruppe} className="mb-2 mt-4">
               <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                 {gruppe.gruppe}
               </p>
@@ -501,7 +501,7 @@ function Shell({
                 HandwerksPro
               </div>
               {NAV.map((gruppe) => (
-                <div key={gruppe.gruppe} className="mb-2">
+                <div key={gruppe.gruppe} className="mb-2 mt-4">
                   <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                     {gruppe.gruppe}
                   </p>
