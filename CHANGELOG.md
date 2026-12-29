@@ -4,6 +4,33 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [0.23.0] - 2026-12-29
+
+### Hinzugefügt
+- **Notizen-Modul** (AUSBAU-PLAN Phase 1): neuer Module `src/modules/notizen`
+  mit Tabelle `notiz` (Migration `0001_notizen`) — Text, optionaler Kunden-
+  bezug und Faelligkeitsdatum; API Liste/Anlegen/Aendern/Loeschen;
+  Frontend-Ansicht „Notizen" mit Schnelleingabe; unerledigte Notizen mit
+  Datum heute/vergangen erscheinen im Dashboard („Notizen faellig").
+- **Kontakte-Modul** (AUSBAU-PLAN Phase 2): Geschaeftskontakte-Kartei
+  (Vertreter, Industrie-Ansprechpartner, Transportunternehmen, Kollegen)
+  als eigene Module `src/modules/kontakte` mit Tabelle `kontaktkarte`
+  (Migration `0001_kontakte`) — bewusst getrennt vom Kundenstamm; Suche,
+  manuelle Anlage, Aendern/Loeschen, Foto-Upload per Handy-Kamera
+  (Base64-Endpoint, Auslieferung als Bild); Frontend-Ansicht „Kontakte".
+- **Kunden-Karte** (AUSBAU-PLAN Phase 3): Geocoding-Endpoint
+  `POST /api/kunden/:id/geo` via OpenStreetMap-Nominatim (keylos),
+  neue Spalten lat/lon (Migration `0005_kunden_geo`); Frontend:
+  „Karte"-Knopf neben dem VIP-Feld, rechte Haelfte des Kunden-Moduls
+  zeigt die Adresse als OSM-Karte mit Marker, offene Betraege und
+  Kunden-Notizen.
+
+### Geändert
+- **Rechnung-Migrationen 0005/0006 waren nie registriert** (Dateien existierten,
+  das `migrationen`-Array des Moduls fuer sie nicht) — `art`- und
+  `betreff`-Spalten fehlten in der DB; Registrierung nachgereicht.
+- Service-Worker auf v182.
+
 ## [0.22.0] - 2026-12-29
 
 ### Hinzugefügt

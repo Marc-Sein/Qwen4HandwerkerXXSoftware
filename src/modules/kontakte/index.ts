@@ -61,10 +61,10 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
     return db.all(
       `SELECT id, firma, person, telefon, email, strasse, plz, ort, notiz, foto_path, erstellt_am
        FROM kontaktkarte
-       WHERE firma LIKE ${placeholders(db.dialect, 4)}
-          OR person LIKE ${placeholders(db.dialect, 4)}
-          OR telefon LIKE ${placeholders(db.dialect, 4)}
-          OR ort LIKE ${placeholders(db.dialect, 4)}
+       WHERE firma LIKE ${placeholderAt(db.dialect, 1)}
+          OR person LIKE ${placeholderAt(db.dialect, 2)}
+          OR telefon LIKE ${placeholderAt(db.dialect, 3)}
+          OR ort LIKE ${placeholderAt(db.dialect, 4)}
        ORDER BY firma ASC, person ASC`,
       [like, like, like, like],
     );

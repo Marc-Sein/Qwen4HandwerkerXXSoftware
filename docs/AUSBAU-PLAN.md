@@ -21,18 +21,18 @@ mit den Schritten mit und wird am Ende geloescht (git-Historie bleibt).
 Ziel: Dinge, die weder im Terminkalender noch in der Rechnung stehen,
 uerberleben den Tag. Optional mit Kunde und Datum verknuepft.
 
-- [ ] **1.1 Backend-Modul `notizen`:** Tabelle `notiz` (id, text,
+- [x] **1.1 Backend-Modul `notizen`:** Tabelle `notiz` (id, text,
   kunde_id nullable, datum nullable, erledigt bool default false,
   erstellt_am). API: Liste (Filter: kunde_id, erledigt), Anlegen,
   Erledigen, Aendern, Loeschen. Tests.
-- [ ] **1.2 Frontend „Notizen":** Navigationspunkt, Liste mit
+- [x] **1.2 Frontend „Notizen":** Navigationspunkt, Liste mit
   Schnelleingabe (Textfeld + Enter), Erledigt-Haken, Loeschen. Keine
   Projekt-Manager-Funktionen — nur ein Zettel, der einen Tag nicht
   vergisst.
-- [ ] **1.3 Dashboard-Anbindung:** unerledigte Notizen mit Datum
+- [x] **1.3 Dashboard-Anbindung:** unerledigte Notizen mit Datum
   heute/vergangen erscheinen als Zeile im Dashboard („Heute faellig"),
   Erledigen wischt sie weg.
-- [ ] **1.4 Kundenbezug:** Notizen mit kunde_id werden im Kunden-Modul
+- [x] **1.4 Kundenbezug:** Notizen mit kunde_id werden im Kunden-Modul
   in der rechten Haelfte mit angezeigt (zusammen mit Phase 3.4).
 
 ## Phase 2 — Visitenkarten (GESCHAFTSKONTAKTE, nicht Kunden)
@@ -42,16 +42,16 @@ Industrie-Ansprechpartner, Transportunternehmen, Kollegen u.a.
 Eigene Datenbank, bewusst getrennt von der Kunden-DB (Kunden haben
 ihre Daten bereits).
 
-- [ ] **2.1 Backend-Modul `kontaktkarte`:** Tabelle `kontaktkarte`
+- [x] **2.1 Backend-Modul `kontaktkarte`:** Tabelle `kontaktkarte`
   (id, firma, person, telefon, email, strasse, plz, ort, notiz,
   foto_path nullable, erstellt_am). API: Liste mit Suche (firma/person/
   telefon), CRUD. Tests.
-- [ ] **2.2 Frontend „Kontakte":** Navigationspunkt; Kartenliste mit
+- [x] **2.2 Frontend „Kontakte":** Navigationspunkt; Kartenliste mit
   Suche; manuelles Anlegen ueber Eingabefelder (ohne Kamera moeglich —
   der Weg, den der Nutzer auch vorschlaegt); Foto per Handy-Kamera
   (Datei-Input mit capture) hochladen und als Vorschaubild speichern
   (data/uploads/karten).
-- [ ] **2.3 Kartenpflege:** Detailansicht aendern/loeschen; Dopplerschutz
+- [x] **2.3 Kartenpflege:** Detailansicht aendern/loeschen; Dopplerschutz
   ueber Telefonnummer (Hinweis statt Block).
 - [ ] **2.4 (optional) OCR aus Foto:** Foto → Text-extraktion und
   Formular-Vorbefuellung, Mensch korrigiert. Offline mit tesseract.js
@@ -62,16 +62,16 @@ ihre Daten bereits).
 Ziel: Kundenadresse als Karte/Strassenansicht sehen, rechte Haelfte
 des Kunden-Moduls nuetzlich fuellen (Karte + offene Betraege + Notizen).
 
-- [ ] **3.1 Geocoding keylos:** Endpunkt `POST /api/kunden/:id/geo`
+- [x] **3.1 Geocoding keylos:** Endpunkt `POST /api/kunden/:id/geo`
   nutzt OpenStreetMap-Nominatim (Adresse → lat/lon); Ergebnis in
   neue Spalten lat/lon der Kunde-Tabelle (Migration), Cache-Verhalten.
-- [ ] **3.2 Karten-Knopf:** Button „Karte" neben dem VIP-Knopf; rechte
+- [x] **3.2 Karten-Knopf:** Button „Karte" neben dem VIP-Knopf; rechte
   Haelfte zeigt die OSM-Karte mit Marker (Embed ohne API-Key).
 - [ ] **3.3 (optional) Google/Apple:** Feld `google_maps_key` in den
   Einstellungen; wenn gesetzt, Google-Maps-Embed/Street-View statt OSM.
   Hinweis: Apple Maps hat keine oeffentliche Street-View-API — Google
   ist die Street-View-Quelle, OSM der keylose Fallback.
-- [ ] **3.4 Kunden-360 in der rechten Haelfte:** Karte + offene
+- [x] **3.4 Kunden-360 in der rechten Haelfte:** Karte + offene
   Rechnungen/Zahlungsstatus + Kunden-Notizen (aus Phase 1.4) — die
   rechte Haelfte wird zur Kunden-Anschrift statt Deko.
 

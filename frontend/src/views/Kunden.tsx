@@ -224,7 +224,7 @@ export default function Kunden({ query }: AnsichtProps) {
     if (!auswahl) return;
     setKartenLade(true);
     try {
-      const geo = await api<{ lat: number; lon: number }>(`/api/kunden/${auswahl.id}/geo`, "POST");
+      const geo = await api<{ lat: number; lon: number }>(`/api/kunden/${auswahl.id}/geo`, "POST", {});
       setKarte({ lat: geo.lat, lon: geo.lon });
     } catch (e) {
       toast(e instanceof Error ? e.message : "Geocoding fehlgeschlagen.", true);
