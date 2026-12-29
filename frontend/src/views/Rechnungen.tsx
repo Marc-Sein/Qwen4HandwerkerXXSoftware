@@ -130,6 +130,8 @@ interface Position {
   menge: string;
   einzelpreis: string;
   ustSatz: string;
+  /** ARBEIT = Arbeitsleistung (Zeit x Stundenlohn), MATERIAL = Lagerverkauf. */
+  posArt: string;
 }
 
 /** Zeile der Gutschriften-Liste (GET /api/gutschriften). */
@@ -219,7 +221,20 @@ function RechnungsEditor({
   const [faellig, setFaellig] = useState("");
   const [leistung, setLeistung] = useState("");
   const [briefHtml, setBriefHtml] = useState("");
-  const [positionen, setPositionen] = useState<Position[]>([]);
+  // Vier Leistungszeilen sichtbar ab Start (Nutzer-Wunsch 29.12.2026).
+  const leerePosition = (): Position => ({
+    beschreibung: "",
+    menge: "",
+    einzelpreis: "",
+    ustSatz: "19",
+    posArt: "MATERIAL",
+  });
+  const [positionen, setPositionen] = useState<Position[]>(() => [
+    leerePosition(),
+    leerePosition(),
+    leerePosition(),
+    leerePosition(),
+  ]);
   const [firma, setFirma] = useState<Firmenkopf | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [lade, setLade] = useState(false);
@@ -273,6 +288,7 @@ function RechnungsEditor({
               menge: String(p.menge ?? "1"),
               einzelpreis: String(p.einzelpreis ?? ""),
               ustSatz: String(p.ust_satz ?? "19"),
+              posArt: String(p.art ?? "MATERIAL"),
             })),
           );
           setGeladen(true);
@@ -292,7 +308,13 @@ function RechnungsEditor({
       setNummer(null);
       setKundeId(query.get("kunde") ?? (kunden[0] ? String(kunden[0].id) : ""));
       const titel = query.get("titel") ?? "";
-      setPositionen([{ beschreibung: titel, menge: "1", einzelpreis: "", ustSatz: "19" }]);
+      // Vier Leistungszeilen ab Start (Nutzer-Wunsch 29.12.2026).
+      setPositionen([
+        { ...leerePosition(), beschreibung: titel },
+        leerePosition(),
+        leerePosition(),
+        leerePosition(),
+      ]);
       setGeladen(true);
     }
   }, [bearbeitungId, art, reloadZaehler]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -376,6 +398,7 @@ function RechnungsEditor({
           menge: Number(p.menge),
           einzelpreis: Number(p.einzelpreis),
           ustSatz: Number(p.ustSatz),
+          posArt: p.posArt,
         }));
       if (!kundeId) throw new Error("Bitte einen Empfänger wählen.");
       if (pos.length === 0) throw new Error("Mindestens eine Position mit Text nötig.");
@@ -446,6 +469,8 @@ function RechnungsEditor({
           menge: String(p.menge),
           einzelpreis: String(p.einzelpreis),
           ustSatz: String(p.ustSatz),
+          // Gebuchte Zeiten sind Arbeitsleistung (Nutzer-Wunsch).
+          posArt: "ARBEIT",
         })),
       ]);
       toast(`${r.positionen.length} Zeitposition${r.positionen.length === 1 ? "" : "en"} übernommen.`);
@@ -733,6 +758,9 @@ function RechnungsEditor({
         <table className="mt-3 w-full border-collapse text-[12.5px]">
           <thead>
             <tr className="border-b border-line text-[10.5px] uppercase tracking-wider text-muted">
+              {/* Toggle vor jeder Zeile: Arbeit <-> Material (Nutzer-
+                  Wunsch 29.12.2026). */}
+              <th className="w-[74px] text-left font-medium" />
               <th className="py-1.5 text-left font-medium">Leistung</th>
               <th className="w-[64px] text-right font-medium">Menge</th>
               <th className="w-[92px] text-right font-medium">Einzelpreis</th>
@@ -745,19 +773,33 @@ function RechnungsEditor({
           <tbody>
             {positionen.map((p, i) => (
               <tr key={i} className="border-b border-line/60 align-top">
+                <td className="py-1 pr-1">
+                  <button
+                    type="button"
+                    title="Umschalten zwischen Arbeitsleistung (Arbeitszeit x Stundenlohn) und Lagerverkauf"
+                    onClick={() => setzen(i, "posArt", p.posArt === "ARBEIT" ? "MATERIAL" : "ARBEIT")}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      p.posArt === "ARBEIT" ? "bg-accent-soft text-accent-ink" : "bg-surface-soft text-muted"
+                    }`}
+                  >
+                    {p.posArt === "ARBEIT" ? "Arbeit" : "Material"}
+                  </button>
+                </td>
                 <td className="py-1 pr-2">
                   <input
                     className="w-full bg-transparent text-[12.5px] outline-none placeholder:text-muted/50"
-                    placeholder="Leistung"
+                    placeholder={p.posArt === "ARBEIT" ? "Arbeitsleistung" : "Leistung"}
                     value={p.beschreibung}
                     disabled={!schreibbar}
                     onChange={(e) => setzen(i, "beschreibung", e.target.value)}
                   />
                 </td>
                 <td className="py-1">
+                  {p.posArt === "ARBEIT" && <span className="block text-[9px] text-muted">Arbeitszeit (h)</span>}
                   <input
                     className="w-full bg-transparent text-right text-[12.5px] outline-none"
                     inputMode="decimal"
+                    placeholder={p.posArt === "ARBEIT" ? "0,00" : ""}
                     value={p.menge}
                     disabled={!schreibbar}
                     onChange={(e) => setzen(i, "menge", e.target.value)}
@@ -767,6 +809,7 @@ function RechnungsEditor({
                     Output); gespeichert bleibt netto, geteilt um den
                     USt-Faktor (Nutzer-Wunsch 29.12.2026). */}
                 <td className="py-1">
+                  {p.posArt === "ARBEIT" && <span className="block text-[9px] text-muted">Stundenlohn</span>}
                   <input
                     className="w-full bg-transparent text-right text-[12.5px] outline-none"
                     inputMode="decimal"
@@ -818,7 +861,9 @@ function RechnungsEditor({
           <button
             type="button"
             className="mt-1.5 text-[12px] text-muted transition hover:text-ink"
-            onClick={() => setPositionen((ps) => [...ps, { beschreibung: "", menge: "1", einzelpreis: "", ustSatz: "19" }])}
+            onClick={() =>
+              setPositionen((ps) => [...ps, { beschreibung: "", menge: "", einzelpreis: "", ustSatz: "19", posArt: "MATERIAL" }])
+            }
           >
             + Zeile
           </button>
@@ -1079,7 +1124,10 @@ function RechnungsEditor({
                 type="button"
                 className="text-[12px] text-muted transition hover:text-ink"
                 onClick={() =>
-                  setGutschriftPositionen((ps) => [...ps, { beschreibung: "", menge: "1", einzelpreis: "", ustSatz: "19" }])
+                  setGutschriftPositionen((ps) => [
+                    ...ps,
+                    { beschreibung: "", menge: "", einzelpreis: "", ustSatz: "19", posArt: "MATERIAL" },
+                  ])
                 }
               >
                 + Position

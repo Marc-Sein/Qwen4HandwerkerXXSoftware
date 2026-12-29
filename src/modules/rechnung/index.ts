@@ -78,6 +78,8 @@ const PositionSchema = z.object({
   menge: z.coerce.number().positive(),
   einzelpreis: z.coerce.number().min(0),
   ustSatz: z.coerce.number().min(0).max(100),
+  /** ARBEIT = Arbeitsleistung, MATERIAL = Lagerverkauf (Default). */
+  posArt: z.enum(["ARBEIT", "MATERIAL"]).optional(),
 });
 
 const EntwurfAnlegenSchema = z.object({
@@ -384,9 +386,9 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       let posNr = 1;
       for (const p of positionen) {
         await tx.run(
-          `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
-           VALUES (${placeholders(db.dialect, 6)})`,
-          [neueId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz],
+          `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz, art)
+           VALUES (${placeholders(db.dialect, 7)})`,
+          [neueId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz, p.posArt ?? "MATERIAL"],
         );
         posNr += 1;
       }
@@ -507,7 +509,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       [rechnung.kunde_id],
     );
     const positionen = await db.all(
-      `SELECT pos_nr, beschreibung, menge, einzelpreis, ust_satz FROM rechnungspost
+      `SELECT pos_nr, beschreibung, menge, einzelpreis, ust_satz, art FROM rechnungspost
        WHERE rechnung_id = ${placeholders(db.dialect, 1)} ORDER BY pos_nr`,
       [id],
     );
@@ -603,9 +605,9 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
         let posNr = 1;
         for (const p of a.positionen) {
           await tx.run(
-            `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
-             VALUES (${placeholders(db.dialect, 6)})`,
-            [id, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz],
+            `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz, art)
+             VALUES (${placeholders(db.dialect, 7)})`,
+            [id, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz, p.posArt ?? "MATERIAL"],
           );
           posNr += 1;
         }
@@ -1247,9 +1249,10 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       let posNr = 1;
       for (const p of positionen) {
         await tx.run(
-          `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
-           VALUES (${placeholders(db.dialect, 6)})`,
-          [rechnungId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ust_satz],
+          // Angebot hat kein Art-Feld: Conversion steht auf MATERIAL.
+          `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz, art)
+           VALUES (${placeholders(db.dialect, 7)})`,
+          [rechnungId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ust_satz, "MATERIAL"],
         );
         posNr += 1;
       }
