@@ -2,7 +2,7 @@
  *  Seit 23.12.2026 dasselbe Blatt fuer Angebote (umschaltbar) — "fast identisch,
  *  arbeitstechnisch zusammen gehoert" (Entscheidung des Nutzers). */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bold, Check, Italic, List, Trash2, Underline, X } from "lucide-react";
+import { Bold, Check, Italic, List, Package, Trash2, Underline, Wrench, X } from "lucide-react";
 import { api, ladeBase64 } from "../api";
 import { datum, money } from "../format";
 import { navigate } from "../router";
@@ -774,15 +774,21 @@ function RechnungsEditor({
             {positionen.map((p, i) => (
               <tr key={i} className="border-b border-line/60 align-top">
                 <td className="py-1 pr-1">
+                  {/* Symbol-Toggle wie in der Kasse: Schluessel = Arbeit,
+                      Karton = Material (Nutzer-Wunsch 29.12.2026). */}
                   <button
                     type="button"
-                    title="Umschalten zwischen Arbeitsleistung (Arbeitszeit x Stundenlohn) und Lagerverkauf"
+                    title={
+                      p.posArt === "ARBEIT"
+                        ? "Arbeitsleistung — zu Lagerverkauf umschalten"
+                        : "Lagerverkauf — zu Arbeitsleistung umschalten"
+                    }
                     onClick={() => setzen(i, "posArt", p.posArt === "ARBEIT" ? "MATERIAL" : "ARBEIT")}
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      p.posArt === "ARBEIT" ? "bg-accent-soft text-accent-ink" : "bg-surface-soft text-muted"
+                    className={`flex-none rounded-full p-1.5 transition ${
+                      p.posArt === "ARBEIT" ? "text-accent" : "text-muted hover:bg-surface-soft hover:text-ink"
                     }`}
                   >
-                    {p.posArt === "ARBEIT" ? "Arbeit" : "Material"}
+                    {p.posArt === "ARBEIT" ? <Wrench size={15} /> : <Package size={15} />}
                   </button>
                 </td>
                 <td className="py-1 pr-2">
