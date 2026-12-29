@@ -346,7 +346,7 @@ function Shell({
           <img
             src="/logo-tp.png"
             alt="Technik-Profi Marc Lauder"
-            className="h-7 w-auto max-w-[120px] object-contain"
+            className="h-7 w-auto max-w-[120px] rounded-sm bg-white object-contain px-1.5 py-0.5"
           />
           HandwerksPro
         </div>
