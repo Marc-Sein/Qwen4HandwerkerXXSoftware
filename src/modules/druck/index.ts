@@ -870,21 +870,17 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
     kassenSeriennummer ? `Kassensystem-Seriennummer: ${kassenSeriennummer}` : "",
     tse?.tse_anbieter ? `TSE: ${tse.tse_anbieter}` : "",
   ].filter((z) => z.length > 0);
-  // TSE-Block verankert: Unterkante exakt 1cm ueber der Fuszeile (252mm) —
-  // Nutzer-Wunsch 29.12.2026 — unabhaengig von der Fließposition.
-  const ZEILE_H = 10;
-  const blockHoehe = (1 + tseZeilen.length) * ZEILE_H;
-  const blockY = 242 * mm - blockHoehe;
+  // Fuszeile; der TSE-Block steht jetzt an der Stelle der bisherigen
+  // Marketingzeile "Kassenbeleg mit HandwerksPro" unter der Kontaktzeile
+  // (Nutzer-Wunsch 29.12.2026).
+  zeichneFusszeile(doc, firma, []);
   doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
-  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, blockY, {
+  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, 264 * mm, {
     width: SEITE_BREITE,
     align: "center",
   });
   doc.font("Helvetica").fillColor("#333333");
-  doc.text(tseZeilen.join("\n"), 0, blockY + ZEILE_H, { width: SEITE_BREITE, align: "center" });
-
-  // Fuszeile.
-  zeichneFusszeile(doc, firma, ["Kassenbeleg mit HandwerksPro"]);
+  doc.text(tseZeilen.join("\n"), 0, 269 * mm, { width: SEITE_BREITE, align: "center" });
   doc.end();
   return fertig;
 }
