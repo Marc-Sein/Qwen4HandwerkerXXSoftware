@@ -38,10 +38,10 @@ function registerSchriften(doc: PDFKit.PDFDocument): void {
  *  29.12.2026: Briefkoepfe aller Dokumente auf die Firma zuschneiden.
  *  Fehlt die Datei, bleibt der Kopf sauber ohne Bild. */
 const LOGO_PFAD = fileURLToPath(new URL("../../../public/logo-tp.png", import.meta.url));
-/** Marke der Website tp-lauder.de: das blaue #006bb3 (Favicon-/Tile-Farbe
- *  der Seite) fuer Logo und die beiden Akzentstriche (Briefkopf + Fuszeile),
- *  Nutzer-Wunsch 29.12.2026. */
-const AKZENT = "#006bb3";
+/** Marke der Website tp-lauder.de: das Marineblau #00162E (Sekundaerfarbe
+ *  der Seite) fuer Logo und die beiden Akzentstriche (Briefkopf +
+ *  Fuszeile), Nutzer-Wunsch 29.12.2026. */
+const AKZENT = "#00162E";
 
 /** Logo-Pfad: bevorzugt der in den Firmendaten gepflegte logo_ref
  *  (relativ zur oeffentlichen Ablage oder absoluter Pfad); Faellt zur
