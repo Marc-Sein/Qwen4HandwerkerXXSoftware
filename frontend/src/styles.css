@@ -223,9 +223,10 @@ body {
 .tabelle .zahl { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Eingabe-Zeile: Sobald in ein Feld getippt wurde, wird die gesamte Schrift
-   der Zeile schwarz (Nutzer-Wunsch 29.12.2026). */
-tr[data-befuellt="1"] td,
-tr[data-befuellt="1"] td *,
+   der Zeile schwarz — nur die USt-Zelle bleibt in der usualen Farbe, sie ist
+   "nicht so wichtig" (Nutzer-Wunsch 29.12.2026). */
+tr[data-befuellt="1"] td:not(.ustZelle),
+tr[data-befuellt="1"] td:not(.ustZelle) *,
 tr[data-befuellt="1"] input::placeholder {
   color: #000;
 }
