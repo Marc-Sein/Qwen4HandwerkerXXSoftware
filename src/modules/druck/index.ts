@@ -1096,9 +1096,15 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
     }
     const pdf = await baueKassenbelegPdf(db, id);
     if (!pdf) return reply.code(404).send({ fehler: "Kassen-Vorgang nicht gefunden" });
+    // ?inline=1 zeigt den Beleg direkt im Browser-Tab (sonst Download).
+    // Der Bon-Dialog der App nutzt denselben Endpoint ueber ladeBase64.
+    const inline = (req.query as { inline?: string } | undefined)?.inline === "1";
     return reply
       .header("content-type", "application/pdf")
-      .header("content-disposition", `attachment; filename="kassenbeleg-${id}.pdf"`)
+      .header(
+        "content-disposition",
+        inline ? `inline; filename="kassenbeleg-${id}.pdf"` : `attachment; filename="kassenbeleg-${id}.pdf"`,
+      )
       .send(pdf);
   });
 
