@@ -772,13 +772,29 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
           </div>
 
-          {/* Abschluss: Kassieren ganz links — doppelt so breit, Geldschein-Symbol
-              davor, Bitcoin-Symbol dahinter (Nutzer-Wunsch 29.12.2026).
+          {/* Abschluss: Kassieren-Button MITTIG (Nutzer-Wunsch 29.12.2026) —
+              Geldschein-Symbol gross ganz links im Button, Bitcoin-Muenze
+              (mit Kreismantel) groesser ganz rechts, Text groesser.
               TSE-Status ganz rechts als zwei eckige Farb-Balken. */}
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button icon={Banknote} onClick={abschlussOeffnen} lade={lade} className="w-[15.5rem]">
+          <div className="mt-3 flex items-center gap-3">
+            <div className="flex-1" />
+            <Button
+              onClick={abschlussOeffnen}
+              lade={lade}
+              className="relative w-[15.5rem] text-[16px] font-semibold"
+            >
+              <span className="absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">
+                <Banknote size={22} />
+              </span>
               Kassieren
-              <Bitcoin size={16} />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true">
+                <span
+                  className="inline-flex items-center justify-center rounded-full border-[1.5px] border-current"
+                  style={{ width: 22, height: 22 }}
+                >
+                  <Bitcoin size={13} />
+                </span>
+              </span>
             </Button>
             <div className="flex-1" />
             {tse && (
