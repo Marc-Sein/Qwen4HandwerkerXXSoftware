@@ -10,3 +10,6 @@ rechnungen/
 *.sqlite-journal
 *.log
 .tmp/
+
+screenshots/
+
