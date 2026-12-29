@@ -883,7 +883,7 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
             <Button icon={Plus} onClick={positionFrei} variante="sekundaer">
               Freie Position
             </Button>
