@@ -858,12 +858,15 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   };
   doc.fontSize(9).font("Helvetica").fillColor("#333333");
   for (const z of zahlungen) {
-    doc.text(`Zahlung ${zahlArtDe[z.art] ?? z.art}:`, 352, doc.y, { width: 100, align: "right" });
-    doc.text(`${deZahl(Number(z.betrag))} ${String(vorgang.waehrung)}`, 457, doc.y, {
+    // Label und Wert auf derselben Zeile: y vor dem ersten Text sichern,
+    // weil pdfkit doc.y nach dem ersten Aufruf weiterschiebt.
+    const zy = doc.y;
+    doc.text(`Zahlung ${zahlArtDe[z.art] ?? z.art}:`, 352, zy, { width: 100, align: "right" });
+    doc.text(`${deZahl(Number(z.betrag))} ${String(vorgang.waehrung)}`, 457, zy, {
       width: 545.28 - 457,
       align: "right",
     });
-    doc.y += 12;
+    doc.y = zy + 12;
   }
 
   // TSE-Felder nach § 6 KassenSichV (Plan 2.4): Transaktionsnummer,
