@@ -673,15 +673,16 @@ function RechnungsEditor({
 
       {/* Das Blatt: die Rechnung selbst — wie in einem Textverarbeitungsprogramm */}
       <div className="glanz panel-glow flex min-h-[640px] flex-col rounded-[20px] border border-line bg-surface px-5 py-5 sm:px-9 sm:py-7">
-        {/* Briefkopf (DIN 5008 Form B) — mittig über dem Blatt */}
-        <div className="text-center">
-          <p className="text-[15px] font-semibold tracking-tight">{firma?.name ?? ""}</p>
-          {firmaZeilen.map((z, i) => (
-            <p key={i} className="text-[12.5px] text-muted">
-              {z}
-            </p>
-          ))}
-          {firmaKontakt && <p className="text-[12.5px] text-muted">{firmaKontakt}</p>}
+        {/* Briefkopf wie im PDF-Output: Firmenname gross rechts,
+            Kontaktzeile zentriert darunter, Akzentlinie, Titel zentriert
+            (Nutzer-Wunsch 29.12.2026 — Vorschau soll der Ausgabe ahneln). */}
+        <div>
+          <p className="text-right text-[26px] font-bold leading-8 tracking-tight text-ink">
+            {firma?.name ?? ""}
+          </p>
+          <p className="mt-1 text-center text-[11px] text-muted">{firmaKontakt}</p>
+          <div className="mt-3 h-[2px] rounded-full bg-accent" />
+          <p className="mt-3 text-center text-[15px] font-semibold tracking-tight">{dokWort}</p>
         </div>
 
         {/* Anschriftfeld links (fürs Fenster im Umschlag) + Informationsblock rechts */}
@@ -697,26 +698,31 @@ function RechnungsEditor({
               </p>
             ))}
           </div>
-          <div className="flex-1 space-y-0.5 text-[12px] text-muted">
-            <p>
-              {art === "ANGEBOT" ? "Angebotsnr." : "Rechnungsnr."}: <span className="text-ink">{nummer ?? "…"}</span>
-            </p>
-            <p>
-              {art === "ANGEBOT" ? "Angebotsdatum" : "Rechnungsdatum"}:{" "}
-              <span className="text-ink">{datum ? datum.split("-").reverse().join(".") : ""}</span>
-            </p>
-            {art === "ANGEBOT" ? (
+          {/* Info-Block rechts: Block bleibt am Rand, die Zeilen fluchten
+              linksbuendig untereinander; Datum zuerst, Nr./Verwendungszweck
+              bold — wie im PDF-Output (Nutzer-Wunsch 29.12.2026). */}
+          <div className="ml-auto">
+            <div className="inline-block space-y-0.5 text-left text-[12px] text-muted">
               <p>
-                Gültig bis: <span className="text-ink">{faellig ? faellig.split("-").reverse().join(".") : "…"}</span>
+                {art === "ANGEBOT" ? "Angebotsdatum" : "Rechnungsdatum"}:{" "}
+                <span className="text-ink">{datum ? datum.split("-").reverse().join(".") : ""}</span>
               </p>
-            ) : (
+              <p className="font-semibold text-ink">
+                {art === "ANGEBOT" ? "Angebotsnr." : "Verwendungszweck"}: {nummer ?? "…"}
+              </p>
+              {art === "ANGEBOT" ? (
+                <p>
+                  Gültig bis: <span className="text-ink">{faellig ? faellig.split("-").reverse().join(".") : "…"}</span>
+                </p>
+              ) : (
+                <p>
+                  Leistungsdatum: <span className="text-ink">{leistung ? leistung.split("-").reverse().join(".") : ""}</span>
+                </p>
+              )}
               <p>
-                Leistungsdatum: <span className="text-ink">{leistung ? leistung.split("-").reverse().join(".") : ""}</span>
+                Kundennummer: <span className="text-ink">{kunde?.nummer ?? ""}</span>
               </p>
-            )}
-            <p>
-              Kundennummer: <span className="text-ink">{kunde?.nummer ?? ""}</span>
-            </p>
+            </div>
           </div>
         </div>
 
@@ -731,7 +737,8 @@ function RechnungsEditor({
               <th className="w-[64px] text-right font-medium">Menge</th>
               <th className="w-[92px] text-right font-medium">Einzelpreis</th>
               <th className="w-[56px] text-right font-medium">USt %</th>
-              <th className="w-[92px] text-right font-medium">Netto</th>
+              {/* Spaltenname wie im PDF-Output (Nutzer-Wunsch 29.12.2026). */}
+              <th className="w-[92px] text-right font-medium">Summe</th>
               <th className="w-[30px]" />
             </tr>
           </thead>
@@ -756,14 +763,29 @@ function RechnungsEditor({
                     onChange={(e) => setzen(i, "menge", e.target.value)}
                   />
                 </td>
+                {/* Einzelpreis als Brutto-Wert sichtbar (wie im PDF-
+                    Output); gespeichert bleibt netto, geteilt um den
+                    USt-Faktor (Nutzer-Wunsch 29.12.2026). */}
                 <td className="py-1">
                   <input
                     className="w-full bg-transparent text-right text-[12.5px] outline-none"
                     inputMode="decimal"
                     placeholder="0,00"
-                    value={p.einzelpreis}
+                    value={
+                      p.einzelpreis
+                        ? (Number(p.einzelpreis) * (1 + Number(p.ustSatz || 0) / 100)).toFixed(2).replace(".", ",")
+                        : ""
+                    }
                     disabled={!schreibbar}
-                    onChange={(e) => setzen(i, "einzelpreis", e.target.value)}
+                    onChange={(e) => {
+                      const brut = Number(e.target.value.replace(",", "."));
+                      const faktor = 1 + Number(p.ustSatz || 0) / 100;
+                      setzen(
+                        i,
+                        "einzelpreis",
+                        Number.isFinite(brut) && faktor > 0 ? String(brut / faktor) : e.target.value,
+                      );
+                    }}
                   />
                 </td>
                 <td className="py-1">
@@ -775,8 +797,9 @@ function RechnungsEditor({
                     onChange={(e) => setzen(i, "ustSatz", e.target.value)}
                   />
                 </td>
+                {/* Summe brutto (mit USt) wie im PDF-Output. */}
                 <td className="py-1 text-right tabular-nums">
-                  {money(Number(p.menge || 0) * Number(p.einzelpreis || 0))}
+                  {money(Number(p.menge || 0) * Number(p.einzelpreis || 0) * (1 + Number(p.ustSatz || 0) / 100))}
                 </td>
                 <td className="py-1 text-right">
                   {schreibbar && (
@@ -801,20 +824,27 @@ function RechnungsEditor({
           </button>
         )}
 
-        <div className="mt-5 flex flex-col items-center gap-0.5 text-[13px]">
-          <p className="text-muted">
-            Netto: <span className="tabular-nums text-ink">{money(summen.netto)}</span>
-          </p>
+        {/* Summenblock wie im PDF-Output: feine Linie, rechtsbuendige
+            Paare in der Reihenfolge USt, Netto, Luecke, Gesamtbetrag bold
+            (Nutzer-Wunsch 29.12.2026). */}
+        <div className="mt-6 flex flex-col items-end">
+          <div className="w-[230px] border-t border-line" />
           {!kleinunternehmer && (
-            <p className="text-muted">
-              Umsatzsteuer: <span className="tabular-nums text-ink">{money(summen.ust)}</span>
+            <p className="mt-1.5 flex w-[230px] justify-between text-[12.5px] text-muted">
+              <span>USt:</span>
+              <span className="tabular-nums text-ink">{money(summen.ust)}</span>
             </p>
           )}
-          <p className="font-semibold">
-            Gesamtbetrag: <span className="tabular-nums">{money(summen.brutto)}</span>
+          <p className="flex w-[230px] justify-between text-[12.5px] text-muted">
+            <span>Netto:</span>
+            <span className="tabular-nums text-ink">{money(summen.netto)}</span>
+          </p>
+          <p className="mt-3 flex w-[230px] justify-between text-[14px] font-semibold">
+            <span>Gesamtbetrag:</span>
+            <span className="tabular-nums">{money(summen.brutto)}</span>
           </p>
           {kleinunternehmer && (
-            <p className="text-[11.5px] text-muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+            <p className="mt-2 text-[11.5px] text-muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
           )}
         </div>
 
@@ -829,9 +859,18 @@ function RechnungsEditor({
           onInput={(e) => setBriefHtml((e.target as HTMLDivElement).innerHTML)}
         />
 
-        {footerZeilen.length > 0 && (
-          <p className="mt-auto border-t border-line pt-2 text-[11px] text-muted">{footerZeilen.join(" · ")}</p>
-        )}
+        {/* Fusseile wie im PDF-Output: Sterne-Hinweis, Linie, zentrierte
+            Kontaktzeile, dann die uebrigen Fuszeilen (Nutzer-Wunsch). */}
+        <div className="mt-auto pt-6">
+          <p className="text-center text-[11px] text-muted">
+            <span className="tracking-[0.2em]">★★★★★</span> sind kostenlos.
+          </p>
+          <div className="mt-2 border-t border-line" />
+          <p className="mt-2 text-center text-[11px] text-muted">{firmaKontakt}</p>
+          {footerZeilen.length > 0 && (
+            <p className="mt-1 text-center text-[11px] text-muted">{footerZeilen.join(" · ")}</p>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
