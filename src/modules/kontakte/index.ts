@@ -189,6 +189,43 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
       return reply.code(404).send({ fehler: "Fotodatei fehlt." });
     }
   });
+
+  // OCR (AUSBAU-PLAN 2.4): Text aus dem Visitenkarten-Foto lesen
+  // (tesseract.js, lokal auf dem Server; Modus ueber die Einstellungen
+  // `ocr_modus` = aus | lokal).
+  app.post("/api/kontakte/:id/ocr", async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ fehler: "Ungueltige ID" });
+    const karte = await db.one<{ foto_path: string }>(
+      `SELECT foto_path FROM kontaktkarte WHERE id = ${placeholderAt(db.dialect, 1)}`,
+      [id],
+    );
+    const rel = String(karte?.foto_path ?? "").trim();
+    if (!rel) return reply.code(404).send({ fehler: "Kein Foto hinterlegt." });
+    const modus = (await ctx.einstellung("ocr_modus")).trim() || "lokal";
+    if (modus === "aus") {
+      return reply.code(400).send({ fehler: "OCR ist in den Einstellungen abgeschaltet (ocr_modus)." });
+    }
+    let puffer: Buffer;
+    try {
+      puffer = await readFile(path.join(DATA_WURZEL, rel));
+    } catch {
+      return reply.code(404).send({ fehler: "Fotodatei fehlt." });
+    }
+    try {
+      const { createWorker } = await import("tesseract.js");
+      const worker = await createWorker("deu");
+      try {
+        const resultat = await worker.recognize(puffer);
+        return { id, text: String(resultat.data?.text ?? "").trim() };
+      } finally {
+        await worker.terminate();
+      }
+    } catch (err) {
+      const meldung = err instanceof Error ? err.message : "unbekannt";
+      return reply.code(502).send({ fehler: `OCR fehlgeschlagen: ${meldung}` });
+    }
+  });
 }
 
 export const kontakteModul: HandwerkerModul = {

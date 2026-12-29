@@ -267,6 +267,21 @@ export default function Einstellungen({ admin }: AnsichtProps) {
         />
       </Abschnitt>
 
+      {/* Karte & Foto-Text (AUSBAU-PLAN 2.4 + 3.3) */}
+      <Abschnitt titel="Karte & Foto-Text">
+        <BulkForm
+          admin={admin}
+          laeuft={speichernLaeuft}
+          werte={{
+            google_maps_key: "Google-Maps-API-Key (Street-View-Karte im Kunden-Modul)",
+            ocr_modus: "OCR-Modus fuer Visitenkarten-Fotos (aus | lokal)",
+          }}
+          current={einstellungen}
+          onSpeichern={bulkSpeichern}
+          hinweis="Ohne Google-Key zeigt die Kundenkarte OpenStreetMap (keylos, mit Marker). OCR liest den Text von Visitkarten-Fotos lokal auf dem Server (tesseract.js); der Wert aus schaltet den OCR-Knopf in den Kontakten ab."
+        />
+      </Abschnitt>
+
       {/* Export für den Steuerberater (REVIEW-MEMO-0.16.0 Phase 3) */}
       <Abschnitt titel="Export für den Steuerberater">
         <div className="flex flex-wrap gap-2">

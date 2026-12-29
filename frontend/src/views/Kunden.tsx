@@ -204,6 +204,14 @@ export default function Kunden({ query }: AnsichtProps) {
   // Rechte Haelfte (AUSBAU-PLAN Phase 1/3): Karte + Kunden-Notizen.
   const [karte, setKarte] = useState<{ lat: number; lon: number } | null>(null);
   const [kartenLade, setKartenLade] = useState(false);
+  // Google-Maps-Key aus den Einstellungen (AUSBAU-PLAN 3.3): wenn gesetzt,
+  // zeigt die rechte Haelfte Street-View statt OpenStreetMap.
+  const [gmapsKey, setGmapsKey] = useState("");
+  useEffect(() => {
+    api<Record<string, string>>("/api/einstellungen")
+      .then((s) => setGmapsKey(String(s.google_maps_key ?? "")))
+      .catch(() => {});
+  }, []);
   const [notizen, setNotizen] = useState<Array<{ id: number; text: string; datum: string | null; erledigt: number }>>([]);
 
   useEffect(() => {
@@ -537,11 +545,19 @@ export default function Kunden({ query }: AnsichtProps) {
             <div className="flex h-full flex-col gap-3 rounded-xl border border-line bg-surface-soft p-4">
               <h3 className="text-[13px] font-semibold tracking-tight">Karte &amp; Kundenbild</h3>
               {karte ? (
-                <iframe
-                  title={`Karte ${auswahl.nachname}`}
-                  className="h-56 w-full rounded-lg border border-line"
-                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${karte.lon - 0.004}%2C${karte.lat - 0.0025}%2C${karte.lon + 0.004}%2C${karte.lat + 0.0025}&layer=marker&marker=${karte.lat}%2C${karte.lon}`}
-                />
+                gmapsKey ? (
+                  <iframe
+                    title={`Street-View ${auswahl.nachname}`}
+                    className="h-56 w-full rounded-lg border border-line"
+                    src={`https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(gmapsKey)}&location=${karte.lat},${karte.lon}`}
+                  />
+                ) : (
+                  <iframe
+                    title={`Karte ${auswahl.nachname}`}
+                    className="h-56 w-full rounded-lg border border-line"
+                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${karte.lon - 0.004}%2C${karte.lat - 0.0025}%2C${karte.lon + 0.004}%2C${karte.lat + 0.0025}&layer=marker&marker=${karte.lat}%2C${karte.lon}`}
+                  />
+                )
               ) : (
                 <p className="text-[12.5px] text-muted">
                   „Karte" druecken: die Adresse wird ueber OpenStreetMap

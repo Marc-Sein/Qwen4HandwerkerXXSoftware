@@ -4,7 +4,7 @@
  *  Manuelle Anlage per Eingabefeldern, Foto per Handy-Kamera (Upload als
  *  Base64), Suche ueber Firma/Person/Telefon/Ort. */
 import { useEffect, useRef, useState } from "react";
-import { Camera, RefreshCw, Save, Search, Trash2, UserPlus } from "lucide-react";
+import { Camera, RefreshCw, Save, ScanText, Search, Trash2, UserPlus } from "lucide-react";
 import { api } from "../api";
 import { Button, Feld, IconButton, Leerzustand, Skeleton, cx, eingabeKlasse, useToast } from "../ui";
 import type { AnsichtProps } from "./types";
@@ -98,6 +98,43 @@ export default function Kontakte({}: AnsichtProps) {
       lade(suche);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Loeschen fehlgeschlagen.", true);
+    }
+  };
+
+  /** OCR (AUSBAU-PLAN 2.4): Text aus dem Foto lesen und leere Felder
+   *  vorbefuellen — der Mensch korrigiert danach (Nutzer-Wunsch). */
+  const ocrholen = async () => {
+    if (!formular || formular.id === 0) return;
+    setSpeichert(true);
+    try {
+      const r = await api<{ text: string }>(`/api/kontakte/${formular.id}/ocr`, "POST", {});
+      const zeilen = (r.text ?? "").split(/\r?\n/).map((z) => z.trim()).filter(Boolean);
+      const email = zeilen.find((z) => /@/.test(z));
+      const telefon = zeilen.find((z) => /(\+|\d)[\d\s()/+-]{6,}/.test(z));
+      const plzOrt = zeilen.find((z) => /^\d{5}\s+[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .-]+$/.test(z));
+      const namen = zeilen.filter((z) => z !== email && z !== telefon && z !== plzOrt);
+      setFormular((f) =>
+        f
+          ? {
+              ...f,
+              firma: f.firma.trim() ? f.firma : (namen[0] ?? ""),
+              person: f.person.trim() ? f.person : (namen[1] ?? ""),
+              email: f.email.trim() ? f.email : (email ?? ""),
+              telefon: f.telefon.trim() ? f.telefon : (telefon ?? ""),
+              ...(plzOrt
+                ? {
+                    plz: f.plz.trim() ? f.plz : (plzOrt.split(" ")[0] ?? ""),
+                    ort: f.ort.trim() ? f.ort : (plzOrt.split(" ").slice(1).join(" ") ?? ""),
+                  }
+                : {}),
+            }
+          : f,
+      );
+      toast("OCR-Text uebernommen — Felder bitte pruefen.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "OCR fehlgeschlagen.", true);
+    } finally {
+      setSpeichert(false);
     }
   };
 
@@ -208,6 +245,11 @@ export default function Kontakte({}: AnsichtProps) {
               <Button variante="sekundaer" icon={Camera} onClick={() => fotoInput.current?.click()}>
                 Foto aufnehmen / waehlen
               </Button>
+              {formular.id !== 0 && formular.foto_path && (
+                <Button variante="sekundaer" icon={ScanText} lade={speichert} onClick={ocrholen}>
+                  Text aus Foto (OCR)
+                </Button>
+              )}
               <input
                 ref={fotoInput}
                 type="file"
