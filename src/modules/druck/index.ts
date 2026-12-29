@@ -452,23 +452,33 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   doc.font("Helvetica").fontSize(11.5);
   doc.text(String(kunde.strasse ?? ""), feldX, infoY + 31, { width: 150 * mm });
   doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 46, { width: 150 * mm });
-  // Info-Block rechtsbuendig: alle Zeilen am rechten Rand wie das Datum
-  // auf dem Kassenbeleg; Rechnungsdatum zuerst; das Wort "Rechnungsnr."
-  // heisst jetzt "Verwendungszweck:" (Nutzer-Wunsch 29.12.2026).
-  doc.fontSize(9).font("Helvetica");
-  doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, infoX, infoY - 14, {
-    width: 195,
-    align: "right",
-  });
-  doc.text(`Verwendungszweck: ${nummerText}`, infoX, infoY, { width: 195, align: "right" });
+  // Info-Block: Block bleibt rechts (rechte Kante am Rand), aber die
+  // Zeilen stehen innerhalt linksbuendig untereinander (Anfangsbuchstaben
+  // fluchten); "Verwendungszweck" bold wie das Datum auf dem Kassenbeleg
+  // (Nutzer-Wunsch 29.12.2026).
+  doc.fontSize(9);
+  const infoZeilen: Array<{ text: string; bold: boolean }> = [
+    { text: `Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, bold: false },
+    { text: `Verwendungszweck: ${nummerText}`, bold: true },
+  ];
   if (String(rechnung.leistung_datum ?? "").trim()) {
-    doc.text(`Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum))}`, infoX, infoY + 14, {
-      width: 195,
-      align: "right",
-    });
+    infoZeilen.push({ text: `Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum))}`, bold: false });
   }
   if (kunde.nummer) {
-    doc.text(`Kundennummer: ${String(kunde.nummer)}`, infoX, infoY + 28, { width: 195, align: "right" });
+    infoZeilen.push({ text: `Kundennummer: ${String(kunde.nummer)}`, bold: false });
+  }
+  const maxBreite = Math.max(
+    ...infoZeilen.map((z) => {
+      doc.font(z.bold ? "Helvetica-Bold" : "Helvetica");
+      return doc.widthOfString(z.text);
+    }),
+  );
+  const blockX = 545.28 - maxBreite;
+  let infoYakt = infoY - 14;
+  for (const z of infoZeilen) {
+    doc.font(z.bold ? "Helvetica-Bold" : "Helvetica");
+    doc.text(z.text, blockX, infoYakt, { width: 545.28 - blockX, align: "left" });
+    infoYakt += 14;
   }
   // Rechnungsteil um drei Zeilen nach oben geschoben (Nutzer-Wunsch
   // 29.12.2026); der Abstand Betreff-zu-Anrede unten ebenfalls drei Zeilen.
