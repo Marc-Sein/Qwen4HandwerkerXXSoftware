@@ -236,10 +236,14 @@ tr[data-befuellt="1"] input::placeholder {
    schwarze Schrift bleibt gut lesbar, keine blendenden weissen Flaechen,
    leer vs. ausgefuellt klar unterscheidbar, dunkles Design bleibt erhalten
    (Nutzer-Vorschlag 29.12.2026). Auch die Summe-Zelle bekommt den neuen
-   Hintergrund (Nutzer-Nachtrag 29.12.2026). */
-tr[data-befuellt="1"] input,
+   Hintergrund (Nutzer-Nachtrag 29.12.2026) — rund wie die Eingabefelder
+   (rounded-xl = 0.75rem), damit nichts eckig wirkt. */
+tr[data-befuellt="1"] input {
+  background: #aab8c8;
+}
 tr[data-befuellt="1"] .summeZelle {
   background: #aab8c8;
+  border-radius: 0.75rem;
 }
 
 /* Schwebende Feld-Beschriftung: Caption innen im Feld, hebt sich beim Tippen/Fokus an die Kante */
