@@ -821,15 +821,17 @@ export default function KasseView({ admin }: AnsichtProps) {
               Freie Position
             </Button>
             <div className="flex-1" />
-            {/* Grosses TOTALE direkt unter der Summe-Spalte; links daneben
-                Netto und USt etwas kleiner (Nutzer-Wunsch 29.12.2026). */}
+            {/* Netto + USt nebeneinander (kleiner); das grosse TOTALE steht
+                nach links gerueckt unter der Summe-Spalte — die Nachkommastellen
+                liegen optisch in der Spalte Summe (Nutzer-Wunsch 29.12.2026). */}
             <div className="flex items-end gap-4">
-              <div className="text-right text-[13px] leading-5 text-muted">
-                <div>Netto {money(netto)}</div>
-                <div>USt {money(ust)}</div>
-                {ausgabenSumme > 0 ? <div>Ausgaben -{money(ausgabenSumme)}</div> : null}
+              <div className="text-right text-[13px] leading-8 text-muted">
+                Netto {money(netto)} · USt {money(ust)}
+                {ausgabenSumme > 0 ? ` · Ausgaben -${money(ausgabenSumme)}` : ""}
               </div>
-              <div className="text-[28px] font-semibold leading-8 tabular-nums">{money(brutto)}</div>
+              <div className="mr-10 text-[28px] font-semibold leading-8 tabular-nums">
+                {money(brutto)}
+              </div>
             </div>
           </div>
 
