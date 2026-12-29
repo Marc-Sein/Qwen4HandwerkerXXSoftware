@@ -63,32 +63,42 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
     gruppe: "Stammdaten",
     eintraege: [
       { name: "kunden", titel: "Kunden", icon: Users },
-      { name: "lager", titel: "Lager", icon: Boxes },
-      { name: "email", titel: "E-Mail", icon: Mail },
+      { name: "rechnungen", titel: "Rechnungen", icon: FileText },
+      { name: "kasse", titel: "Kasse", icon: ReceiptText },
     ],
   },
   {
     gruppe: "Finanzen",
     eintraege: [
-      { name: "dashboard", titel: "Dashboard", icon: LayoutDashboard },
-      { name: "rechnungen", titel: "Rechnungen", icon: FileText },
       { name: "buchhaltung", titel: "Buchhaltung", icon: Wallet },
-      { name: "kasse", titel: "Kasse", icon: ReceiptText },
       { name: "kassenbuch", titel: "Kassenbuch", icon: Coins },
       { name: "mahnwesen", titel: "Mahnwesen", icon: BellRing },
     ],
+  },
+  {
+    gruppe: "Logistik",
+    eintraege: [{ name: "lager", titel: "Lager", icon: Boxes }],
   },
 ];
 
 /** QWen4 steht unten in der Seitenleiste, direkt ueber dem Strich ueber dem
  *  Benutzerblock (Nutzer-Wunsch 29.12.2026) — deshalb nicht in NAV. */
 const KI_EINTRAG = { name: "ki", titel: "QWen4", icon: Sparkles };
+/** Werkzeug-Block unten in der Seitenleiste (Nutzer-Wunsch 29.12.2026):
+ *  Dashboard ueber QWen4, E-Mail unter QWen4 — deshalb nicht in NAV. */
+const WERKZEUG = [
+  { name: "dashboard", titel: "Dashboard", icon: LayoutDashboard },
+  KI_EINTRAG,
+  { name: "email", titel: "E-Mail", icon: Mail },
+];
 const TITEL: Record<string, string> = {
   ...Object.fromEntries(NAV.flatMap((g) => g.eintraege.map((e) => [e.name, e.titel]))),
   // Einstellungen lives als Zahnrad neben dem Benutzer (Sidebar-Fuß / Handy-Menü).
   einstellungen: "Einstellungen",
   // QWen4 lives separat unten in der Seitenleiste (Nutzer-Wunsch 29.12.2026).
   ki: KI_EINTRAG.titel,
+  dashboard: "Dashboard",
+  email: "E-Mail",
 };
 
 /** Kurze Seitenbeschreibung je Modul — steht einheitlich unter dem fetten
@@ -426,22 +436,25 @@ function Shell({
               Werkzeug
             </p>
           )}
-          <a
-            href={`#${KI_EINTRAG.name}`}
-            aria-current={route.name === KI_EINTRAG.name ? "page" : undefined}
-            aria-label={sidebarKlein ? KI_EINTRAG.titel : undefined}
-            title={sidebarKlein ? KI_EINTRAG.titel : undefined}
-            className={cx(
-              "flex items-center rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
-              sidebarKlein ? "justify-center" : "gap-2",
-              route.name === KI_EINTRAG.name
-                ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
-                : "text-ink-soft hover:bg-surface-soft",
-            )}
-          >
-            <KI_EINTRAG.icon size={19} />
-            {!sidebarKlein && KI_EINTRAG.titel}
-          </a>
+          {WERKZEUG.map((e) => (
+            <a
+              key={e.name}
+              href={`#${e.name}`}
+              aria-current={route.name === e.name ? "page" : undefined}
+              aria-label={sidebarKlein ? e.titel : undefined}
+              title={sidebarKlein ? e.titel : undefined}
+              className={cx(
+                "flex items-center rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
+                sidebarKlein ? "justify-center" : "gap-2",
+                route.name === e.name
+                  ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
+                  : "text-ink-soft hover:bg-surface-soft",
+              )}
+            >
+              <e.icon size={19} />
+              {!sidebarKlein && e.titel}
+            </a>
+          ))}
         </div>
         <div className="border-t border-white/8 p-2.5">
           <div className={cx("flex items-center gap-1.5 px-1", sidebarKlein && "justify-center px-0")}>
@@ -581,19 +594,22 @@ function Shell({
                 <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Werkzeug
                 </p>
-                <a
-                  href={`#${KI_EINTRAG.name}`}
-                  onClick={() => setMenueOffen(false)}
-                  className={cx(
-                    "flex items-center gap-2 rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
-                    route.name === KI_EINTRAG.name
-                      ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
-                      : "text-ink-soft hover:bg-surface-soft",
-                  )}
-                >
-                  <KI_EINTRAG.icon size={19} />
-                  {KI_EINTRAG.titel}
-                </a>
+                {WERKZEUG.map((e) => (
+                  <a
+                    key={e.name}
+                    href={`#${e.name}`}
+                    onClick={() => setMenueOffen(false)}
+                    className={cx(
+                      "flex items-center gap-2 rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
+                      route.name === e.name
+                        ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
+                        : "text-ink-soft hover:bg-surface-soft",
+                    )}
+                  >
+                    <e.icon size={19} />
+                    {e.titel}
+                  </a>
+                ))}
               </div>
               <div className="border-t border-white/8 pt-2.5">
                 <div className="flex items-center gap-2 px-2">
