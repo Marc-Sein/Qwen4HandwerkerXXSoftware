@@ -4,6 +4,44 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [0.22.0] - 2026-12-29
+
+### Hinzugefügt
+- **Rechnungen-Editor: Arbeit/Material-Toggle pro Leistungszeile**
+  (Symbol-Button im Kasse-Stil: Schraubenschluessel = Arbeit, Karton =
+  Material). Im Arbeits-Modus ersetzen „Arbeitszeit (h)" und „Stundenlohn"
+  die Feldbeschriftungen; beim Umschalten auf Arbeit wird der Stundensatz
+  aus den Einstellungen uebernommen. Neue DB-Spalte `art` auf
+  `rechnungspost` (Migration `0005_rechnung_post_art`), Zeituebernahme
+  setzt ARBEIT. Standard maessig vier Leistungszeilen im Editor.
+- **Eigener Betreff** („Rechnung — …"): Eingabefeld mit Platz fuer 3-5
+  Woerter hinter der Betreff-Zeile; leer = Auto-Zeile aus Position 1 bleibt
+  sichtbar und wird gedruckt; ausgefuellt winscht vor der Auto-Zeile und
+  landet im PDF. Neue Spalten `betreff` auf `rechnung` und `angebot`
+  (Migration `0006_rechnung_betreff`).
+- **Globale Eingabe-Kapitalisierung:** in allen Frontend-Textfeldern wird
+  der erste Buchstabe beim Tippen/Einfuegen automatisch gross geschrieben
+  (very-human-Design, Nutzer-Wunsch).
+
+### Geändert
+- **Druck-Design „Premium-Pass" ueber alle Belege hinweg:** einheitlicher
+  Briefkopf (Logo links, Firmenname rechts, Kontaktzeile zentriert in
+  Grau 8.5pt), geteilter Summenblock (Strich → USt → Netto → Abstand →
+  Endsumme) fuer Rechnung und Kassenbeleg, Kassenbeleg mit
+  „Danke fuer Ihren Einkauf. Vorsicht Stufe.", Zahlungseingange auf einer
+  Zeile (Label rechtsbuendig, Wert rechtsbuenig).
+- **Rechnung/Gutschrift-PDF:** Informationsblock rechtsverankert
+  (Rechnungsdatum zuerst, „Verwendungszweck:" fett statt Rechnungsnummer),
+  Betreff/Anrede-Abstand (2 bzw. 3 Zeilen), Rechnungsteil hoeher; Brief
+  als Einzeiler (Ansaetze zusammengezogen, Anrede entfernt, Grossbuchstabe);
+  Tabellenspalte „Summe" mit Brutto-Werten, Einzelpreis als Brutto-Anzeige.
+- **Rechnungen-Frontend-Vorschau** entspricht jetzt dem PDF-Output
+  (Briefkopf, Informationsblock, Summenblock, Fuszeile) — ein Dokumenten-
+  system: Backend-PDF ist die Wahrheit, die Vorschau spiegelt sie.
+- **Tabellen-Feinschliff:** USt-Kopfueberschrift ohne Prozentzeichen
+  (das % steht pro Zeile hinter dem Wert), Zahlen in Menge/Einzelpreis/
+  Arbeitszeit/USt zentriert in der Spalte, Summen-Spalte rechtsbuendig.
+
 ## [0.21.0] - 2026-12-29
 
 ### Hinzugefügt

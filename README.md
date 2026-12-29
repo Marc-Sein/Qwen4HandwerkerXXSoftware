@@ -26,7 +26,7 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
 
 ## Umsetzungsstand
 
-**Phase 1–9 sind implementiert** (Stand 28.12.2026, Version 0.18.0):
+**Phase 1–9 sind implementiert** (Stand 29.12.2026, Version 0.22.0):
 - Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
   Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
   Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),

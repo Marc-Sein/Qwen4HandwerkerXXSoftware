@@ -4,6 +4,18 @@ Stand: 22.12.2026 · Auftrag: „Das Rechnung schreiben muss ein Texteditor sein
 ich schreibe den Leuten quasi einen Brief, 20 Zeilen möglich, professionell wie in
 einem Rechnungsprogramm — und alles muss vom Finanzamt her legal sein."
 
+> **Update 29.12.2026 (Umsetzung steht):** Editor-Layout folgt dem
+> Premium-Druck-Design: Briefkopf (Logo links, Name rechts, Kontakt
+> zentriert), Informationsblock rechtsverankert (Rechnungsdatum zuerst,
+> Verwendungszweck fett), Betreff als eigene Eingabezeile hinter
+> „Rechnung —" (eigener Betreff winscht vor der Auto-Zeile aus Position 1,
+> Migration `0006_rechnung_betreff`), vier Leistungszeilen ab Start,
+> Arbeit/Material-Toggle pro Zeile (Schluessel/Karton, DB-Spalte `art`,
+> Migration `0005_rechnung_post_art`) — Arbeit uebernimmt den Stundensatz
+> aus den Einstellungen. Live-Vorschau spiegelt das PDF 1:1 (helles
+> Dokument-Design statt Dunkelton); Summenblock geteilt mit dem
+> Kassenbeleg; Brutto-Spalte „Summe"; globale Eingabe-Kapitalisierung.
+
 ## 1. Ist-Zustand und Lücken
 
 - Rechnungs-Wizard (Desktop) = 4 Eingaben + Dropdowns + Positionsliste. Kein Freitext,
