@@ -38,11 +38,18 @@ interface Position {
   ustSatz: number;
 }
 
-/** Leere Position: Zeile 1 steht immer bereit — das Bezeichnungs-Feld ist
+/** Leere Position: Zeilen stehen immer bereit — das Bezeichnungs-Feld ist
  *  gleichzeitig Suche (Vorschläge zum Anklicken) und Eingabe (Freitext),
  *  Nutzer-Wunsch 29.12.2026. */
 function leerPosition(): Position {
   return { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz: 19 };
+}
+
+/** Startzustand: drei leere Zeilen, damit direkt drei Artikel eingetragen
+ *  werden koennen (Nutzer-Wunsch 29.12.2026). */
+const LEERE_ZEILEN = 3;
+function leerZeilen(): Position[] {
+  return Array.from({ length: LEERE_ZEILEN }, () => leerPosition());
 }
 
 interface TseStatus {
@@ -93,7 +100,7 @@ const ZAHLUNGSART_OPTIONEN = [
 export default function KasseView({ admin }: AnsichtProps) {
   const toast = useToast();
 
-  const [positionen, setPositionen] = useState<Position[]>([leerPosition()]);
+  const [positionen, setPositionen] = useState<Position[]>(leerZeilen);
   const [zahlungsart, setZahlungsart] = useState("BAR");
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
@@ -231,7 +238,7 @@ export default function KasseView({ admin }: AnsichtProps) {
   function positionEntfernen(i: number) {
     setPositionen((ps) => {
       const naechste = ps.filter((_, idx) => idx !== i);
-      return naechste.length > 0 ? naechste : [leerPosition()];
+      return naechste.length > 0 ? naechste : leerZeilen();
     });
     setComboOffen(false);
   }
@@ -269,7 +276,7 @@ export default function KasseView({ admin }: AnsichtProps) {
         `Verkauf #${anlage.id} abgeschlossen — TSE-Transaktion ${sluss.transaktionsnummer}.`,
         false,
       );
-      setPositionen([leerPosition()]);
+      setPositionen(leerZeilen());
       setComboOffen(false);
       setKundeId(null);
       setRechnungId(null);
