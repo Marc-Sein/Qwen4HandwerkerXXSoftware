@@ -412,6 +412,11 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
+      <p className="text-[12px] text-muted">
+        Verkaufs- und Ruecknahme-Zeilen werden signiert (TSE); Ausgabe-Zeilen buchen Geld aus der
+        Kasse ohne Signatur. Betraege werden inklusive USt (brutto) eingegeben — Netto und USt rechnet
+        die Kasse automatisch daraus. Rechnung: Nummer einfach in das Bezeichnungsfeld tippen.
+      </p>
       <div className="flex flex-wrap items-center justify-start gap-2">
         {admin && (
           <Button icon={Landmark} onClick={() => setKassensturzOffen(true)} variante="sekundaer">
@@ -585,12 +590,6 @@ export default function KasseView({ admin }: AnsichtProps) {
               </table>
             </div>
           )}
-
-          <p className="mt-2 text-[12px] text-muted">
-            Verkaufs- und Ruecknahme-Zeilen werden signiert (TSE); Ausgabe-Zeilen buchen Geld aus der
-            Kasse ohne Signatur. Betraege werden inklusive USt (brutto) eingegeben — Netto und USt rechnet
-            die Kasse automatisch daraus. Rechnung: Nummer einfach in das Bezeichnungsfeld tippen.
-          </p>
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button icon={Plus} onClick={positionFrei} variante="sekundaer">
