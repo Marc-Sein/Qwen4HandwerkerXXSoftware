@@ -87,6 +87,7 @@ function ZahlFeld({
   stellen,
   suffix,
   ausgabe,
+  zentriert,
   onAendern,
 }: {
   wert: number;
@@ -95,6 +96,8 @@ function ZahlFeld({
   /** Suffix hinter dem Feld, z. B. "€". */
   suffix?: string;
   ausgabe?: boolean;
+  /** Wert mittig im Feld ausrichten (Nutzer-Wunsch 29.12.2026: Mengen-Spalte). */
+  zentriert?: boolean;
   onAendern: (wert: number) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
@@ -108,6 +111,7 @@ function ZahlFeld({
           eingabeKlasse,
           "px-2 py-1 text-[13px] tabular-nums",
           suffix ? "pr-6" : undefined,
+          zentriert ? "text-center" : undefined,
         )}
         type="text"
         inputMode="decimal"
@@ -748,10 +752,10 @@ export default function KasseView({ admin }: AnsichtProps) {
                   <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
                     <th className="w-8 px-2 py-1.5" />
                     <th className="px-2 py-1.5">Bezeichnung</th>
-                    <th className="w-28 px-2 py-1.5">Menge</th>
+                    <th className="w-28 px-2 py-1.5 text-center">Menge</th>
                     <th className="w-28 px-2 py-1.5">Betrag Brutto</th>
                     <th className="w-20 px-2 py-1.5">USt</th>
-                    <th className="w-24 px-2 py-1.5 text-right">Summe</th>
+                    <th className="w-24 px-2 py-1.5 text-center">Summe</th>
                     <th className="w-8 px-2 py-1.5" />
                   </tr>
                 </thead>
@@ -853,6 +857,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                         ) : (
                           <ZahlFeld
                             wert={p.menge}
+                            zentriert
                             onAendern={(w) => positionAendern(i, "menge", w)}
                           />
                         )}
@@ -869,7 +874,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                       <td className="ustZelle px-2 py-1 text-[13px] tabular-nums text-muted">
                         {p.modus === "ausgabe" ? "—" : `${p.ustSatz}%`}
                       </td>
-                      <td className="summeZelle px-2 py-1 text-right text-[15px] font-semibold tabular-nums">
+                      <td className="summeZelle px-2 py-1 text-center text-[15px] font-semibold tabular-nums">
                         {p.modus === "ausgabe" ? (
                           <span className="text-amber">-{money(p.einzelpreis)}</span>
                         ) : (
@@ -903,8 +908,9 @@ export default function KasseView({ admin }: AnsichtProps) {
                 29.12.2026): Netto und USt in dezenter Hellgrau-Schrift mit
                 normaler Staerke, Brutto in warmem Orange, groesser und fett.
                 Trennlinien + mehr Abstand zwischen den Bereichen, keine
-                hellen Hintergrundflaechen. Brutto bleibt unter der Summe-
-                Spalte (mr-10). */}
+                hellen Hintergrundflaechen. Brutto steht als fixierte,
+                zentrierte Flaeche genau unter der (jetzt mittigen) Summe-
+                Spalte (Nutzer-Wunsch 29.12.2026: "mitversetzen"). */}
             <div className="flex items-stretch gap-5">
               {ausgabenSumme > 0 ? (
                 <>
@@ -935,7 +941,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </div>
               </div>
               <div className="w-px self-stretch bg-white/10" aria-hidden="true" />
-              <div className="mr-10 text-right">
+              <div className="w-40 text-center">
                 <div className="text-[10px] uppercase tracking-wider text-muted">
                   Gesamt Brutto
                 </div>
