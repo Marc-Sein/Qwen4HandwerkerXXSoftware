@@ -110,9 +110,13 @@ export default function Kontakte({}: AnsichtProps) {
       const r = await api<{ text: string }>(`/api/kontakte/${formular.id}/ocr`, "POST", {});
       const zeilen = (r.text ?? "").split(/\r?\n/).map((z) => z.trim()).filter(Boolean);
       const email = zeilen.find((z) => /@/.test(z));
-      const telefon = zeilen.find((z) => /(\+|\d)[\d\s()/+-]{6,}/.test(z));
+      // Telefonnummer irgendwo in der Zeile extrahieren (OCR-Rauschen wie
+      // "TeL05461 ..." darf mitlaufen).
+      const telefon = zeilen.map((z) => z.match(/(\+?\d[\d\s()/+-]{6,})/)).find(Boolean)?.[0]?.trim() ?? "";
       const plzOrt = zeilen.find((z) => /^\d{5}\s+[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .-]+$/.test(z));
-      const namen = zeilen.filter((z) => z !== email && z !== telefon && z !== plzOrt);
+      const namen = zeilen.filter(
+        (z) => !z.includes("@") && !(telefon && z.includes(telefon)) && z !== plzOrt,
+      );
       setFormular((f) =>
         f
           ? {
