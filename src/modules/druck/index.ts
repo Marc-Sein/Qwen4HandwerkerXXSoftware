@@ -510,12 +510,15 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   doc.text("Leistung", spalten.text, kopfY);
   doc.text("Menge", spalten.menge, kopfY, { width: 55, align: "right" });
   doc.text("Einzelpreis", spalten.preis, kopfY, { width: 65, align: "right" });
-  doc.text("Netto", spalten.netto, kopfY, { width: 60, align: "right" });
+  // Ueberschrift wie auf dem Kassenbeleg (Nutzer-Wunsch 29.12.2026).
+  doc.text("Summe", spalten.netto, kopfY, { width: 60, align: "right" });
   doc.moveTo(spalten.pos, kopfY + 12).lineTo(spalten.netto + 60, kopfY + 12).stroke();
   doc.font("Helvetica");
   doc.y = kopfY + 16;
   for (const p of posten) {
-    const netto = p.menge * p.einzelpreis;
+    // Betrag brutto (mit USt), wie auf dem Kassenbeleg (Nutzer-Wunsch
+    // 29.12.2026 — Spalte heißt Summe und zeigt brutto).
+    const netto = p.menge * p.einzelpreis * (1 + p.ust_satz / 100);
     const y = doc.y;
     doc.text(String(p.pos_nr), spalten.pos, y);
     doc.text(String(p.beschreibung), spalten.text, y, { width: 250 });
@@ -699,12 +702,15 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   doc.text("Leistung", spalten.text, kopfY);
   doc.text("Menge", spalten.menge, kopfY, { width: 55, align: "right" });
   doc.text("Einzelpreis", spalten.preis, kopfY, { width: 65, align: "right" });
-  doc.text("Netto", spalten.netto, kopfY, { width: 60, align: "right" });
+  // Ueberschrift wie auf dem Kassenbeleg (Nutzer-Wunsch 29.12.2026).
+  doc.text("Summe", spalten.netto, kopfY, { width: 60, align: "right" });
   doc.moveTo(spalten.pos, kopfY + 12).lineTo(spalten.netto + 60, kopfY + 12).stroke();
   doc.font("Helvetica");
   doc.y = kopfY + 16;
   for (const p of posten) {
-    const netto = p.menge * p.einzelpreis;
+    // Betrag brutto (mit USt), wie auf dem Kassenbeleg (Nutzer-Wunsch
+    // 29.12.2026 — Spalte heißt Summe und zeigt brutto).
+    const netto = p.menge * p.einzelpreis * (1 + p.ust_satz / 100);
     const y = doc.y;
     doc.text(String(p.pos_nr), spalten.pos, y);
     doc.text(String(p.beschreibung), spalten.text, y, { width: 250 });
