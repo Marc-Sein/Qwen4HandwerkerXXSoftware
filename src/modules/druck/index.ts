@@ -119,8 +119,9 @@ function zeichneBriefkopf(
   doc.fontSize(13).font("Helvetica-Bold").fillColor("#111111");
   doc.text(titel, RAND, doc.y, { width: BREITE, align: "center" });
   if (metaZeilen.length > 0) {
-    // Mehr Luft zwischen Titel und Beleg-Nr./Datum-Zeilen (Nutzer-Wunsch).
-    doc.y += 18;
+    // Mehr Luft zwischen Titel und Beleg-Nr./Datum-Zeilen (Nutzer-Wunsch);
+    // Premium-Pass: Raster auf 10/20/30pt.
+    doc.y += 20;
     // Gleiche Sichtbarkeit wie der TSE-Block-Titel: 8pt fett schwarz.
     doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
     // Beleg-Nr links und Datum rechts auf derselben Zeile (Nutzer-Wunsch
@@ -245,7 +246,9 @@ function zeichneFusszeile(
   for (let i = 0; i < 5; i++) zeichneStern(doc, startX + 4 + i * 10, sterCy, 4);
   doc.fillColor("#FFFFFF");
   for (let i = 0; i < 5; i++) zeichneStern(doc, startX + 4 + i * 10, sterCy, 2.7);
-  doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
+  // Premium-Pass: eine kleine Textgroesse (8pt) und ein Grauton (#555555)
+  // fuer alle Hinweis- und Kontaktzeilen.
+  doc.fontSize(8).font("Helvetica").fillColor("#555555");
   doc.text("sind kostenlos.", startX + 50, sterCy - 4, { width: 160, align: "left" });
   doc.strokeColor(AKZENT).lineWidth(1);
   doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
@@ -893,7 +896,8 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
     width: SEITE_BREITE,
     align: "center",
   });
-  doc.font("Helvetica").fillColor("#333333");
+  // Premium-Pass: einheitlicher Grauton fuer alle Sekundaerzeilen.
+  doc.font("Helvetica").fillColor("#555555");
   doc.text(tseZeilen.join("\n"), 0, 273 * mm, { width: SEITE_BREITE, align: "center" });
   doc.end();
   return fertig;
