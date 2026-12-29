@@ -19,6 +19,7 @@ import manifest from "./module.json" with { type: "json" };
 import * as email0001 from "./migrations/0001_email.js";
 import * as email0002 from "./migrations/0002_email_kategorien.js";
 import * as email0003 from "./migrations/0003_email_sonstiges.js";
+import * as email0004 from "./migrations/0004_email_gesperrt.js";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { MailQuelle, MailAbsender, MailAnhang } from "../../kernel/mail/service.js";
 import { imapMailQuelle, smtpAbsender, stubMailQuelle, stubAbsender } from "../../kernel/mail/service.js";
@@ -327,7 +328,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
   // ---- Eingehende Mails ----
   app.get("/api/email", async () => {
     return db.all(
-      `SELECT id, externe_id, von, betreff, empfangen_am, klassifikation, routung
+      `SELECT id, externe_id, von, betreff, empfangen_am, klassifikation, routung, gesperrt
        FROM email ORDER BY empfangen_am DESC, id DESC LIMIT 200`,
     );
   });
@@ -344,6 +345,82 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
     );
     if (!mail) return reply.code(404).send({ fehler: "Mail nicht gefunden" });
     return mail;
+  });
+
+  // ---- Loeschen / Spam-Sperren / Purge (Nutzer-Wunsch 29.12.2026) ----
+
+  // Eine einzelne Mail loeschen (Loeschknopf in der Werbung-Kategorie).
+  app.delete<{ Params: { id: string } }>("/api/email/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungueltige ID" });
+    }
+    const mail = await db.one<{ id: number }>(
+      `SELECT id FROM email WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!mail) return reply.code(404).send({ fehler: "Mail nicht gefunden" });
+    // Verknuepfte Sendungen entkoppeln, damit der FK (Postgres) nicht kippt.
+    await db.run(
+      `UPDATE email_sendung SET email_id = NULL WHERE email_id = ${placeholderAt(db.dialect, 1)}`,
+      [id],
+    );
+    await db.run(`DELETE FROM email WHERE id = ${placeholderAt(db.dialect, 1)}`, [id]);
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "EMAIL_GELOESCHT",
+      objekt: `email:${id}`,
+    });
+    return { ok: true, id };
+  });
+
+  // Spam-Knopf: Mail sperren (gesperrt = 1, Routung merken).
+  app.post<{ Params: { id: string } }>("/api/email/:id/spam", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungueltige ID" });
+    }
+    const mail = await db.one<{ id: number }>(
+      `SELECT id FROM email WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!mail) return reply.code(404).send({ fehler: "Mail nicht gefunden" });
+    await db.run(
+      `UPDATE email SET gesperrt = 1, routung = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+      ["SPAM_GESPERRT", id],
+    );
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "EMAIL_GESPERRT",
+      objekt: `email:${id}`,
+    });
+    return { ok: true, id, gesperrt: true };
+  });
+
+  // Purge: komplette Kategorie loeschen (query: kategorie=WERBUNG usw.).
+  app.delete("/api/email", async (req, reply) => {
+    const kategorie = String((req.query as { kategorie?: string } | undefined)?.kategorie ?? "").toUpperCase();
+    if (!["WERBUNG", "KUNDE", "BUCHHALTUNG", "SONSTIGES"].includes(kategorie)) {
+      return reply.code(400).send({ fehler: "kategorie muss WERBUNG, KUNDE, BUCHHALTUNG oder SONSTIGES sein" });
+    }
+    const zeilen = await db.all<{ id: number }>(
+      `SELECT id FROM email WHERE klassifikation = ${placeholderAt(db.dialect, 1)}`,
+      [kategorie],
+    );
+    for (const z of zeilen) {
+      await db.run(
+        `UPDATE email_sendung SET email_id = NULL WHERE email_id = ${placeholderAt(db.dialect, 1)}`,
+        [z.id],
+      );
+    }
+    await db.run(`DELETE FROM email WHERE klassifikation = ${placeholderAt(db.dialect, 1)}`, [kategorie]);
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "EMAIL_PURGE",
+      objekt: `kategorie:${kategorie}`,
+      detail: { geloescht: zeilen.length },
+    });
+    return { ok: true, kategorie, geloescht: zeilen.length };
   });
 
   // ---- Antwort-Entwurf fuer eine eingehende Mail (Kunde/Buchhaltung) ----
@@ -517,6 +594,7 @@ export const emailModul: HandwerkerModul = {
     { name: email0001.name, sql: email0001.sql },
     { name: email0002.name, sql: email0002.sql, sqlite: email0002.sqlite, postgres: email0002.postgres },
     { name: email0003.name, sql: email0003.sql, sqlite: email0003.sqlite, postgres: email0003.postgres },
+    { name: email0004.name, sql: email0004.sql },
   ],
   register: registerEmailModul,
 };

@@ -1,9 +1,9 @@
 /** E-Mail — Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Inbox, Mail, Pencil, RefreshCw, Send } from "lucide-react";
+import { Ban, ChevronDown, ChevronUp, Eraser, Inbox, Mail, Pencil, RefreshCw, Send, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { datum } from "../format";
-import { Button, Dialog, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
+import { Button, Dialog, IconButton, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
 import type { AnsichtProps } from "./types";
 
 interface MailZeile {
@@ -13,6 +13,7 @@ interface MailZeile {
   empfangen_am: string;
   klassifikation: string;
   routung: string;
+  gesperrt: number;
 }
 
 interface Sendung {
@@ -80,6 +81,40 @@ export default function EmailView(_props: AnsichtProps) {
     }
   };
 
+  /** Eine Mail loeschen (Loeschknopf in der Werbung-Kategorie). */
+  const deleteMail = async (id: number) => {
+    try {
+      await api<{ ok: boolean }>(`/api/email/${id}`, "DELETE");
+      toast("Mail geloescht.");
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Loeschen fehlgeschlagen.", true);
+    }
+  };
+
+  /** Spam-Knopf: Mail sperren (bleibt sichtbar, bekommt "Gesperrt"-Label). */
+  const spamMail = async (id: number) => {
+    try {
+      await api<{ ok: boolean }>(`/api/email/${id}/spam`, "POST", {});
+      toast("Mail gesperrt.");
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Sperren fehlgeschlagen.", true);
+    }
+  };
+
+  /** Purge: komplette Werbung loeschen (Knopf neben dem Wort "Werbung"). */
+  const purgeWerbung = async () => {
+    if (!window.confirm("Wirklich die komplette Werbung loeschen?")) return;
+    try {
+      const r = await api<{ geloescht: number }>("/api/email?kategorie=WERBUNG", "DELETE");
+      toast(`Werbung geleert: ${r.geloescht} Mails geloescht.`);
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Purge fehlgeschlagen.", true);
+    }
+  };
+
   /** Entwurf ueber den SMTP-Absender versenden (bestehender Backend-Endpoint). */
   const sendeSendung = async (id: number) => {
     setSendeId(id);
@@ -122,22 +157,45 @@ export default function EmailView(_props: AnsichtProps) {
                   <h2 className="flex items-center gap-2 px-4 pt-4 text-[14px] font-semibold tracking-tight">
                     <Inbox size={14} className="text-muted" /> {spalte.titel}
                     <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{liste.length}</span>
+                    {/* Purge-Knopf direkt neben dem Kategorie-Wort: loescht
+                        die komplette Werbung (Nutzer-Wunsch 29.12.2026). */}
+                    {spalte.wert === "WERBUNG" && liste.length > 0 && (
+                      <Button klein variante="sekundaer" icon={Eraser} onClick={purgeWerbung}>
+                        Purge
+                      </Button>
+                    )}
                   </h2>
                   <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
                     {liste.length === 0 ? (
                       <p className="px-1 py-3 text-[12.5px] text-muted">Leer.</p>
                     ) : (
                       liste.map((m) => (
-                        <button
+                        <div
                           key={m.id}
-                          onClick={() => setDetailId(m.id)}
-                          className="rounded-xl border border-line bg-surface-soft px-3 py-2 text-left hover:bg-bg-soft"
+                          className={cx(
+                            "flex items-center gap-1 rounded-xl border border-line bg-surface-soft px-3 py-2",
+                            m.gesperrt === 1 && "opacity-60",
+                          )}
                         >
-                          <span className="block truncate text-[12.5px] font-semibold">{m.betreff || "(ohne Betreff)"}</span>
-                          <span className="block truncate text-[11.5px] text-muted">
-                            {m.von} · {datum(m.empfangen_am)}
-                          </span>
-                        </button>
+                          <button onClick={() => setDetailId(m.id)} className="min-w-0 flex-1 text-left">
+                            <span className="block truncate text-[12.5px] font-semibold">{m.betreff || "(ohne Betreff)"}</span>
+                            <span className="block truncate text-[11.5px] text-muted">
+                              {m.von} · {datum(m.empfangen_am)}
+                            </span>
+                          </button>
+                          {m.gesperrt === 1 ? (
+                            <span className="flex-none rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+                              Gesperrt
+                            </span>
+                          ) : (
+                            spalte.wert === "WERBUNG" && (
+                              <>
+                                <IconButton label="Mail loeschen" icon={Trash2} onClick={() => deleteMail(m.id)} />
+                                <IconButton label="Als Spam sperren" icon={Ban} onClick={() => spamMail(m.id)} />
+                              </>
+                            )
+                          )}
+                        </div>
                       ))
                     )}
                   </div>
