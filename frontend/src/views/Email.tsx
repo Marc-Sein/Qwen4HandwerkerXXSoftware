@@ -62,6 +62,8 @@ export default function EmailView(_props: AnsichtProps) {
       .catch(() => setDetail(null));
   }, [detailId]);
 
+  const sonstiges = mails.filter((m) => m.klassifikation.toUpperCase() === "SONSTIGES");
+
   const synchronisieren = async () => {
     setSyncLaeuft(true);
     try {
@@ -93,7 +95,7 @@ export default function EmailView(_props: AnsichtProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <span className="flex-1 text-[12.5px] text-muted">
-          Eingehende Mails werden klassifiziert: Kundenanfragen zu Ihnen, Rechnungen in die Buchhaltung, Werbung archiviert.
+          Eingehende Mails werden gefiltert: Absender aus dem Kundenstamm landen bei den Kundenanfragen, Promo-Woerter bei der Werbung, Betreff „Rechnung/Buchhaltung/Avis" oder die Buchhaltungs-Whitelist bei der Buchhaltung — alles andere sammelt sich unten in Sonstiges.
         </span>
         <Button variante="sekundaer" icon={RefreshCw} lade={syncLaeuft} onClick={synchronisieren}>
           Synchronisieren
@@ -103,37 +105,70 @@ export default function EmailView(_props: AnsichtProps) {
       {laden ? (
         <Skeleton anzahl={2} hoehe="h-40" />
       ) : (
-        <div className="grid gap-3 md:grid-cols-3">
-          {SPALTEN.map((spalte) => {
-            const liste = mails.filter((m) => m.klassifikation.toUpperCase() === spalte.wert);
-            return (
-              <section key={spalte.wert} className="rounded-2xl border border-line bg-surface shadow-card">
-                <h2 className="flex items-center gap-2 px-4 pt-4 text-[14px] font-semibold tracking-tight">
-                  <Inbox size={14} className="text-muted" /> {spalte.titel}
-                  <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{liste.length}</span>
-                </h2>
-                <div className="flex flex-col gap-2 p-3">
-                  {liste.length === 0 ? (
-                    <p className="px-1 py-3 text-[12.5px] text-muted">Leer.</p>
-                  ) : (
-                    liste.map((m) => (
-                      <button
-                        key={m.id}
-                        onClick={() => setDetailId(m.id)}
-                        className="rounded-xl border border-line bg-surface-soft px-3 py-2 text-left hover:bg-bg-soft"
-                      >
-                        <span className="block truncate text-[12.5px] font-semibold">{m.betreff || "(ohne Betreff)"}</span>
-                        <span className="block truncate text-[11.5px] text-muted">
-                          {m.von} · {datum(m.empfangen_am)}
-                        </span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+        <>
+          {/* Obere Haelfte: die drei Filter-Kategorien als grosse Kacheln
+              (Nutzer-Wunsch 29.12.2026). */}
+          <div className="grid gap-3 md:h-[45vh] md:grid-cols-3">
+            {SPALTEN.map((spalte) => {
+              const liste = mails.filter((m) => m.klassifikation.toUpperCase() === spalte.wert);
+              return (
+                <section
+                  key={spalte.wert}
+                  className="flex min-h-40 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card"
+                >
+                  <h2 className="flex items-center gap-2 px-4 pt-4 text-[14px] font-semibold tracking-tight">
+                    <Inbox size={14} className="text-muted" /> {spalte.titel}
+                    <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{liste.length}</span>
+                  </h2>
+                  <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
+                    {liste.length === 0 ? (
+                      <p className="px-1 py-3 text-[12.5px] text-muted">Leer.</p>
+                    ) : (
+                      liste.map((m) => (
+                        <button
+                          key={m.id}
+                          onClick={() => setDetailId(m.id)}
+                          className="rounded-xl border border-line bg-surface-soft px-3 py-2 text-left hover:bg-bg-soft"
+                        >
+                          <span className="block truncate text-[12.5px] font-semibold">{m.betreff || "(ohne Betreff)"}</span>
+                          <span className="block truncate text-[11.5px] text-muted">
+                            {m.von} · {datum(m.empfangen_am)}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+
+          {/* Untere Flaeche: alles, was durch keine der Filter sortiert wurde. */}
+          <section className="rounded-2xl border border-line bg-surface shadow-card">
+            <h2 className="flex items-center gap-2 px-4 pt-4 text-[15px] font-semibold tracking-tight">
+              <Inbox size={14} className="text-muted" /> Sonstiges
+              <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{sonstiges.length}</span>
+            </h2>
+            <div className="flex flex-wrap gap-2 p-4 pt-3">
+              {sonstiges.length === 0 ? (
+                <p className="text-[13px] text-muted">Nichts Unsortiertes — jede Mail ist durch einen Filter gegangen.</p>
+              ) : (
+                sonstiges.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setDetailId(m.id)}
+                    className="max-w-full rounded-xl border border-line bg-surface-soft px-3 py-2 text-left hover:bg-bg-soft"
+                  >
+                    <span className="block truncate text-[12.5px] font-semibold">{m.betreff || "(ohne Betreff)"}</span>
+                    <span className="block truncate text-[11.5px] text-muted">
+                      {m.von} · {datum(m.empfangen_am)}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </section>
+        </>
       )}
 
       <section className="rounded-2xl border border-line bg-surface shadow-card">

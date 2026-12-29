@@ -18,6 +18,7 @@ import { z } from "zod";
 import manifest from "./module.json" with { type: "json" };
 import * as email0001 from "./migrations/0001_email.js";
 import * as email0002 from "./migrations/0002_email_kategorien.js";
+import * as email0003 from "./migrations/0003_email_sonstiges.js";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { MailQuelle, MailAbsender, MailAnhang } from "../../kernel/mail/service.js";
 import { imapMailQuelle, smtpAbsender, stubMailQuelle, stubAbsender } from "../../kernel/mail/service.js";
@@ -59,7 +60,7 @@ async function ausgebungAusKonfiguration(
   return { quelle, absender };
 }
 
-type Kategorie = "WERBUNG" | "KUNDE" | "BUCHHALTUNG";
+type Kategorie = "WERBUNG" | "KUNDE" | "BUCHHALTUNG" | "SONSTIGES";
 
 interface Kundenzeile {
   id: number;
@@ -76,28 +77,51 @@ const STEUER_MUSTER =
   /(steuerberater|steuerbuero|steuerbüro|buchhalter|buchhaltungsbuero|buchhaltungsbüro|jahresabschluss)/i;
 const BUCHHALTUNG_MUSTER =
   /(rechnung|invoice|steuerberater|steuerbuero|steuerbüro|buchhaltung|buchhalter|ueberweisung|überweisung|gutschrift|zahlung|zahlungsavis|zahlungserinnerung|mahnung|bank|kredit)/i;
+// Buchhaltungs-Filter (Nutzer-Wunsch 29.12.2026): Betreff-Woerter.
+const BUCHHALTUNG_BETREFF_MUSTER = /(rechnung|buchhaltung|avis)/i;
 
 /**
- * Drei-Klassen-Klassifikation: bekannter Kunde (E-Mail-Adresse oder Name im
- * Text) => KUNDE; Promo-Muster => WERBUNG; Geschaeftsmauster => BUCHHALTUNG;
- * sonst KUNDE (menschliche Post faellt Rueckweise dem Kunden zu).
+ * E-Mail-Adresse aus einer "Name <mail@x.de>"-Angabe holen; bare Addressen
+ * kommen unveraendert durch (kleingeschrieben).
  */
-export function klassifiziereMitKunden(
+function absenderAdresse(von: string): string {
+  const treffer = /<([^>]+)>/.exec(von);
+  return (treffer?.[1] ?? von).toLowerCase().trim();
+}
+
+/** Whitelist aus dem Einstellungswert "email_buchhaltung_whitelist"
+ * (kommagetrennte Absenderadressen, z. B. Bank + Steuerbuero). */
+function holeWhitelist(wert: string): string[] {
+  return wert
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.length > 0);
+}
+
+/**
+ * Filter-Kette (Nutzer-Wunsch 29.12.2026), Prioritaet von oben nach unten:
+ * 1. Absender-Adresse in der Kunden-DB  => KUNDE (Kundenanfragen)
+ * 2. Promo-Woerter im Text              => WERBUNG
+ * 3. Betreff "Rechnung"/"Buchhaltung"/"Avis"
+ *    oder Absender auf der Buchhaltungs-Whitelist => BUCHHALTUNG
+ * 4. alles andere                       => SONSTIGES
+ */
+export function klassifiziereMail(
   mail: { von: string; betreff: string; bodyText: string },
   kunden: readonly Kundenzeile[],
+  whitelist: readonly string[],
 ): Kategorie {
-  const text = `${mail.betreff}\n${mail.bodyText}`;
-  const vonLower = mail.von.toLowerCase().trim();
-  const kunde = kunden.find((k) => {
-    const email = (k.email ?? "").toLowerCase();
-    if (email.length > 0 && email === vonLower) return true;
-    const name = `${k.vorname} ${k.nachname}`.trim().toLowerCase();
-    return name.length > 3 && text.toLowerCase().includes(name);
+  const vonLower = absenderAdresse(mail.von);
+  const bekannterKunde = kunden.some((k) => {
+    const email = (k.email ?? "").toLowerCase().trim();
+    return email.length > 0 && email === vonLower;
   });
-  if (kunde) return "KUNDE";
+  if (bekannterKunde) return "KUNDE";
+  const text = `${mail.betreff}\n${mail.bodyText}`;
   if (WERBUNG_MUSTER.test(text)) return "WERBUNG";
-  if (BUCHHALTUNG_MUSTER.test(text)) return "BUCHHALTUNG";
-  return "KUNDE";
+  if (BUCHHALTUNG_BETREFF_MUSTER.test(mail.betreff)) return "BUCHHALTUNG";
+  if (whitelist.includes(vonLower)) return "BUCHHALTUNG";
+  return "SONSTIGES";
 }
 
 interface Ersatz {
@@ -144,8 +168,51 @@ async function baueSteuerberaterBrief(db: ModulKontext["db"]): Promise<string> {
   );
 }
 
+/**
+ * Bestandsklassifikation (Nutzer-Wunsch 29.12.2026): alte Eintraege, die
+ * rueckweise als KUNDE classifications-iert wurden, bekommen die neuen
+ * Filter-Regeln ab — laeuft einmalig beim Serverstart.
+ */
+async function neuKlassifiziereBestand(
+  db: ModulKontext["db"],
+  einstellung: (schluessel: string) => Promise<string>,
+): Promise<number> {
+  const kunden = await db.all<Kundenzeile>("SELECT id, vorname, nachname, email FROM kunde");
+  const whitelist = holeWhitelist(await einstellung("email_buchhaltung_whitelist"));
+  const zeilen = await db.all<{ id: number; von: string; betreff: string; body_text: string; klassifikation: string }>(
+    "SELECT id, von, betreff, body_text, klassifikation FROM email",
+  );
+  let geaendert = 0;
+  for (const z of zeilen) {
+    const neu = klassifiziereMail(
+      { von: z.von, betreff: z.betreff, bodyText: z.body_text },
+      kunden,
+      whitelist,
+    );
+    if (neu !== z.klassifikation) {
+      await db.run(
+        `UPDATE email SET klassifikation = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+        [neu, z.id],
+      );
+      geaendert += 1;
+    }
+  }
+  return geaendert;
+}
+
 export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit, einstellung } = ctx;
+
+  // Beim Start: Bestand mit den neuen Filter-Regeln neu klassifizieren.
+  void neuKlassifiziereBestand(db, einstellung)
+    .then((geaendert) => {
+      if (geaendert > 0) {
+        app.log.info({ geaendert }, "E-Mail-Bestand neu klassifiziert (Filter-Kette 29.12.2026)");
+      }
+    })
+    .catch((err: unknown) => {
+      app.log.warn({ err }, "E-Mail-Bestandsklassifikation uebersprungen");
+    });
 
   // ---- Synchronisieren: abholen, klassifizieren, routen ----
   app.post("/api/email/synchronisieren", async (req) => {
@@ -156,6 +223,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
 
     const mails = await quelle.holeUngelesene();
     const kunden = await db.all<Kundenzeile>("SELECT id, vorname, nachname, email FROM kunde");
+    const whitelist = holeWhitelist(await einstellung("email_buchhaltung_whitelist"));
     let neu = 0;
     let zahlungsMails = 0;
     let steuerEntwuerfe = 0;
@@ -168,7 +236,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
       );
       if (vorhanden) continue;
 
-      const klassifikation = klassifiziereMitKunden(mail, kunden);
+      const klassifikation = klassifiziereMail(mail, kunden, whitelist);
       const inserted = await db.one<{ id: number }>(
         `INSERT INTO email (externe_id, von, betreff, empfangen_am, body_text, klassifikation, routung, erstellt_am)
          VALUES (${placeholders(db.dialect, 8)})
@@ -294,7 +362,9 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
       "Sehr geehrte Damen und Herren,\n\nvielen Dank fuer Ihre Nachricht. " +
       (mail.klassifikation === "KUNDE"
         ? "Wir haben Ihren Auftrag bzw. Ihre Anfrage notiert und melden uns schnellstmoeglich mit einem Angebot zurueck."
-        : "Wir haben Ihre Nachricht erhalten und arbeiten sie in unserer Buchhaltung auf.") +
+        : mail.klassifikation === "SONSTIGES"
+          ? "Wir haben Ihre Nachricht erhalten und melden uns schnellstmoeglich zurueck."
+          : "Wir haben Ihre Nachricht erhalten und arbeiten sie in unserer Buchhaltung auf.") +
       "\n\nMit freundlichen Gruessen";
     const inserted = await db.one<{ id: number }>(
       `INSERT INTO email_sendung (email_id, an, betreff, body, status, versuche, erstellt_am)
@@ -446,6 +516,7 @@ export const emailModul: HandwerkerModul = {
   migrationen: [
     { name: email0001.name, sql: email0001.sql },
     { name: email0002.name, sql: email0002.sql, sqlite: email0002.sqlite, postgres: email0002.postgres },
+    { name: email0003.name, sql: email0003.sql, sqlite: email0003.sqlite, postgres: email0003.postgres },
   ],
   register: registerEmailModul,
 };

@@ -195,10 +195,11 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             email_smtp_user: "SMTP-Benutzer",
             email_smtp_pass: "SMTP-Passwort",
             steuerberater_email: "Steuerberater E-Mail",
+            email_buchhaltung_whitelist: "Buchhaltungs-Whitelist (kommagetrennte Absender-Adressen)",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Zugangsdaten direkt hier eintippen — keine .env nötig. Die Steuerberater-Adresse bekommt den Kassenbuch-Monatsexport."
+          hinweis="Zugangsdaten direkt hier eintippen — keine .env nötig. Die Steuerberater-Adresse bekommt den Kassenbuch-Monatsexport. Die Buchhaltungs-Whitelist entscheidet mit: Mails von diesen Absendern landen immer in der Buchhaltung-Kategorie (z. B. Bank, Steuerbuero)."
         />
       </Abschnitt>
 
