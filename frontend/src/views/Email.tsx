@@ -124,12 +124,13 @@ export default function EmailView(_props: AnsichtProps) {
     }
   };
 
-  /** Purge: komplette Werbung loeschen (Knopf neben dem Wort "Werbung"). */
-  const purgeWerbung = async () => {
-    if (!window.confirm("Wirklich die komplette Werbung loeschen?")) return;
+  /** Purge: komplette Kategorie loeschen — Knopf in JEDEM Block
+   *  (einheitlich, Nutzer-Wunsch 29.12.2026). */
+  const purgeKategorie = async (wert: string, titel: string) => {
+    if (!window.confirm(`${titel} wirklich komplett loeschen?`)) return;
     try {
-      const r = await api<{ geloescht: number }>("/api/email?kategorie=WERBUNG", "DELETE");
-      toast(`Werbung geleert: ${r.geloescht} Mails geloescht.`);
+      const r = await api<{ geloescht: number }>(`/api/email?kategorie=${wert}`, "DELETE");
+      toast(`${titel} geleert: ${r.geloescht} Mails geloescht.`);
       neuLaden();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Purge fehlgeschlagen.", true);
@@ -164,6 +165,17 @@ export default function EmailView(_props: AnsichtProps) {
       toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
     } finally {
       setSendeId(null);
+    }
+  };
+
+  /** Sendung loeschen (Einheit: volle Funktionen in jedem Block). */
+  const deleteSendung = async (id: number) => {
+    try {
+      await api<{ ok: boolean }>(`/api/email/sendungen/${id}`, "DELETE");
+      toast("Sendung geloescht.");
+      neuLaden();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Loeschen fehlgeschlagen.", true);
     }
   };
 
@@ -211,9 +223,11 @@ export default function EmailView(_props: AnsichtProps) {
                       <ChevronDown size={16} className="ml-auto text-muted" />
                     )}
                   </button>
-                  {kat.wert === "WERBUNG" && liste.length > 0 && (
+                  {/* Purge in JEDEM Block (einheitlich, Nutzer-Wunsch
+                      29.12.2026): leert die komplette Kategorie. */}
+                  {liste.length > 0 && (
                     <div className="flex-none pr-3">
-                      <Button klein variante="sekundaer" icon={Eraser} onClick={purgeWerbung}>
+                      <Button klein variante="sekundaer" icon={Eraser} onClick={() => purgeKategorie(kat.wert, kat.titel)}>
                         Purge
                       </Button>
                     </div>
@@ -251,7 +265,10 @@ export default function EmailView(_props: AnsichtProps) {
                             <Button klein icon={Mail} onClick={() => antwortenMail(m.id)}>
                               Antworten
                             </Button>
-                            {kat.wert === "WERBUNG" && m.gesperrt !== 1 && (
+                            {/* Alle Funktionen in JEDEM Feld (einheitlich):
+                                Loeschen und Spam fuer jede Kategorie, nicht
+                                nur fuer die Werbung. */}
+                            {m.gesperrt !== 1 && (
                               <>
                                 <Button klein variante="sekundaer" icon={Trash2} onClick={() => deleteMail(m.id)}>
                                   Loeschen
@@ -311,6 +328,9 @@ export default function EmailView(_props: AnsichtProps) {
                       </Button>
                       <Button klein icon={Send} lade={sendeId === s.id} onClick={() => sendeSendung(s.id)}>
                         Senden
+                      </Button>
+                      <Button klein variante="sekundaer" icon={Trash2} onClick={() => deleteSendung(s.id)}>
+                        Loeschen
                       </Button>
                     </>
                   )}

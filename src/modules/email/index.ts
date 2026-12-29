@@ -549,6 +549,31 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
     return { id };
   });
 
+  // Sendung loeschen (Einheitliches Konzept 29.12.2026: jede Zeile in jedem
+  // Block hat die volle Funktionspalette). Gesendete Sendungen bleiben
+  // liegen — nur Entwuere/Fehler werden geloescht.
+  app.delete<{ Params: { id: string } }>("/api/email/sendungen/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungueltige ID" });
+    }
+    const sendung = await db.one<{ id: number; status: string }>(
+      `SELECT id, status FROM email_sendung WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!sendung) return reply.code(404).send({ fehler: "Sendung nicht gefunden" });
+    if (sendung.status === "GESENDET") {
+      return reply.code(409).send({ fehler: "Gesendete Sendungen bleiben liegen — nur Entwuere und Fehler werden geloescht." });
+    }
+    await db.run(`DELETE FROM email_sendung WHERE id = ${placeholderAt(db.dialect, 1)}`, [id]);
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "EMAIL_SENDUNG_GELOESCHT",
+      objekt: `email_sendung:${id}`,
+    });
+    return { ok: true, id };
+  });
+
   app.post<{ Params: { id: string } }>("/api/email/sendungen/:id/senden", async (req, reply) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
