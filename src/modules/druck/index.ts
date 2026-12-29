@@ -816,7 +816,9 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
 
   // Summen. Block nach rechts gepackt mit 1cm Abstand nach oben; die
   // Zeilen darin linksbuendig (Nutzer-Wunsch 29.12.2026).
-  const summeX = 595.28 - 50 - 220;
+  // Linkskante auf der Einzelpreis-Spalte (380pt), damit der Block optisch
+  // unter "Einzelpreis" steht (Nutzer-Wunsch 29.12.2026).
+  const summeX = 380;
   doc.y += 36;
   doc.fontSize(9).font("Helvetica");
   doc.text(`Netto: ${deZahl(Number(vorgang.netto))} ${String(vorgang.waehrung)}`, summeX, doc.y, {
