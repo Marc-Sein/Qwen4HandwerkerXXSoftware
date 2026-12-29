@@ -27,6 +27,7 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import type { Db } from "../../kernel/db/driver.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import { holeFirmendaten } from "../../kernel/settings/service.js";
+import { druckWurzel } from "../../kernel/pfade.js";
 import manifest from "./module.json" with { type: "json" };
 
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -314,8 +315,7 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
     const qs = req.query as { monat?: string };
     const ziel = monatAusQuery(qs);
     if (!ziel) return reply.code(400).send({ fehler: "monat: Format JJJJ-MM erwartet" });
-    const ordner =
-      (await einstellung("druck_ordner")).trim() || process.env.DRUCK_AUSGABE?.trim() || "drucksachen";
+    const ordner = druckWurzel(await einstellung("druck_ordner"));
     const pdf = await baueKassenbuchPdf(db, ziel.von, ziel.bis);
     const dateiname = `Kassenbuch_${ziel.monat}.pdf`;
     const fs = await import("node:fs/promises");

@@ -4,6 +4,26 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [1.1.0] - 2026-12-30
+
+### Geändert
+- **Alle Runtime-Pfade gebuendelt unter einer Daten-Wurzel** (Nutzer-Wunsch
+  29.12.2026 — ein Ordner, alles drin statt verteilter Ordner): zentrale
+  Pfadaufloesung src/kernel/pfade.ts. DB, Uploads, Backups, Rechnungs-/
+  Druck-PDFs, Logs und Temp leiten sich von DATEN_WURZEL ab (Default:
+  Projekt-Wurzel). Struktur: daten/ (DB + Uploads), backups/,
+  druck/rechnungen/ + druck/drucksachen/, logs/, tmp/. Bestehende Overrides
+  (SQLITE_PATH, BACKUP_DIR, DRUCK_AUSGABE, Einstellungen rechnung_ordner/
+  druck_ordner) bleiben gueltig.
+- **Log-Datei optional (LOG_DATEI):** Produktion kann Logs in den Log-Ordner
+  der Daten-Wurzel schreiben lassen; Default bleibt stdout.
+- **Backup-/Restore-Skripte** folgen der neuen Wurzel (DATEN_WURZEL-faehig,
+  SQLite-Default daten/handwerkspro.sqlite).
+
+### Hinzugefügt
+- DATEN_WURZEL + LOG_DATEI in .env.example dokumentiert; .gitignore um
+  daten/, druck/, logs/, tmp/ ergaenzt; docs/ENTWICKLUNG.md aktualisiert.
+
 ## [1.0.0] - 2026-12-29
 
 ### Geändert

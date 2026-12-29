@@ -20,7 +20,10 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-if ([string]::IsNullOrWhiteSpace($BackupDir)) { $BackupDir = Join-Path $root "backups" }
+if ([string]::IsNullOrWhiteSpace($BackupDir)) {
+  $wurzel = if (-not [string]::IsNullOrWhiteSpace($env:DATEN_WURZEL)) { $env:DATEN_WURZEL } else { $root }
+  $BackupDir = Join-Path $wurzel "backups"
+}
 
 function Test-PostgresCompose {
   $zeilen = docker compose ps --format "{{.Name}} {{.State}}" 2>$null
@@ -51,8 +54,12 @@ if (Test-PostgresCompose) {
   Write-Output "Restore nach '$ZielDb' aus '$Datei' - Rechnungen in der Ziel-DB: $($pruefung.Trim())"
 } else {
   $sqlitePfad = $env:SQLITE_PATH
-  if ([string]::IsNullOrWhiteSpace($sqlitePfad)) { $sqlitePfad = "data/handwerkspro.sqlite" }
-  $ziel = Join-Path $root $sqlitePfad
+  if ([string]::IsNullOrWhiteSpace($sqlitePfad)) {
+    $wurzel = if (-not [string]::IsNullOrWhiteSpace($env:DATEN_WURZEL)) { $env:DATEN_WURZEL } else { $root }
+    $ziel = Join-Path $wurzel "daten\handwerkspro.sqlite"
+  } else {
+    $ziel = Join-Path $root $sqlitePfad
+  }
   if ($quelle.EndsWith(".sqlite")) {
     Copy-Item $quelle $ziel -Force
     Write-Output "Restore (SQLite): $quelle -> $ziel"

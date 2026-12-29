@@ -49,7 +49,15 @@ export interface ServerErgebnis {
 
 export async function buildServer(opts: BuildServerOptions): Promise<ServerErgebnis> {
   const { db } = opts;
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
+  // Log-Datei optional (Nutzer-Wunsch 29.12.2026: Logs gebuendelt im Log-Ordner
+  // <DATEN_WURZEL>/logs). LOG_DATEI leer => Logs auf die Konsole (stdout).
+  const logDatei = (process.env.LOG_DATEI ?? "").trim();
+  const loggerBasis = { level: process.env.LOG_LEVEL ?? "info" };
+  const app = Fastify(
+    logDatei.length > 0
+      ? { logger: { ...loggerBasis, transport: { target: "pino/file", options: { destination: logDatei, mkdir: true } } } }
+      : { logger: loggerBasis },
+  );
   await app.register(cookie);
 
   app.decorateRequest<Benutzer | null>("benutzer", null);

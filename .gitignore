@@ -2,12 +2,20 @@ node_modules/
 dist/
 coverage/
 .env
-data/
+# Runtime-Daten (seit 1.0.0: eine Wurzel, geordnete Unterordner)
+daten/
 backups/
+druck/
+logs/
+tmp/
+# Alt-Ordner (solange noch vorhanden)
+data/
 drucksachen/
 rechnungen/
 *.sqlite
 *.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
 *.log
 .tmp/
 

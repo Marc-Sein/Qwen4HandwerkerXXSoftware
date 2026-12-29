@@ -16,14 +16,12 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { datenOrdner, uploadsWurzel } from "../../kernel/pfade.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kontakte.js";
-
-const DATA_WURZEL = fileURLToPath(new URL("../../../data", import.meta.url));
 
 const KartenSchema = z.object({
   firma: z.string().max(200).optional(),
@@ -42,7 +40,7 @@ const FotoSchema = z.object({
 });
 
 function fotoVerzeichnis(): string {
-  return path.join(DATA_WURZEL, "uploads", "kontakte");
+  return path.join(uploadsWurzel(), "kontakte");
 }
 
 export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): void {
@@ -181,7 +179,7 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
     const rel = String(karte?.foto_path ?? "").trim();
     if (!rel) return reply.code(404).send({ fehler: "Kein Foto hinterlegt." });
     try {
-      const puffer = await readFile(path.join(DATA_WURZEL, rel));
+      const puffer = await readFile(path.join(datenOrdner(), rel));
       const ext = path.extname(rel).replace(".", "");
       const typ = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
       return reply.header("content-type", typ).send(puffer);
@@ -208,7 +206,7 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
     }
     let puffer: Buffer;
     try {
-      puffer = await readFile(path.join(DATA_WURZEL, rel));
+      puffer = await readFile(path.join(datenOrdner(), rel));
     } catch {
       return reply.code(404).send({ fehler: "Fotodatei fehlt." });
     }

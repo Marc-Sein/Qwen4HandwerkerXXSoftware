@@ -58,6 +58,7 @@ import { jahrAusNummer } from "../../kernel/numbering/kontrolle.js";
 import { holeFirmendaten, type Firmendaten } from "../../kernel/settings/service.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import { schreibeRechnungPdfInOrdner, schreibeGutschriftPdfInOrdner } from "../druck/index.js";
+import { rechnungenWurzel } from "../../kernel/pfade.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_rechnung.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_rechnung_brief.js";
@@ -780,7 +781,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     //    finalisieren => erst DB, dann PDF im Ordner; danach waehlt der Nutzer
     //    per Dialog E-Mail oder Drucker). Ein PDF-Fehler macht die
     //    Finalisierung nicht ruegaengig — die DB bleibt massgeblich (GoBD).
-    const rechnungsOrdner = (await einstellung("rechnung_ordner")).trim() || "rechnungen";
+    const rechnungsOrdner = rechnungenWurzel(await einstellung("rechnung_ordner"));
     let pdf: { dateiname: string; pfad: string } | null = null;
     let pdfFehler: string | null = null;
     try {
@@ -1674,7 +1675,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
 
     // PDF in den Rechnungsordner legen (wie bei der Rechnung: erst DB, dann
     // PDF; ein PDF-Fehler macht die Finalisierung nicht ruegaengig — GoBD).
-    const rechnungsOrdner = (await einstellung("rechnung_ordner")).trim() || "rechnungen";
+    const rechnungsOrdner = rechnungenWurzel(await einstellung("rechnung_ordner"));
     let pdf: { dateiname: string; pfad: string } | null = null;
     let pdfFehler: string | null = null;
     try {

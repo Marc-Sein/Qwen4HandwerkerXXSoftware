@@ -15,6 +15,7 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import type { Db } from "../../kernel/db/driver.js";
 import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import { holeFirmendaten, holeEinstellung } from "../../kernel/settings/service.js";
+import { druckWurzel } from "../../kernel/pfade.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -1096,8 +1097,7 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
   async function zielAusgebung(): Promise<Druckziel> {
     const druckerUrl = (await einstellung("drucker_url")).trim() || process.env.DRUCK_URL?.trim() || "";
     if (druckerUrl.length > 0) return httpDruckerZiel(druckerUrl);
-    const ordner =
-      (await einstellung("druck_ordner")).trim() || process.env.DRUCK_AUSGABE?.trim() || "drucksachen";
+    const ordner = druckWurzel(await einstellung("druck_ordner"));
     return pdfDateiZiel(ordner);
   }
 

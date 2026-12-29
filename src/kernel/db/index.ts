@@ -6,6 +6,7 @@
 import type { Db } from "./driver.js";
 import { createSqliteDb } from "./sqlite.js";
 import { createPostgresDb } from "./postgres.js";
+import { dbPfad } from "../pfade.js";
 
 export interface DbOptions {
   databaseUrl?: string | undefined;
@@ -17,7 +18,7 @@ export async function createDb(opts: DbOptions): Promise<Db> {
   if (url.length > 0 && /^(postgres|postgresql):\/\//i.test(url)) {
     return createPostgresDb(url);
   }
-  return createSqliteDb(opts.sqlitePath?.trim() || "data/handwerkspro.sqlite");
+  return createSqliteDb(opts.sqlitePath?.trim() || dbPfad());
 }
 
 export type { Db, Dialect } from "./driver.js";

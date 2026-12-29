@@ -38,10 +38,11 @@ Copy-Item .env.example .env        # oder: cp .env.example .env
 npm run migrate                    # Schema anlegen (idempotent)
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                        # http://localhost:3000
-npm test                           # 94 Tests, ohne externe Dienste
+npm test                           # 222 Tests, ohne externe Dienste
 ```
 
-Ohne `.env` läuft alles mit Defaults: SQLite-Datei `data/handwerkspro.sqlite`,
+Ohne `.env` läuft alles mit Defaults: SQLite-Datei `daten/handwerkspro.sqlite`
+unter der Daten-Wurzel (Default: Projekt-Wurzel, per `DATEN_WURZEL` setzbar),
 Port 3000. Der Seed-Admin wird beim Start auch automatisch angelegt, wenn
 `ADMIN_PASS` gesetzt ist und noch keine Benutzer existieren.
 
@@ -49,11 +50,19 @@ Port 3000. Der Seed-Admin wird beim Start auch automatisch angelegt, wenn
 
 | Variable | Bedeutung | Default |
 |---|---|---|
+| `DATEN_WURZEL` | Daten-Wurzel für alle Runtime-Pfade (DB, Uploads, Backups, Druck-PDFs, Logs, Temp) | Projekt-Wurzel |
 | `DATABASE_URL` | `postgres://…` => PostgreSQL; leer => SQLite | leer (SQLite) |
-| `SQLITE_PATH` | SQLite-Datei (nur wenn `DATABASE_URL` leer) | `data/handwerkspro.sqlite` |
+| `SQLITE_PATH` | SQLite-Datei-Override (nur wenn `DATABASE_URL` leer) | `<DATEN_WURZEL>/daten/handwerkspro.sqlite` |
 | `PORT` / `HOST` | HTTP-Server | `3000` / `0.0.0.0` |
 | `ADMIN_NAME` / `ADMIN_PASS` | Auto-Seed des ersten Admins (nur wenn DB leer) | `admin` / leer |
 | `LOG_LEVEL` | Fastify-Loglevel | `info` |
+| `LOG_DATEI` | Log-Datei schreiben (leer => stdout) | leer |
+
+Runtime-Struktur unter der Daten-Wurzel (Nutzer-Entscheidung 29.12.2026 —
+„ein Ordner, alles drin"): `daten/` (SQLite + Uploads), `backups/`,
+`druck/rechnungen/` + `druck/drucksachen/` (PDF-Ausgabe), `logs/`, `tmp/`.
+Alle Ordner sind in der `.gitignore`; zentrale Auflösuung in
+`src/kernel/pfade.ts`.
 
 Geheimnisse gehören in `.env` (nicht im Repo) bzw. in die Einstellungen; die
 Globale-Konvention gilt: Langfrist-Geheimnisse nach
@@ -321,7 +330,7 @@ Vor dem produktiven Einsatz auf dem Laptop: `docker compose up` + Smoke-Test
 **Backup- & Restore-Skripte (Plan Kap. 8, lokal fertig; NAS-Ziel später):**
 - `scripts/backup.ps1` erzeugt per `docker compose` einen PostgreSQL-Dump
   (`pg_dump --clean --if-exists`, idempotent wieder spielbar) oder eine
-  SQLite-Dateikopie, legt ihn in `BACKUP_DIR` (Default `./backups`) und
+  SQLite-Dateikopie, legt ihn in `BACKUP_DIR` (Default `<DATEN_WURZEL>/backups`) und
   räumt Bestände älter als `-RetentionTage` (Default 14) auf.
 - `scripts/restore.ps1` spielt den neuesten (oder per `-Datei` gewählten)
   Dump zurück; `-ZielDb <name>` restores in eine Testdatenbank — so happens

@@ -2,7 +2,7 @@
 HandwerksPro - Backup (Plan Kap. 8).
 
 Erzeugt einen PostgreSQL-Dump (per docker compose) oder eine SQLite-Dateikopie
-und legt ihn in BACKUP_DIR (Default: <repo>/backups).
+und legt ihn in BACKUP_DIR (Default: <DATEN_WURZEL>/backups bzw. <repo>/backups).
 
 Auf dem NAS spaeter BACKUP_DIR auf das Hyper-Backup-Ziel bzw. einen
 Zweit-NAS-Share zeigen lassen (z. B. /volume1/backup/handwerkspro) - das
@@ -22,7 +22,10 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-if ([string]::IsNullOrWhiteSpace($BackupDir)) { $BackupDir = Join-Path $root "backups" }
+if ([string]::IsNullOrWhiteSpace($BackupDir)) {
+  $wurzel = if (-not [string]::IsNullOrWhiteSpace($env:DATEN_WURZEL)) { $env:DATEN_WURZEL } else { $root }
+  $BackupDir = Join-Path $wurzel "backups"
+}
 if (-not (Test-Path $BackupDir)) { New-Item -ItemType Directory -Path $BackupDir | Out-Null }
 
 $zeit = Get-Date -Format "yyyyMMdd-HHmmss"
@@ -48,8 +51,12 @@ if (Test-PostgresCompose) {
   Write-Output "Backup (PostgreSQL): $ziel ($groesse Bytes)"
 } else {
   $sqlitePfad = $env:SQLITE_PATH
-  if ([string]::IsNullOrWhiteSpace($sqlitePfad)) { $sqlitePfad = "data/handwerkspro.sqlite" }
-  $quell = Join-Path $root $sqlitePfad
+  if ([string]::IsNullOrWhiteSpace($sqlitePfad)) {
+    $wurzel = if (-not [string]::IsNullOrWhiteSpace($env:DATEN_WURZEL)) { $env:DATEN_WURZEL } else { $root }
+    $quell = Join-Path $wurzel "daten\handwerkspro.sqlite"
+  } else {
+    $quell = Join-Path $root $sqlitePfad
+  }
   if (-not (Test-Path $quell)) {
     throw "Weder ein laufender Postgres-Container (docker compose) noch die SQLite-Datei $quell gefunden."
   }

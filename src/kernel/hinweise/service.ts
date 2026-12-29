@@ -11,6 +11,7 @@ import { join } from "node:path";
 import type { Db } from "../db/driver.js";
 import { placeholders } from "../db/driver.js";
 import { holeEinstellung } from "../settings/service.js";
+import { backupWurzel } from "../pfade.js";
 
 export interface Hinweis {
   code: string;
@@ -95,7 +96,7 @@ export async function pruefeHinweise(db: Db): Promise<Hinweis[]> {
   // 4) Backup-Alter
   const backupTage = Number(await holeEinstellung(db, "erinnerung_backup_tage"));
   if (Number.isFinite(backupTage) && backupTage > 0) {
-    const ordner = (process.env.BACKUP_DIR ?? "").trim() || join(process.cwd(), "backups");
+    const ordner = backupWurzel();
     if (!existsSync(ordner)) {
       hinweise.push({
         code: "BACKUP_FEHLT",

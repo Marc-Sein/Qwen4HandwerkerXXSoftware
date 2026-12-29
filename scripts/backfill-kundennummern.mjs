@@ -1,7 +1,7 @@
 /** Trägt Kundennummern (K-xxxx) für bestehende Kunden ohne Nummer nach. */
 import { DatabaseSync } from "node:sqlite";
 
-const pfad = process.argv[2] ?? "data/handwerkspro.sqlite";
+const pfad = process.argv[2] ?? "daten/handwerkspro.sqlite";
 const db = new DatabaseSync(pfad);
 const max = db
   .prepare("SELECT MAX(CAST(SUBSTR(nummer, 3) AS INTEGER)) AS m FROM kunde WHERE nummer LIKE 'K-%'")
