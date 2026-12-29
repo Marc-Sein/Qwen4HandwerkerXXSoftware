@@ -123,8 +123,18 @@ function zeichneBriefkopf(
     doc.y += 18;
     // Gleiche Sichtbarkeit wie der TSE-Block-Titel: 8pt fett schwarz.
     doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
-    // Block mittig unter dem Titel (Nutzer-Wunsch 29.12.2026).
-    doc.text(metaZeilen.join("\n"), RAND, doc.y, { width: BREITE, align: "center" });
+    // Beleg-Nr links und Datum rechts auf derselben Zeile (Nutzer-Wunsch
+    // 29.12.2026); weitere Zeilen (z.B. Kunde) linksbuendig darunter.
+    if (metaZeilen.length >= 2) {
+      doc.text(metaZeilen[0] ?? "", RAND, doc.y, { width: BREITE / 2, align: "left" });
+      doc.text(metaZeilen[1] ?? "", RAND + BREITE / 2, doc.y, { width: BREITE / 2, align: "right" });
+      doc.y += 10;
+      for (const rest of metaZeilen.slice(2)) {
+        doc.text(rest, RAND, doc.y, { width: BREITE, align: "left" });
+      }
+    } else {
+      doc.text(metaZeilen.join("\n"), RAND, doc.y, { width: BREITE, align: "center" });
+    }
   }
   // Mehr Luft zwischen dem Meta-Block und dem Body (Artikel-Tabelle).
   doc.y += 50;
