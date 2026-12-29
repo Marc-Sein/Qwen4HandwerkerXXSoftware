@@ -21,8 +21,12 @@ nach 1 Monat direkt aus dem Drucker, Dashboard).
   Wartungsplan, Roadmap, Risiken, Checkliste, Umsetzungsstand (Kap. 15).
 - `docs/ENTWICKLUNG.md` — Entwicklungsdoku: Setup, Architektur, Modul-Vertrag,
   API-Überblick, NAS-Deployment, Wartung.
-- docs/KALENDER-PLAN.md — Roadmap für das Herzstück (Kalender).
+- docs/KASSENSYSTEM-GOLIVE.md — Betriebshandbuch Kassensystem (Go-Live).
 - CHANGELOG.md — VersionsHistorie (semantische Versionierung).
+
+Erledigte Pläne (Kalender, Kassensystem-Design, Rechnungs-Editor,
+Archiv-Import, Review-Memos) sind entfernt — git-Historie bleibt der
+Archiv; die CHANGELOG führt die Entscheidungen weiter.
 
 ## Umsetzungsstand
 
