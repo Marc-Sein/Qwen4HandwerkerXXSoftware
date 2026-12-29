@@ -1,6 +1,6 @@
 /** E-Mail — Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
 import { useEffect, useState } from "react";
-import { Inbox, Mail, Pencil, RefreshCw, Send } from "lucide-react";
+import { ChevronDown, ChevronUp, Inbox, Mail, Pencil, RefreshCw, Send } from "lucide-react";
 import { api } from "../api";
 import { datum } from "../format";
 import { Button, Dialog, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
@@ -42,6 +42,9 @@ export default function EmailView(_props: AnsichtProps) {
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
   const [editSendung, setEditSendung] = useState<Sendung | null>(null);
   const [sendeId, setSendeId] = useState<number | null>(null);
+  // Sendungen-Block ist aufklappbar (Nutzer-Wunsch 29.12.2026): zugeklappt
+  // spart Platz, aufgeklappt zeigt Entwuerfe/Sendungen mit Versand.
+  const [sendungenOffen, setSendungenOffen] = useState(false);
 
   const neuLaden = () => {
     setLaden(true);
@@ -143,13 +146,15 @@ export default function EmailView(_props: AnsichtProps) {
             })}
           </div>
 
-          {/* Untere Flaeche: alles, was durch keine der Filter sortiert wurde. */}
-          <section className="rounded-2xl border border-line bg-surface shadow-card">
+          {/* Untere Flaeche: alles, was durch keine der Filter sortiert wurde.
+              Groesser (Nutzer-Wunsch 29.12.2026) und eigene Scrollflaeche. */}
+          <section className="flex min-h-[32vh] flex-col rounded-2xl border border-line bg-surface shadow-card">
             <h2 className="flex items-center gap-2 px-4 pt-4 text-[15px] font-semibold tracking-tight">
               <Inbox size={14} className="text-muted" /> Sonstiges
               <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{sonstiges.length}</span>
             </h2>
-            <div className="flex flex-wrap gap-2 p-4 pt-3">
+            <div className="mx-4 mb-4 max-h-[42vh] flex-1 overflow-y-auto rounded-xl border border-line bg-surface-soft/40 p-3">
+              <div className="flex flex-wrap gap-2">
               {sonstiges.length === 0 ? (
                 <p className="text-[13px] text-muted">Nichts Unsortiertes — jede Mail ist durch einen Filter gegangen.</p>
               ) : (
@@ -166,16 +171,31 @@ export default function EmailView(_props: AnsichtProps) {
                   </button>
                 ))
               )}
+              </div>
             </div>
           </section>
         </>
       )}
 
+      {/* Sendungen: aufklappbarer Block (Nutzer-Wunsch 29.12.2026), Liste
+          scrollt intern, damit nichts die Seite nach unten zieht. */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="flex items-center gap-2 px-4 pt-4 text-[15px] font-semibold tracking-tight">
+        <button
+          type="button"
+          onClick={() => setSendungenOffen((o) => !o)}
+          aria-expanded={sendungenOffen}
+          className="flex w-full items-center gap-2 px-4 py-3.5 text-left text-[15px] font-semibold tracking-tight os-spring hover:bg-surface-soft rounded-2xl"
+        >
           <Send size={14} className="text-accent" /> Sendungen
-        </h2>
-        <div className="p-4 pt-3">
+          <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{sendungen.length}</span>
+          {sendungenOffen ? (
+            <ChevronUp size={16} className="ml-auto text-muted" />
+          ) : (
+            <ChevronDown size={16} className="ml-auto text-muted" />
+          )}
+        </button>
+        {sendungenOffen && (
+        <div className="max-h-64 overflow-y-auto p-4 pt-1">
           {sendungen.length === 0 ? (
             <p className="text-[13px] text-muted">Keine Sendungen.</p>
           ) : (
@@ -203,6 +223,7 @@ export default function EmailView(_props: AnsichtProps) {
             </ul>
           )}
         </div>
+        )}
       </section>
 
       <MailDetail
