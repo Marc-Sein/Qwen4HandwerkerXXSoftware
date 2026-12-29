@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Banknote,
+  CreditCard,
   Landmark,
   Plus,
   ReceiptText,
@@ -14,7 +15,6 @@ import {
   Button,
   Dialog,
   Karte,
-  Segmented,
   cx,
   eingabeKlasse,
   useToast,
@@ -89,19 +89,14 @@ interface KassensturzStatus {
   }>;
 }
 
-/** Zahlungsarten an der Kasse: nur Bar und EC (Nutzer-Wunsch 29.12.2026 —
- *  Überweisung exists nur noch für Alt-Daten und Reports, nicht mehr als
- *  Auswahl an der Kasse). */
-const ZAHLUNGSART_OPTIONEN = [
-  { wert: "BAR", titel: "Bar" },
-  { wert: "EC", titel: "EC" },
-];
+/** Zahlungsart wird im Abschluss-Popup gewaehlt (Bar/EC, Nutzer-Wunsch
+ *  29.12.2026) — keine Vorauswahl mehr in der Maske. */
 
 export default function KasseView({ admin }: AnsichtProps) {
   const toast = useToast();
 
   const [positionen, setPositionen] = useState<Position[]>(leerZeilen);
-  const [zahlungsart, setZahlungsart] = useState("BAR");
+  const [abschlussOffen, setAbschlussOffen] = useState(false);
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
   const [rechnungen, setRechnungen] = useState<RechnungOpt[]>([]);
@@ -243,7 +238,8 @@ export default function KasseView({ admin }: AnsichtProps) {
     setComboOffen(false);
   }
 
-  async function abschliessen() {
+  /** Pruefung und oeffnet das Abschluss-Popup (Uebersicht + Bar/EC). */
+  function abschlussOeffnen() {
     const echt = positionen.filter((p) => p.bezeichnung.trim() !== "" || p.menge > 0);
     if (echt.length === 0) {
       toast("Bitte mindestens eine Position erfassen.", true);
@@ -253,6 +249,13 @@ export default function KasseView({ admin }: AnsichtProps) {
       toast("Jede Position braucht eine Bezeichnung.", true);
       return;
     }
+    setAbschlussOffen(true);
+  }
+
+  /** Abschluss aus dem Popup: Zahlungsart (Bar/EC) wird hier gewaehlt, dann
+   *  Vorgang anlegen und signieren (Nutzer-Fluss 29.12.2026). */
+  async function finalize(art: "BAR" | "EC") {
+    const echt = positionen.filter((p) => p.bezeichnung.trim() !== "" || p.menge > 0);
     setLade(true);
     try {
       const anlage = await api<{ id: number }>("/api/kasse/vorgang", "POST", {
@@ -265,7 +268,7 @@ export default function KasseView({ admin }: AnsichtProps) {
           einzelpreis: p.einzelpreis,
           ustSatz: p.ustSatz,
         })),
-        zahlungen: [{ art: zahlungsart, betrag: Math.round(brutto * 100) / 100 }],
+        zahlungen: [{ art, betrag: Math.round(brutto * 100) / 100 }],
       });
       const sluss = await api<{ status: string; transaktionsnummer: string }>(
         `/api/kasse/vorgang/${anlage.id}/abschliessen`,
@@ -276,11 +279,11 @@ export default function KasseView({ admin }: AnsichtProps) {
         `Verkauf #${anlage.id} abgeschlossen — TSE-Transaktion ${sluss.transaktionsnummer}.`,
         false,
       );
+      setAbschlussOffen(false);
       setPositionen(leerZeilen());
       setComboOffen(false);
       setKundeId(null);
       setRechnungId(null);
-      setZahlungsart("BAR");
       laden();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Abschluss fehlgeschlagen.", true);
@@ -492,14 +495,8 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
           </div>
 
-          {/* Zahlungsart + Kunde + Aktionen */}
+          {/* Kunde + Abschluss-Aktionen links (Zahlungsart kommt im Popup) */}
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Segmented
-              optionen={ZAHLUNGSART_OPTIONEN}
-              wert={zahlungsart}
-              onWaehle={setZahlungsart}
-              ariaLabel="Zahlungsart"
-            />
             <select
               className={cx(eingabeKlasse, "w-56")}
               value={kundeId ?? ""}
@@ -527,7 +524,6 @@ export default function KasseView({ admin }: AnsichtProps) {
                 ))}
               </select>
             )}
-            <div className="flex-1" />
             {tse && (
               <div
                 className={cx(
@@ -541,18 +537,75 @@ export default function KasseView({ admin }: AnsichtProps) {
                 <span>{tse.erreichbar ? "erreichbar" : "nicht erreichbar"}</span>
               </div>
             )}
-            <Button icon={ReceiptText} onClick={abschliessen} lade={lade}>
+            <Button icon={ReceiptText} onClick={abschlussOeffnen} lade={lade}>
               Kassieren &amp; signieren
             </Button>
+            <div className="flex-1" />
           </div>
-          {zahlungsart === "EC" && (
-            <p className="mt-2 text-[12px] text-muted">
-              EC: Die Kasse schickt den Betrag an das Zahlungsterminal. Ist das Terminal
-              offline, bleibt der Verkauf buchbar (manuelle EC-Erfassung).
-            </p>
-          )}
         </Karte>
       )}
+
+      {/* ---- Abschluss-Popup: Uebersicht, gut lesbarer Endpreis, Bar/EC ---- */}
+      <Dialog
+        offen={abschlussOffen}
+        onSchliessen={() => setAbschlussOffen(false)}
+        titel="Verkauf prüfen — Zahlungsart waehlen"
+      >
+        {(() => {
+          const echt = positionen.filter((p) => p.bezeichnung.trim() !== "" || p.menge > 0);
+          return (
+            <>
+              <div className="overflow-hidden rounded-xl border border-white/8">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+                      <th className="px-2 py-1.5">Bezeichnung</th>
+                      <th className="w-16 px-2 py-1.5">Menge</th>
+                      <th className="w-24 px-2 py-1.5">Einzelpreis</th>
+                      <th className="w-16 px-2 py-1.5">USt</th>
+                      <th className="w-24 px-2 py-1.5 text-right">Summe</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {echt.map((p, i) => (
+                      <tr key={i} className="border-b border-white/5 last:border-0">
+                        <td className="px-2 py-1.5">{p.bezeichnung}</td>
+                        <td className="px-2 py-1.5 tabular-nums">{p.menge}</td>
+                        <td className="px-2 py-1.5 tabular-nums">{money(p.einzelpreis)}</td>
+                        <td className="px-2 py-1.5">{p.ustSatz}%</td>
+                        <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
+                          {money(p.menge * p.einzelpreis * (1 + p.ustSatz / 100))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-4 flex items-end justify-between gap-4 rounded-xl border border-white/10 bg-surface-soft px-4 py-3">
+                <div className="text-[12px] text-muted">
+                  Netto {money(netto)} · USt {money(ust)}
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] uppercase tracking-wider text-muted">Endpreis</div>
+                  <div className="text-[28px] font-semibold tabular-nums">{money(brutto)}</div>
+                </div>
+              </div>
+              <div className="mt-4 flex gap-2">
+                <Button icon={Banknote} onClick={() => finalize("BAR")} lade={lade} variante="primaer">
+                  Bar
+                </Button>
+                <Button icon={CreditCard} onClick={() => finalize("EC")} lade={lade} variante="primaer">
+                  EC
+                </Button>
+              </div>
+              <p className="mt-2 text-[12px] text-muted">
+                Der Verkauf wird gebucht und signiert. Bei EC schickt die Kasse den Betrag an das
+                Zahlungsterminal; ist es offline, bleibt der Verkauf manuell buchbar.
+              </p>
+            </>
+          );
+        })()}
+      </Dialog>
 
       {/* ---- Kassen-Eintrag (Einnahme/Ausgabe) — Eintrags-Maske aus dem Kassenbuch ---- */}
       {admin && (
