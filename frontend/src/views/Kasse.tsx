@@ -874,14 +874,16 @@ export default function KasseView({ admin }: AnsichtProps) {
                       <td className="ustZelle px-2 py-1 text-[13px] tabular-nums text-muted">
                         {p.modus === "ausgabe" ? "—" : `${p.ustSatz}%`}
                       </td>
-                      <td className="summeZelle px-2 py-1 text-center text-[15px] font-semibold tabular-nums">
-                        {p.modus === "ausgabe" ? (
-                          <span className="text-amber">-{money(p.einzelpreis)}</span>
-                        ) : (
-                          <span className={vorzeichen(p) < 0 ? "text-danger" : undefined}>
-                            {money(vorzeichen(p) * p.menge * p.einzelpreis)}
-                          </span>
-                        )}
+                      <td className="px-2 text-center align-middle">
+                        <span className="summeZelle inline-flex h-[37px] items-center justify-center rounded-xl px-2 text-[15px] font-semibold tabular-nums">
+                          {p.modus === "ausgabe" ? (
+                            <span className="text-amber">-{money(p.einzelpreis)}</span>
+                          ) : (
+                            <span className={vorzeichen(p) < 0 ? "text-danger" : undefined}>
+                              {money(vorzeichen(p) * p.menge * p.einzelpreis)}
+                            </span>
+                          )}
+                        </span>
                       </td>
                       <td className="px-2 py-1 text-right">
                         <button
