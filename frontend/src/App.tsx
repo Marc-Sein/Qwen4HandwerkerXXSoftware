@@ -13,6 +13,8 @@ import {
   Mail,
   Menu,
   MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   ReceiptText,
   Search,
   Settings,
@@ -314,6 +316,21 @@ function Shell({
   const [menueOffen, setMenueOffen] = useState(false);
   const [sucheOffen, setSucheOffen] = useState(false);
   const [detailsOffen, setDetailsOffen] = useState(false);
+  // Seitenleiste einklappbar (nur Symbole) — Zustand bleibt ueber Reload erhalten.
+  const [sidebarKlein, setSidebarKlein] = useState(() => {
+    try {
+      return localStorage.getItem("hwpro-sidebar-klein") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("hwpro-sidebar-klein", sidebarKlein ? "1" : "0");
+    } catch {
+      // localStorage nicht verfuegbar — Insets ignorieren.
+    }
+  }, [sidebarKlein]);
   const titel = TITEL[route.name] ?? "HandwerksPro";
 
   useEffect(() => {
@@ -340,37 +357,61 @@ function Shell({
     // Auf Desktop ist die Shell fixiert (kopf und Seitenleiste bleiben
     // stehen, main scrollt intern); mobil scrollt die Seite wie bisher.
     <div className="flex min-h-screen md:h-screen md:overflow-hidden">
-      {/* Sidebar (Desktop) */}
-      <aside className="kein-druck vibrant sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-white/8 md:flex">
-        <div className="flex items-center gap-2 px-4 pb-2.5 pt-3 text-[15px] font-semibold tracking-tight">
-          <img
-            src="/logo-tp.png"
-            alt="Technik-Profi Marc Lauder"
-            className="h-7 w-auto max-w-[120px] rounded-sm bg-white object-contain px-1.5 py-0.5"
-          />
-          HandwerksPro
+      {/* Sidebar (Desktop) — schmaler (w-52 statt w-60), groessere Modulschrift
+          (14px), Technik-Pro-Logo entfernt, einklappbar auf Symbol-Only (w-16)
+          ueber den Button oben rechts (Nutzer-Wunsch 29.12.2026). */}
+      <aside
+        className={cx(
+          "kein-druck vibrant sticky top-0 hidden h-screen flex-none flex-col border-r border-white/8 md:flex",
+          sidebarKlein ? "w-16" : "w-52",
+        )}
+      >
+        <div
+          className={cx(
+            "flex items-center gap-2 px-4 pb-2.5 pt-3 text-[15px] font-semibold tracking-tight",
+            sidebarKlein && "justify-center px-1",
+          )}
+        >
+          {!sidebarKlein && <span className="min-w-0 flex-1 truncate">HandwerksPro</span>}
+          <button
+            type="button"
+            onClick={() => setSidebarKlein((k) => !k)}
+            aria-label={sidebarKlein ? "Seitenleiste ausklappen" : "Seitenleiste einklappen"}
+            title={sidebarKlein ? "Seitenleiste ausklappen" : "Seitenleiste einklappen (nur Symbole)"}
+            className={cx(
+              "inline-flex h-7 w-7 flex-none items-center justify-center rounded-lg text-muted os-spring hover:bg-surface-soft hover:text-ink",
+              !sidebarKlein && "ml-auto",
+            )}
+          >
+            {sidebarKlein ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
         </div>
-        <nav className="flex-1 overflow-y-auto px-3" aria-label="Hauptnavigation">
+        <nav className={cx("flex-1 overflow-y-auto px-3", sidebarKlein && "px-1.5")} aria-label="Hauptnavigation">
           {NAV.map((gruppe) => (
             <div key={gruppe.gruppe} className="mb-2 mt-4">
-              <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                {gruppe.gruppe}
-              </p>
+              {!sidebarKlein && (
+                <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  {gruppe.gruppe}
+                </p>
+              )}
               {gruppe.eintraege.map((e) => (
                 <a
                   key={e.name}
                   href={`#${e.name}`}
                   onClick={() => setMenueOffen(false)}
                   aria-current={route.name === e.name ? "page" : undefined}
+                  aria-label={sidebarKlein ? e.titel : undefined}
+                  title={sidebarKlein ? e.titel : undefined}
                   className={cx(
-                    "mb-0 flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium os-spring",
+                    "mb-0 flex items-center rounded-full px-2.5 py-1 text-[14px] font-medium os-spring",
+                    sidebarKlein ? "justify-center" : "gap-2",
                     route.name === e.name
                       ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                       : "text-ink-soft hover:bg-surface-soft",
                   )}
                 >
                   <e.icon size={16} />
-                  {e.titel}
+                  {!sidebarKlein && <span className="truncate">{e.titel}</span>}
                 </a>
               ))}
             </div>
@@ -379,55 +420,66 @@ function Shell({
         {/* QWen4 unten in der Seitenleiste, direkt ueber dem Strich ueber dem
             Benutzerblock (Nutzer-Wunsch 29.12.2026); Kategorie-Label "Werkzeug"
             steht darueber (Nutzer-Wunsch 29.12.2026). */}
-        <div className="px-3 pb-1.5">
-          <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-            Werkzeug
-          </p>
+        <div className={cx(sidebarKlein ? "px-1.5 pb-1.5" : "px-3 pb-1.5")}>
+          {!sidebarKlein && (
+            <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Werkzeug
+            </p>
+          )}
           <a
             href={`#${KI_EINTRAG.name}`}
             aria-current={route.name === KI_EINTRAG.name ? "page" : undefined}
+            aria-label={sidebarKlein ? KI_EINTRAG.titel : undefined}
+            title={sidebarKlein ? KI_EINTRAG.titel : undefined}
             className={cx(
-              "flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium os-spring",
+              "flex items-center rounded-full px-2.5 py-1 text-[14px] font-medium os-spring",
+              sidebarKlein ? "justify-center" : "gap-2",
               route.name === KI_EINTRAG.name
                 ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                 : "text-ink-soft hover:bg-surface-soft",
             )}
           >
             <KI_EINTRAG.icon size={16} />
-            {KI_EINTRAG.titel}
+            {!sidebarKlein && KI_EINTRAG.titel}
           </a>
         </div>
         <div className="border-t border-white/8 p-2.5">
-          <div className="flex items-center gap-1.5 px-1">
+          <div className={cx("flex items-center gap-1.5 px-1", sidebarKlein && "justify-center px-0")}>
             <Avatar name={benutzer.name} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-semibold">{benutzer.name}</p>
-              <p className="text-[11px] text-muted">{rolleLabel(benutzer.rolle)}</p>
-            </div>
-            <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
-            <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
-            <a
-              href="#einstellungen"
-              aria-label="Einstellungen"
-              title="Einstellungen"
-              className={cx(
-                "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
-                route.name === "einstellungen"
-                  ? "bg-accent-soft text-accent-ink shadow-[0_0_16px_-4px_rgb(255_159_10/0.7)]"
-                  : "text-muted hover:bg-surface-soft hover:text-ink",
-              )}
-            >
-              <Settings size={17} />
-            </a>
+            {!sidebarKlein && (
+              <>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-semibold">{benutzer.name}</p>
+                  <p className="text-[11px] text-muted">{rolleLabel(benutzer.rolle)}</p>
+                </div>
+                <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
+                <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
+                <a
+                  href="#einstellungen"
+                  aria-label="Einstellungen"
+                  title="Einstellungen"
+                  className={cx(
+                    "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
+                    route.name === "einstellungen"
+                      ? "bg-accent-soft text-accent-ink shadow-[0_0_16px_-4px_rgb(255_159_10/0.7)]"
+                      : "text-muted hover:bg-surface-soft hover:text-ink",
+                  )}
+                >
+                  <Settings size={17} />
+                </a>
+              </>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => setDetailsOffen(true)}
-            className="mt-1.5 flex w-full items-center gap-2 rounded-full px-2.5 py-1.5 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
-          >
-            <Info size={15} />
-            Details
-          </button>
+          {!sidebarKlein && (
+            <button
+              type="button"
+              onClick={() => setDetailsOffen(true)}
+              className="mt-1.5 flex w-full items-center gap-2 rounded-full px-2.5 py-1.5 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
+            >
+              <Info size={15} />
+              Details
+            </button>
+          )}
         </div>
       </aside>
 
@@ -513,7 +565,7 @@ function Shell({
                       href={`#${e.name}`}
                       onClick={() => setMenueOffen(false)}
                       className={cx(
-                        "mb-0 flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium os-spring",
+                        "mb-0 flex items-center gap-2 rounded-full px-2.5 py-1 text-[14px] font-medium os-spring",
                         route.name === e.name
                           ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                           : "text-ink-soft hover:bg-surface-soft",
@@ -533,7 +585,7 @@ function Shell({
                   href={`#${KI_EINTRAG.name}`}
                   onClick={() => setMenueOffen(false)}
                   className={cx(
-                    "flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium os-spring",
+                    "flex items-center gap-2 rounded-full px-2.5 py-1 text-[14px] font-medium os-spring",
                     route.name === KI_EINTRAG.name
                       ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                       : "text-ink-soft hover:bg-surface-soft",
