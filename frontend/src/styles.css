@@ -304,6 +304,17 @@ tr[data-befuellt="1"] .summeZelle {
 @media print {
   .kein-druck { display: none !important; }
   body { background: #fff; }
+  /* Kassenbon: ist ein Bon offen, wird beim Drucken NUR das Bon-Papier
+     ausgeben — der Rest der Seite bleibt unsichtbar. */
+  body:has(.bonDruck) * { visibility: hidden; }
+  body:has(.bonDruck) .bonDruck,
+  body:has(.bonDruck) .bonDruck * { visibility: visible; }
+  body:has(.bonDruck) .bonDruck {
+    position: fixed;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
