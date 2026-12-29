@@ -65,7 +65,9 @@ const VorgangSchema = z.object({
         artikel_id: z.number().int().positive().nullable().optional(),
         bezeichnung: z.string().min(1).max(200),
         menge: z.number().positive(),
-        einzelpreis: z.number().min(0),
+        // Negativ erlaubt: Ruecknahme-Zeilen im selben Beleg (Nutzer-Wunsch
+        // 29.12.2026) — das Vorzeichen trägt der Beleg, die Menge bleibt positiv.
+        einzelpreis: z.number(),
         ustSatz: z.union([z.literal(0), z.literal(5), z.literal(7), z.literal(19)]),
       }),
     )
@@ -74,7 +76,8 @@ const VorgangSchema = z.object({
     .array(
       z.object({
         art: z.enum(ZAHUNGSARTEN),
-        betrag: z.number().positive(),
+        // Negativ erlaubt: Rueckerstattung, wenn Ruecknahmen den Kauf uebersteigen.
+        betrag: z.number(),
         terminal_referenz: z.string().max(200).optional(),
       }),
     )

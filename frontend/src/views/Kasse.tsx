@@ -1,4 +1,9 @@
-/** Kasse — aktive Vorgänge: Verkauf mit TSE, Kassen-Einträge, Kassensturz. */
+/** Kasse — EINE Maske fuer alles (Nutzer-Wunsch 29.12.2026): jede Zeile ist
+ *  umschaltbar zwischen Verkauf, Ruecknahme und Ausgabe. Ein Bezahlvorgang
+ *  kann Verkauf + Ruecknahme (TSE-signiert) und Auslagen (Kassenbuch-Buchung)
+ *  gleichzeitig regeln; negatives Total = Rueckerstattung an den Kunden.
+ *  Rechnungsnummern lassen sich direkt in das Bezeichnungs-Feld tippen
+ *  (Suche ueber alle Kunden). Kassensturz bleibt eigener Dialog. */
 import { useCallback, useEffect, useState } from "react";
 import {
   Banknote,
@@ -7,18 +12,12 @@ import {
   Plus,
   ReceiptText,
   ShoppingCart,
+  Undo2,
   X,
 } from "lucide-react";
 import { api } from "../api";
 import { datum, money } from "../format";
-import {
-  Button,
-  Dialog,
-  Karte,
-  cx,
-  eingabeKlasse,
-  useToast,
-} from "../ui";
+import { Button, Dialog, Karte, cx, eingabeKlasse, useToast } from "../ui";
 import type { AnsichtProps } from "./types";
 
 interface Artikel {
@@ -30,7 +29,10 @@ interface Artikel {
   bestand: number;
 }
 
+type ZeilenModus = "verkauf" | "ruecknahme" | "ausgabe";
+
 interface Position {
+  modus: ZeilenModus;
   artikel_id: number | null;
   bezeichnung: string;
   menge: number;
@@ -40,10 +42,9 @@ interface Position {
 
 /** Leere Position: Zeilen stehen immer bereit — das Bezeichnungs-Feld ist
  *  gleichzeitig Suche (Vorschläge zum Anklicken) und Eingabe (Freitext),
- *  Nutzer-Wunsch 29.12.2026. USt-Satz kommt aus den Einstellungen
- *  (Standard, Nutzer-Wunsch 29.12.2026) — kein Dropdown pro Zeile. */
+ *  Nutzer-Wunsch 29.12.2026. USt-Satz kommt aus den Einstellungen. */
 function leerPosition(ustSatz = 19): Position {
-  return { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz };
+  return { modus: "verkauf", artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz };
 }
 
 /** Startzustand: drei leere Zeilen, damit direkt drei Artikel eingetragen
@@ -53,11 +54,27 @@ function leerZeilen(ustSatz = 19): Position[] {
   return Array.from({ length: LEERE_ZEILEN }, () => leerPosition(ustSatz));
 }
 
+function istVerkaufsZeile(p: Position): boolean {
+  return p.modus === "verkauf" || p.modus === "ruecknahme";
+}
+
+/** Ruecknahme-Zeilen gehen negativ in den Beleg (Menge bleibt positiv,
+ *  das Vorzeichen kommt vom Modus). */
+function vorzeichen(p: Position): number {
+  return p.modus === "ruecknahme" ? -1 : 1;
+}
+
 /** Nur wirklich erfasste Zeilen zaehlen: leere Entwuerfe haben weder Text
  *  noch Preis (Menge steht auf 1 als Default und waere sonst ein Falsch-Positiv). */
 function echtPositionen(positionen: Position[]): Position[] {
   return positionen.filter((p) => p.bezeichnung.trim() !== "" || p.einzelpreis > 0);
 }
+
+const MODUS_LABEL: Record<ZeilenModus, string> = {
+  verkauf: "Verkauf",
+  ruecknahme: "Ruecknahme",
+  ausgabe: "Ausgabe",
+};
 
 interface TseStatus {
   anbieter: string;
@@ -78,7 +95,8 @@ interface RechnungOpt {
   netto: number;
   ust: number;
   brutto: number;
-  zahlungsstatus: string;
+  kundeId: number;
+  kundeName: string;
 }
 
 interface KassensturzStatus {
@@ -106,30 +124,24 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [abschlussOffen, setAbschlussOffen] = useState(false);
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
-  const [rechnungen, setRechnungen] = useState<RechnungOpt[]>([]);
+  /** Alle offenen Rechnungen (ueber alle Kunden) — fuer die Rechnungssuche
+   *  beim Tippen der Nummer in das Bezeichnungs-Feld. */
+  const [offeneRechnungen, setOffeneRechnungen] = useState<RechnungOpt[]>([]);
   const [rechnungId, setRechnungId] = useState<number | null>(null);
 
-  // Combo im Bezeichnungs-Feld: Tippen zeigt Artikel-Vorschläge zum Anklicken.
+  // Combo im Bezeichnungs-Feld: Tippen zeigt Artikel- und Rechnungs-Vorschlaege.
   const [comboZeile, setComboZeile] = useState(0);
   const [comboOffen, setComboOffen] = useState(false);
   const [comboTreffer, setComboTreffer] = useState<Artikel[]>([]);
+  const [comboRechnungen, setComboRechnungen] = useState<RechnungOpt[]>([]);
 
   const [tse, setTse] = useState<TseStatus | null>(null);
   const [kassensturz, setKassensturz] = useState<KassensturzStatus | null>(null);
   const [kassensturzOffen, setKassensturzOffen] = useState(false);
   const [gezaehlt, setGezaehlt] = useState("");
   const [lade, setLade] = useState(false);
-  // USt-Standard aus den Einstellungen (Schluessel "ust_satz", Default 19):
-  // neue Zeilen tragen ihn automatisch — keine Auswahl pro Verkauf (Nutzer-
-  // Wunsch 29.12.2026: "ich habe nur 19%").
+  // USt-Standard aus den Einstellungen (Schluessel "ust_satz", Default 19).
   const [ustStandard, setUstStandard] = useState(19);
-
-  // Eintrags-Maske (aus dem Kassenbuch mergen): Einnahmen/Ausgaben direkt an der Kasse.
-  const [eintragDatum, setEintragDatum] = useState(() => new Date().toISOString().slice(0, 10));
-  const [eintragBetrag, setEintragBetrag] = useState("");
-  const [eintragEmpfaenger, setEintragEmpfaenger] = useState("");
-  const [eintragZweck, setEintragZweck] = useState("");
-  const [eintragLaeuft, setEintragLaeuft] = useState(false);
 
   const laden = useCallback(() => {
     Promise.all([
@@ -137,14 +149,26 @@ export default function KasseView({ admin }: AnsichtProps) {
       api<Array<Record<string, unknown>>>("/api/kunden"),
       api<KassensturzStatus>("/api/kasse/kassensturz"),
       api<Record<string, string>>("/api/einstellungen"),
+      api<Array<Record<string, unknown>>>("/api/rechnungen?offen=1"),
     ])
-      .then(([t, k, ks, einst]) => {
+      .then(([t, k, ks, einst, offen]) => {
         setTse(t);
         setKassensturz(ks);
         setKunden(
           k.map((x) => ({
             id: Number(x.id),
             name: `${String(x.vorname ?? "")} ${String(x.nachname ?? "")}`.trim(),
+          })),
+        );
+        setOffeneRechnungen(
+          offen.map((x) => ({
+            id: Number(x.id),
+            nummer: String(x.nummer ?? ""),
+            netto: Number(x.netto ?? 0),
+            ust: Number(x.ust ?? 0),
+            brutto: Number(x.brutto ?? 0),
+            kundeId: Number(x.kunde_id ?? 0),
+            kundeName: `${String(x.kunde_vorname ?? "")} ${String(x.kunde_nachname ?? "")}`.trim(),
           })),
         );
         const roh = Number(einst?.ust_satz);
@@ -162,15 +186,21 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   useEffect(laden, [laden]);
 
-  // Vorschläge beim Tippen in das Bezeichnungs-Feld (entprellt).
+  // Vorschlaege beim Tippen in das Bezeichnungs-Feld: Artikel (Async aus dem
+  // Lager) + offene Rechnungen ueber alle Kunden (clientseitig nach Nummer).
   const tippeText = positionen[comboZeile]?.bezeichnung ?? "";
   useEffect(() => {
     if (!comboOffen) return;
     const begriff = tippeText.trim();
     if (begriff.length < 2) {
       setComboTreffer([]);
+      setComboRechnungen([]);
       return;
     }
+    const unten = begriff.toLowerCase();
+    setComboRechnungen(
+      offeneRechnungen.filter((r) => r.nummer.toLowerCase().includes(unten)).slice(0, 5),
+    );
     let lebt = true;
     const t = window.setTimeout(() => {
       api<Artikel[]>(`/api/lager/artikel?suche=${encodeURIComponent(begriff)}`)
@@ -185,51 +215,28 @@ export default function KasseView({ admin }: AnsichtProps) {
       lebt = false;
       window.clearTimeout(t);
     };
-  }, [tippeText, comboOffen]);
+  }, [tippeText, comboOffen, offeneRechnungen]);
 
-  // Offene Rechnungen des gewaehlten Kunden (Rechnungszahlung an der Kasse,
-  // Plan 1.5). Bei Kundenwechsel wird die Rechnungsauswahl zurueckgesetzt.
-  useEffect(() => {
-    if (kundeId === null) {
-      setRechnungen([]);
-      setRechnungId(null);
-      return;
-    }
-    let lebt = true;
-    api<RechnungOpt[]>(`/api/rechnungen?kunde_id=${kundeId}&offen=1`)
-      .then((r) => {
-        if (!lebt) return;
-        setRechnungen(
-          r.map((x) => ({
-            id: Number(x.id),
-            nummer: String(x.nummer ?? ""),
-            netto: Number(x.netto ?? 0),
-            ust: Number(x.ust ?? 0),
-            brutto: Number(x.brutto ?? 0),
-            zahlungsstatus: String(x.zahlungsstatus ?? ""),
-          })),
-        );
-      })
-      .catch(() => {
-        if (lebt) setRechnungen([]);
-      });
-    return () => {
-      lebt = false;
-    };
-  }, [kundeId]);
+  const verkaufsZeilen = positionen.filter((p) => istVerkaufsZeile(p) && echtPositionen([p]).length > 0);
+  const ausgabeZeilen = positionen.filter((p) => p.modus === "ausgabe" && echtPositionen([p]).length > 0);
 
-  const netto = positionen.reduce((s, p) => s + (p.menge * p.einzelpreis) / (1 + p.ustSatz / 100), 0);
-  const ust = positionen.reduce(
-    (s, p) => s + p.menge * p.einzelpreis - (p.menge * p.einzelpreis) / (1 + p.ustSatz / 100),
+  const netto = verkaufsZeilen.reduce(
+    (s, p) => s + (vorzeichen(p) * p.menge * p.einzelpreis) / (1 + p.ustSatz / 100),
     0,
   );
-  const brutto = positionen.reduce((s, p) => s + p.menge * p.einzelpreis, 0);
+  const ust = verkaufsZeilen.reduce(
+    (s, p) => s + vorzeichen(p) * (p.menge * p.einzelpreis - (p.menge * p.einzelpreis) / (1 + p.ustSatz / 100)),
+    0,
+  );
+  const brutto = verkaufsZeilen.reduce((s, p) => s + vorzeichen(p) * p.menge * p.einzelpreis, 0);
+  const ausgabenSumme = ausgabeZeilen.reduce((s, p) => s + p.einzelpreis, 0);
 
   function vorschlagWaehle(a: Artikel) {
     setPositionen((ps) =>
       ps.map((p, idx) =>
         idx === comboZeile
           ? {
+              ...p,
               artikel_id: a.id,
               bezeichnung: a.bezeichnung,
               menge: p.menge > 0 ? p.menge : 1,
@@ -243,17 +250,54 @@ export default function KasseView({ admin }: AnsichtProps) {
     );
     setComboOffen(false);
     setComboTreffer([]);
+    setComboRechnungen([]);
+  }
+
+  /** Rechnungsnummer-getippt: Zeile mit dem Rechnungsbetrag fuellen und
+   *  Kunde/Rechnung verknuepfen (Nutzer-Wunsch 29.12.2026). */
+  function rechnungWaehleR(r: RechnungOpt) {
+    setPositionen((ps) =>
+      ps.map((p, idx) =>
+        idx === comboZeile
+          ? {
+              modus: p.modus === "ausgabe" ? "verkauf" : p.modus,
+              artikel_id: null,
+              bezeichnung: `Rechnung ${r.nummer} — Barzahlung im Laden`,
+              menge: 1,
+              einzelpreis: r.brutto,
+              ustSatz: r.netto > 0 ? Math.round((r.ust / r.netto) * 100) / 100 : 0,
+            }
+          : p,
+      ),
+    );
+    setKundeId(r.kundeId);
+    setRechnungId(r.id);
+    setComboOffen(false);
+    setComboTreffer([]);
+    setComboRechnungen([]);
   }
 
   function positionFrei() {
     setPositionen((ps) => [
       ...ps,
-      { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz: ustStandard },
+      { modus: "verkauf", artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz: ustStandard },
     ]);
   }
 
   function positionAendern(i: number, feld: keyof Position, wert: unknown) {
     setPositionen((ps) => ps.map((p, idx) => (idx === i ? { ...p, [feld]: wert } : p)));
+  }
+
+  /** Zeilentyp pro Zeile wechseln: Verkauf -> Ruecknahme -> Ausgabe -> ...
+   *  (Nutzer-Wunsch 29.12.2026: Ruecknahme + Kauf in einem Beleg). */
+  function modusWechsel(i: number) {
+    setPositionen((ps) =>
+      ps.map((p, idx) =>
+        idx === i
+          ? { ...p, modus: p.modus === "verkauf" ? "ruecknahme" : p.modus === "ruecknahme" ? "ausgabe" : "verkauf" }
+          : p,
+      ),
+    );
   }
 
   function positionEntfernen(i: number) {
@@ -264,52 +308,77 @@ export default function KasseView({ admin }: AnsichtProps) {
     setComboOffen(false);
   }
 
-  /** Pruefung und oeffnet das Abschluss-Popup (Uebersicht + Bar/EC). */
+  /** Pruefung und oeffnet das Abschluss-Popup. */
   function abschlussOeffnen() {
     const echt = echtPositionen(positionen);
     if (echt.length === 0) {
       toast("Bitte mindestens eine Position erfassen.", true);
       return;
     }
-    if (echt.some((p) => !p.bezeichnung.trim())) {
-      toast("Jede Position braucht eine Bezeichnung.", true);
+    if (verkaufsZeilen.some((p) => !p.bezeichnung.trim())) {
+      toast("Jede Verkaufs-/Ruecknahme-Zeile braucht eine Bezeichnung.", true);
+      return;
+    }
+    if (ausgabeZeilen.some((p) => !p.bezeichnung.trim())) {
+      toast("Jede Ausgabe-Zeile braucht einen Zweck.", true);
+      return;
+    }
+    if (ausgabeZeilen.some((p) => p.einzelpreis <= 0)) {
+      toast("Jede Ausgabe-Zeile braucht einen Betrag ueber 0.", true);
       return;
     }
     setAbschlussOffen(true);
   }
 
-  /** Abschluss aus dem Popup: Zahlungsart (Bar/EC) wird hier gewaehlt, dann
-   *  Vorgang anlegen und signieren (Nutzer-Fluss 29.12.2026). */
-  async function finalize(art: "BAR" | "EC") {
+  /** Abschluss aus dem Popup: Verkaufs- + Ruecknahme-Zeilen als signierter
+   *  Vorgang (Bar/EC), Ausgabe-Zeilen als Kassenbuch-Buchungen — ein Klick.
+   *  art === null: nur Ausgaben buchen (kein Verkauf, kein TSE). */
+  async function finalize(art: "BAR" | "EC" | null) {
     const echt = echtPositionen(positionen);
+    const verkaufs = echt.filter(istVerkaufsZeile);
+    const ausgaben = echt.filter((p) => p.modus === "ausgabe");
+    if (verkaufsZeilen.length === 0 && ausgabeZeilen.length === 0) return;
     setLade(true);
     try {
-      const anlage = await api<{ id: number }>("/api/kasse/vorgang", "POST", {
-        kunde_id: kundeId ?? undefined,
-        rechnung_id: rechnungId ?? undefined,
-        positionen: echt.map((p) => ({
-          artikel_id: p.artikel_id ?? undefined,
-          bezeichnung: p.bezeichnung,
-          menge: p.menge,
-          // Eingabe ist brutto (inkl. USt); das Backend rechnet netto/ust/brutto
-          // — hier zurueckrechnen, damit die DB-Semantik (netto) bleibt.
-          einzelpreis: p.einzelpreis / (1 + p.ustSatz / 100),
-          ustSatz: p.ustSatz,
-        })),
-        zahlungen: [{ art, betrag: Math.round(brutto * 100) / 100 }],
-      });
-      const sluss = await api<{ status: string; transaktionsnummer: string }>(
-        `/api/kasse/vorgang/${anlage.id}/abschliessen`,
-        "POST",
-        {},
-      );
-      toast(
-        `Verkauf #${anlage.id} abgeschlossen — TSE-Transaktion ${sluss.transaktionsnummer}.`,
-        false,
-      );
+      const meldungen: string[] = [];
+      if (verkaufs.length > 0 && art !== null) {
+        const anlage = await api<{ id: number }>("/api/kasse/vorgang", "POST", {
+          kunde_id: kundeId ?? undefined,
+          rechnung_id: rechnungId ?? undefined,
+          positionen: verkaufs.map((p) => ({
+            artikel_id: p.artikel_id ?? undefined,
+            bezeichnung: p.bezeichnung,
+            menge: p.menge,
+            // Eingabe ist brutto (inkl. USt); das Backend rechnet netto/ust/
+            // brutto — hier zurueckrechnen. Ruecknahme-Zeilen negativ.
+            einzelpreis: (vorzeichen(p) * p.einzelpreis) / (1 + p.ustSatz / 100),
+            ustSatz: p.ustSatz,
+          })),
+          zahlungen: [{ art, betrag: Math.round(brutto * 100) / 100 }],
+        });
+        const sluss = await api<{ status: string; transaktionsnummer: string }>(
+          `/api/kasse/vorgang/${anlage.id}/abschliessen`,
+          "POST",
+          {},
+        );
+        meldungen.push(`Vorgang #${anlage.id} signiert — TSE-Transaktion ${sluss.transaktionsnummer}.`);
+      }
+      for (const a of ausgaben) {
+        await api("/api/kassenbuch", "POST", {
+          buchungsdatum: new Date().toISOString().slice(0, 10),
+          betrag: -Math.abs(a.einzelpreis),
+          zweck: a.bezeichnung,
+        });
+      }
+      if (ausgaben.length > 0) {
+        meldungen.push(`${ausgaben.length} Ausgabe(n) aus der Kasse gebucht.`);
+      }
+      toast(meldungen.join(" "), false);
       setAbschlussOffen(false);
       setPositionen(leerZeilen(ustStandard));
       setComboOffen(false);
+      setComboTreffer([]);
+      setComboRechnungen([]);
       setKundeId(null);
       setRechnungId(null);
       laden();
@@ -318,54 +387,6 @@ export default function KasseView({ admin }: AnsichtProps) {
     } finally {
       setLade(false);
     }
-  }
-
-  // Eintrags-Maske (aus dem Kassenbuch mergen): Einnahme (plus) / Ausgabe (minus)
-  // direkt an der Kasse buchen — z. B. Kaffee oder Material aus der eigenen Kasse.
-  async function eintragSpeichern(e: React.FormEvent) {
-    e.preventDefault();
-    if (!eintragBetrag.trim()) {
-      toast("Bitte einen Betrag eingeben (Minus = Ausgabe).", true);
-      return;
-    }
-    setEintragLaeuft(true);
-    try {
-      await api("/api/kassenbuch", "POST", {
-        buchungsdatum: eintragDatum,
-        betrag: eintragBetrag,
-        empfaenger: eintragEmpfaenger.trim() || undefined,
-        zweck: eintragZweck.trim() || undefined,
-      });
-      setEintragBetrag("");
-      setEintragEmpfaenger("");
-      setEintragZweck("");
-      laden();
-      toast("Kassen-Eintrag gespeichert — Kassenstand aktualisiert.", false);
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Speichern fehlgeschlagen.", true);
-    } finally {
-      setEintragLaeuft(false);
-    }
-  }
-
-  // Rechnung-im-Laden-Bezahlung: offene Rechnung waehlen → als Position vorfuellen,
-  // damit "Kassieren & signieren" genau den Rechnungsbetrag einnimmt.
-  function rechnungWaehle(wert: string) {
-    const id = wert ? Number(wert) : null;
-    setRechnungId(id);
-    if (id === null) return;
-    const r = rechnungen.find((x) => x.id === id);
-    if (!r) return;
-    const ustSatz = r.netto > 0 ? Math.round((r.ust / r.netto) * 10000) / 100 : 0;
-    setPositionen([
-      {
-        artikel_id: null,
-        bezeichnung: `Rechnung ${r.nummer} — Barzahlung im Laden`,
-        menge: 1,
-        einzelpreis: r.brutto,
-        ustSatz,
-      },
-    ]);
   }
 
   async function kassensturzErfassen() {
@@ -387,6 +408,7 @@ export default function KasseView({ admin }: AnsichtProps) {
   }
 
   const tseOffen = tse && (!tse.erreichbar || !tse.zertifiziert);
+  const rueckerstattung = brutto < -0.005;
 
   return (
     <div className="flex flex-col gap-4">
@@ -398,24 +420,26 @@ export default function KasseView({ admin }: AnsichtProps) {
         )}
       </div>
 
-      {/* ---- Neuer Verkauf ---- */}
+      {/* ---- Kasse: Verkauf / Ruecknahme / Ausgabe pro Zeile ---- */}
       {admin && (
         <Karte
           titel={
             <span className="flex items-center gap-2">
-              <ShoppingCart size={15} className="text-accent" /> Neuer Verkauf
+              <ShoppingCart size={15} className="text-accent" /> Kasse — Verkauf · Ruecknahme · Ausgabe
             </span>
           }
         >
-          {/* Positionen — Bezeichnung = Suche + Eingabe in einem Feld */}
+          {/* Positionen — Bezeichnung = Suche + Eingabe in einem Feld; jede
+              Zeile ueber den Umschalter-Button umschaltbar. */}
           {positionen.length > 0 && (
             <div className="overflow-hidden rounded-xl border border-white/8">
               <table className="w-full text-[13px]">
                 <thead>
                   <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+                    <th className="w-8 px-2 py-1.5" />
                     <th className="px-2 py-1.5">Bezeichnung</th>
                     <th className="w-16 px-2 py-1.5">Menge</th>
-                    <th className="w-28 px-2 py-1.5">Einzelpreis Brutto</th>
+                    <th className="w-28 px-2 py-1.5">Betrag Brutto</th>
                     <th className="w-20 px-2 py-1.5">USt</th>
                     <th className="w-24 px-2 py-1.5 text-right">Summe</th>
                     <th className="w-8 px-2 py-1.5" />
@@ -424,12 +448,40 @@ export default function KasseView({ admin }: AnsichtProps) {
                 <tbody>
                   {positionen.map((p, i) => (
                     <tr key={i} className="border-b border-white/5 last:border-0">
+                      <td className="px-1 py-1">
+                        <button
+                          type="button"
+                          onClick={() => modusWechsel(i)}
+                          aria-label={`Zeilentyp wechseln (aktuell: ${MODUS_LABEL[p.modus]})`}
+                          title={`Zeile: ${MODUS_LABEL[p.modus]} — klicken wechselt Verkauf / Ruecknahme / Ausgabe`}
+                          className={cx(
+                            "rounded-lg p-1.5 os-spring hover:bg-surface-soft",
+                            p.modus === "verkauf"
+                              ? "text-accent"
+                              : p.modus === "ruecknahme"
+                                ? "text-danger"
+                                : "text-amber",
+                          )}
+                        >
+                          {p.modus === "verkauf" ? (
+                            <ShoppingCart size={14} />
+                          ) : p.modus === "ruecknahme" ? (
+                            <Undo2 size={14} />
+                          ) : (
+                            <Banknote size={14} />
+                          )}
+                        </button>
+                      </td>
                       <td className="px-2 py-1">
                         <div className="relative">
                           <input
                             className={cx(eingabeKlasse, "px-2 py-1 text-[13px]")}
                             value={p.bezeichnung}
-                            placeholder="Bezeichnung — tippen für Vorschläge"
+                            placeholder={
+                              p.modus === "ausgabe"
+                                ? "Ausgabe — Zweck / Empfaenger (z. B. Kaffee, Baumarkt)"
+                                : "Bezeichnung — tippen fuer Vorschlaege"
+                            }
                             onFocus={() => setComboZeile(i)}
                             onChange={(e) => {
                               positionAendern(i, "bezeichnung", e.target.value);
@@ -438,7 +490,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                             }}
                             onBlur={() => window.setTimeout(() => setComboOffen(false), 150)}
                           />
-                          {comboOffen && comboZeile === i && comboTreffer.length > 0 && (
+                          {p.modus !== "ausgabe" && comboOffen && comboZeile === i && (comboTreffer.length > 0 || comboRechnungen.length > 0) && (
                             <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-white/10 bg-surface shadow-pop">
                               {comboTreffer.map((a) => (
                                 <button
@@ -455,19 +507,45 @@ export default function KasseView({ admin }: AnsichtProps) {
                                   </span>
                                 </button>
                               ))}
+                              {comboRechnungen.length > 0 && (
+                                <>
+                                  <p className="px-3 pb-1 pt-2 text-[11px] uppercase tracking-wider text-muted">
+                                    Offene Rechnungen
+                                  </p>
+                                  {comboRechnungen.map((r) => (
+                                    <button
+                                      key={`rechnung-${r.id}`}
+                                      onClick={() => rechnungWaehleR(r)}
+                                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-soft"
+                                    >
+                                      <span className="min-w-0">
+                                        <span className="block truncate text-[13px] text-ink">{r.nummer}</span>
+                                        <span className="block text-[11.5px] text-muted">{r.kundeName}</span>
+                                      </span>
+                                      <span className="flex-none text-[13px] font-semibold tabular-nums">
+                                        {money(r.brutto)}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
                       </td>
                       <td className="px-2 py-1">
-                        <input
-                          className={cx(eingabeKlasse, "px-2 py-1 text-[13px] tabular-nums")}
-                          type="number"
-                          min="0.01"
-                          step="0.01"
-                          value={p.menge}
-                          onChange={(e) => positionAendern(i, "menge", Number(e.target.value))}
-                        />
+                        {p.modus === "ausgabe" ? (
+                          <span className="text-[13px] text-muted">—</span>
+                        ) : (
+                          <input
+                            className={cx(eingabeKlasse, "px-2 py-1 text-[13px] tabular-nums")}
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            value={p.menge}
+                            onChange={(e) => positionAendern(i, "menge", Number(e.target.value))}
+                          />
+                        )}
                       </td>
                       <td className="px-2 py-1">
                         <input
@@ -477,13 +555,20 @@ export default function KasseView({ admin }: AnsichtProps) {
                           step="0.01"
                           value={p.einzelpreis}
                           onChange={(e) => positionAendern(i, "einzelpreis", Number(e.target.value))}
+                          placeholder={p.modus === "ausgabe" ? "z. B. 25,00" : undefined}
                         />
                       </td>
                       <td className="px-2 py-1 text-[13px] tabular-nums text-muted">
-                        {p.ustSatz}%
+                        {p.modus === "ausgabe" ? "—" : `${p.ustSatz}%`}
                       </td>
                       <td className="px-2 py-1 text-right font-semibold tabular-nums">
-                        {money(p.menge * p.einzelpreis)}
+                        {p.modus === "ausgabe" ? (
+                          <span className="text-amber">-{money(p.einzelpreis)}</span>
+                        ) : (
+                          <span className={vorzeichen(p) < 0 ? "text-danger" : undefined}>
+                            {money(vorzeichen(p) * p.menge * p.einzelpreis)}
+                          </span>
+                        )}
                       </td>
                       <td className="px-2 py-1 text-right">
                         <button
@@ -502,8 +587,9 @@ export default function KasseView({ admin }: AnsichtProps) {
           )}
 
           <p className="mt-2 text-[12px] text-muted">
-            Der Einzelpreis wird inklusive USt (brutto) eingegeben — netto und USt rechnet die
-            Kasse automatisch daraus.
+            Verkaufs- und Ruecknahme-Zeilen werden signiert (TSE); Ausgabe-Zeilen buchen Geld aus der
+            Kasse ohne Signatur. Betraege werden inklusive USt (brutto) eingegeben — Netto und USt rechnet
+            die Kasse automatisch daraus. Rechnung: Nummer einfach in das Bezeichnungsfeld tippen.
           </p>
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -514,12 +600,13 @@ export default function KasseView({ admin }: AnsichtProps) {
             <div className="text-right">
               <div className="text-[11px] text-muted">
                 Netto {money(netto)} · USt {money(ust)}
+                {ausgabenSumme > 0 ? ` · Ausgaben -${money(ausgabenSumme)}` : ""}
               </div>
               <div className="text-[20px] font-semibold tabular-nums">{money(brutto)}</div>
             </div>
           </div>
 
-          {/* Kunde + Abschluss-Aktionen links (Zahlungsart kommt im Popup) */}
+          {/* Kunde + Abschluss-Aktion links (Zahlungsart kommt im Popup) */}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <select
               className={cx(eingabeKlasse, "w-56")}
@@ -533,21 +620,6 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </option>
               ))}
             </select>
-            {rechnungen.length > 0 && (
-              <select
-                className={cx(eingabeKlasse, "w-64")}
-                value={rechnungId ?? ""}
-                onChange={(e) => rechnungWaehle(e.target.value)}
-                title="Offene Rechnung dieses Kunden zur Kasse tragen — wird als Position eingefuegt"
-              >
-                <option value="">Keine Rechnung (Verkauf)</option>
-                {rechnungen.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.nummer} — {money(r.brutto)} offen
-                  </option>
-                ))}
-              </select>
-            )}
             {tse && (
               <div
                 className={cx(
@@ -569,59 +641,91 @@ export default function KasseView({ admin }: AnsichtProps) {
         </Karte>
       )}
 
-      {/* ---- Abschluss-Popup: Uebersicht, gut lesbarer Endpreis, Bar/EC ---- */}
+      {/* ---- Abschluss-Popup: Uebersicht, Endpreis (auch negativ), Bar/EC ---- */}
       <Dialog
         offen={abschlussOffen}
         onSchliessen={() => setAbschlussOffen(false)}
-        titel="Verkauf prüfen — Zahlungsart waehlen"
+        titel={verkaufsZeilen.length > 0 ? "Vorgang pruefen — Zahlungsart waehlen" : "Ausgaben buchen"}
       >
         {(() => {
           const echt = echtPositionen(positionen);
+          const verkaufs = echt.filter(istVerkaufsZeile);
+          const ausgaben = echt.filter((p) => p.modus === "ausgabe");
           return (
             <>
-              <div className="overflow-hidden rounded-xl border border-white/8">
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
-                      <th className="px-2 py-1.5">Bezeichnung</th>
-                      <th className="w-16 px-2 py-1.5">Menge</th>
-                      <th className="w-28 px-2 py-1.5">Einzelpreis Brutto</th>
-                      <th className="w-16 px-2 py-1.5">USt</th>
-                      <th className="w-24 px-2 py-1.5 text-right">Summe</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {echt.map((p, i) => (
-                      <tr key={i} className="border-b border-white/5 last:border-0">
-                        <td className="px-2 py-1.5">{p.bezeichnung}</td>
-                        <td className="px-2 py-1.5 tabular-nums">{p.menge}</td>
-                        <td className="px-2 py-1.5 tabular-nums">{money(p.einzelpreis)}</td>
-                        <td className="px-2 py-1.5">{p.ustSatz}%</td>
-                        <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
-                          {money(p.menge * p.einzelpreis)}
-                        </td>
+              {verkaufsZeilen.length > 0 && (
+                <div className="overflow-hidden rounded-xl border border-white/8">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+                        <th className="px-2 py-1.5">Bezeichnung</th>
+                        <th className="w-16 px-2 py-1.5">Menge</th>
+                        <th className="w-28 px-2 py-1.5">Betrag Brutto</th>
+                        <th className="w-16 px-2 py-1.5">USt</th>
+                        <th className="w-24 px-2 py-1.5 text-right">Summe</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mt-4 flex items-end justify-between gap-4 rounded-xl border border-white/10 bg-surface-soft px-4 py-3">
-                <div className="text-[12px] text-muted">
-                  Netto {money(netto)} · USt {money(ust)}
+                    </thead>
+                    <tbody>
+                      {verkaufsZeilen.map((p, i) => (
+                        <tr key={i} className="border-b border-white/5 last:border-0">
+                          <td className="px-2 py-1.5">
+                            {p.modus === "ruecknahme" ? "Ruecknahme: " : ""}
+                            {p.bezeichnung}
+                          </td>
+                          <td className="px-2 py-1.5 tabular-nums">{p.menge}</td>
+                          <td className="px-2 py-1.5 tabular-nums">{money(p.einzelpreis)}</td>
+                          <td className="px-2 py-1.5">{p.ustSatz}%</td>
+                          <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
+                            {money(vorzeichen(p) * p.menge * p.einzelpreis)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                <div className="text-right">
-                  <div className="text-[11px] uppercase tracking-wider text-muted">Endpreis</div>
-                  <div className="text-[28px] font-semibold tabular-nums">{money(brutto)}</div>
+              )}
+              {ausgaben.length > 0 && (
+                <ul className="mt-3 divide-y divide-line">
+                  {ausgaben.map((a, i) => (
+                    <li key={i} className="flex items-center gap-3 py-1.5 text-[13px]">
+                      <span className="min-w-0 flex-1 truncate text-ink-soft">Ausgabe: {a.bezeichnung}</span>
+                      <span className="flex-none font-semibold tabular-nums text-amber">-{money(a.einzelpreis)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {verkaufsZeilen.length > 0 && (
+                <div className="mt-4 flex items-end justify-between gap-4 rounded-xl border border-white/10 bg-surface-soft px-4 py-3">
+                  <div className="text-[12px] text-muted">
+                    Netto {money(netto)} · USt {money(ust)}
+                    {ausgaben.length > 0 ? ` · Ausgaben -${money(ausgabenSumme)}` : ""}
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[11px] uppercase tracking-wider text-muted">
+                      {rueckerstattung ? "Rueckerstattung an Kunde" : "Endpreis"}
+                    </div>
+                    <div className="text-[28px] font-semibold tabular-nums">
+                      {money(rueckerstattung ? -brutto : brutto)}
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-4 flex gap-2">
-                <Button icon={Banknote} onClick={() => finalize("BAR")} lade={lade} variante="primaer">
-                  Bar
-                </Button>
-                <Button icon={CreditCard} onClick={() => finalize("EC")} lade={lade} variante="primaer">
-                  EC
-                </Button>
-              </div>
+              )}
+              {verkaufsZeilen.length > 0 ? (
+                <div className="mt-4 flex gap-2">
+                  <Button icon={Banknote} onClick={() => finalize("BAR")} lade={lade} variante="primaer">
+                    Bar
+                  </Button>
+                  <Button icon={CreditCard} onClick={() => finalize("EC")} lade={lade} variante="primaer">
+                    EC
+                  </Button>
+                </div>
+              ) : (
+                <div className="mt-4 flex gap-2">
+                  <Button icon={Banknote} onClick={() => finalize(null)} lade={lade} variante="primaer">
+                    Ausgaben buchen
+                  </Button>
+                </div>
+              )}
               <p className="mt-2 text-[12px] text-muted">
                 Der Verkauf wird gebucht und signiert. Bei EC schickt die Kasse den Betrag an das
                 Zahlungsterminal; ist es offline, bleibt der Verkauf manuell buchbar.
@@ -630,65 +734,6 @@ export default function KasseView({ admin }: AnsichtProps) {
           );
         })()}
       </Dialog>
-
-      {/* ---- Kassen-Eintrag (Einnahme/Ausgabe) — Eintrags-Maske aus dem Kassenbuch ---- */}
-      {admin && (
-        <Karte
-          titel={
-            <span className="flex items-center gap-2">
-              <Banknote size={15} className="text-accent" /> Kassen-Eintrag (Einnahme / Ausgabe)
-            </span>
-          }
-        >
-          <form className="flex flex-wrap items-end gap-3" onSubmit={eintragSpeichern}>
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Datum
-              <input
-                type="date"
-                className={cx(eingabeKlasse, "w-40")}
-                value={eintragDatum}
-                onChange={(e) => setEintragDatum(e.target.value)}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Betrag (€) — Minus = Ausgabe
-              <input
-                type="number"
-                step="0.01"
-                className={cx(eingabeKlasse, "w-40 tabular-nums")}
-                value={eintragBetrag}
-                onChange={(e) => setEintragBetrag(e.target.value)}
-                placeholder="z. B. -25,00"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Empfänger
-              <input
-                className={cx(eingabeKlasse, "w-44")}
-                value={eintragEmpfaenger}
-                onChange={(e) => setEintragEmpfaenger(e.target.value)}
-                placeholder="z. B. Baumarkt"
-              />
-            </label>
-            <label className="flex flex-1 flex-col gap-1 text-[12px] text-muted">
-              Zweck
-              <input
-                className={cx(eingabeKlasse, "w-full")}
-                value={eintragZweck}
-                onChange={(e) => setEintragZweck(e.target.value)}
-                placeholder="z. B. Kaffee, Material"
-              />
-            </label>
-            <Button type="submit" icon={Plus} lade={eintragLaeuft} variante="sekundaer">
-              Eintrag speichern
-            </Button>
-          </form>
-          <p className="mt-2 text-[12px] text-muted">
-            Auslagen und private Entnahmen (Kaffee, Material) direkt an der Kasse buchen:
-            Plus-Betrag = Einnahme, Minus-Betrag = Ausgabe. Der Kassenstand aktualisiert sich sofort.
-          </p>
-        </Karte>
-      )}
 
       {/* ---- Kassensturz (Plan 3.3) — oeffnet als Dialog ueber den Knopf oben ---- */}
       <Dialog offen={kassensturzOffen} onSchliessen={() => setKassensturzOffen(false)} titel="Kassensturz">
