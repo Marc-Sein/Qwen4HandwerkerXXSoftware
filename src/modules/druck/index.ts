@@ -226,7 +226,9 @@ function zeichneFusszeile(
   // Fuenf kleine schwarze Vektor-Sterne (wie Google-Bewertung) — keine
   // Textglyphe, damit die Sterne in jeder Schrift sichtbar bleiben.
   const sterCy = 252 * mm - 6;
-  doc.fillColor("#111111");
+  // Sterne nicht ganz schwarz, damit der Kontrast zur grauen Textzeile
+  // ausgewuchtet bleibt (Nutzer-Wunsch 29.12.2026).
+  doc.fillColor("#555555");
   for (let i = 0; i < 5; i++) zeichneStern(doc, RAND + 4 + i * 10, sterCy, 4);
   doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
   doc.text("sind kostenlos.", RAND + 4 + 5 * 10 + 3, sterCy - 4, { width: 160, align: "left" });
