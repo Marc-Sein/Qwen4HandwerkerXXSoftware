@@ -11,8 +11,8 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "dev:frontend": "vite --config frontend/vite.config.ts",
-    "start": "node dist/index.js",
-    "build": "npm run build:frontend && tsc -p tsconfig.json",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "build": "npm run typecheck:frontend && npm run build:frontend && tsc -p tsconfig.json",
     "build:frontend": "vite build --config frontend/vite.config.ts",
     "typecheck:frontend": "tsc -p frontend/tsconfig.json",
     "test": "vitest run",
