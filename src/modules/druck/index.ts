@@ -473,15 +473,18 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   // 29.12.2026).
   doc.y += 36;
 
-  // ---- Brieftext: der Geschäftsbrief, den der Nutzer geschrieben hat ----
+  // ---- Brieftext als Einzeiler: alle Absaetze in einem Floss, ohne
+  //      Absatzabstaende; danach eine Zeile Abstand zur Tabelle
+  //      (Nutzer-Wunsch 29.12.2026 — Brief-Toene gehoeren nicht in Rechnungen). ----
   const briefHtml = String(rechnung.brief ?? "");
   if (briefHtml.trim().length > 0) {
     doc.fontSize(10).font("Helvetica");
-    for (const absatz of briefAbsaetze(briefHtml)) {
-      doc.text(absatz, { width: 495 });
-      doc.moveDown(0.7);
-    }
-    doc.moveDown(0.6);
+    const einzeiler = briefAbsaetze(briefHtml)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+    doc.text(einzeiler, { width: 495 });
+    doc.y += 12;
   }
 
   // Positionstabelle (Ränder 25 mm links / 20 mm rechts) — alle Zellen
