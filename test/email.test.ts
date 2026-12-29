@@ -6,7 +6,7 @@ import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import { stubMailQuelle, stubAbsender, type eingehendeMail } from "../src/kernel/mail/service";
 import { leseAuditLog } from "../src/kernel/audit/audit";
-import { klassifiziereMitKunden } from "../src/modules/email/index";
+import { klassifiziereMail } from "../src/modules/email/index";
 
 const MAILS: eingehendeMail[] = [
   {
@@ -72,6 +72,14 @@ describe("E-Mail-Assistent (Drei-Kategorien-Board)", () => {
         email: "erika@example.de",
       },
     });
+    // Buchhaltungs-Whitelist (Filter-Kette 29.12.2026): Bank + Steuerbuero
+    // sind BUCHHALTUNG-Absender. Ohne Whitelist fielen sie auf SONSTIGES.
+    await app.inject({
+      method: "PUT",
+      url: "/api/einstellungen",
+      headers: { cookie },
+      payload: { schluessel: "email_buchhaltung_whitelist", wert: "bank@example.de,steuer@kb.example.de" },
+    });
     absender = stubAbsender();
     (globalThis as Record<string, unknown>).__hwproMailErsatz = {
       quelle: stubMailQuelle(MAILS),
@@ -85,16 +93,20 @@ describe("E-Mail-Assistent (Drei-Kategorien-Board)", () => {
     if (db) await db.close();
   });
 
-  it("klassifiziereMitKunden ordnet deterministisch zu", () => {
+  it("klassifiziereMail ordnet deterministisch zu (Filter-Kette 29.12.2026)", () => {
     const kunden = [{ id: 1, vorname: "Erika", nachname: "Mahnfall", email: "erika@example.de" }];
-    expect(klassifiziereMitKunden(MAILS[0]!, kunden)).toBe("BUCHHALTUNG");
-    expect(klassifiziereMitKunden(MAILS[1]!, kunden)).toBe("BUCHHALTUNG");
-    expect(klassifiziereMitKunden(MAILS[2]!, kunden)).toBe("BUCHHALTUNG");
-    expect(klassifiziereMitKunden(MAILS[3]!, kunden)).toBe("WERBUNG");
-    expect(klassifiziereMitKunden(MAILS[4]!, kunden)).toBe("KUNDE");
-    // Unbekannter Absender ohne Geschaeftsmauster faellt Rueckweise dem Kunden zu.
-    expect(klassifiziereMitKunden({ von: "x@y.de", betreff: "Hallo", bodyText: "Kurze Notiz." }, kunden)).toBe(
-      "KUNDE",
+    const whitelist = ["bank@example.de", "steuer@kb.example.de"];
+    // 1. Kunden-Adresse => KUNDE, 2. Promo => WERBUNG, 3. Whitelist/Betreff => BUCHHALTUNG.
+    expect(klassifiziereMail(MAILS[0]!, kunden, whitelist)).toBe("BUCHHALTUNG"); // Bank via Whitelist
+    expect(klassifiziereMail(MAILS[1]!, kunden, whitelist)).toBe("BUCHHALTUNG"); // Betreff "Rechnung"
+    expect(klassifiziereMail(MAILS[2]!, kunden, whitelist)).toBe("BUCHHALTUNG"); // Steuerbuero via Whitelist
+    expect(klassifiziereMail(MAILS[3]!, kunden, whitelist)).toBe("WERBUNG");
+    expect(klassifiziereMail(MAILS[4]!, kunden, whitelist)).toBe("KUNDE");
+    // Ohne Whitelist faellt die Bank-Mail auf SONSTIGES (Whitelist-Wirkung).
+    expect(klassifiziereMail(MAILS[0]!, kunden, [])).toBe("SONSTIGES");
+    // Unbekannter Absender ohne Geschaeftsmauster => SONSTIGES (kein Rueckfall auf KUNDE).
+    expect(klassifiziereMail({ von: "x@y.de", betreff: "Hallo", bodyText: "Kurze Notiz." }, kunden, whitelist)).toBe(
+      "SONSTIGES",
     );
   });
 

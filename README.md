@@ -30,7 +30,7 @@ Archiv; die CHANGELOG führt die Entscheidungen weiter.
 
 ## Umsetzungsstand
 
-**Phase 1–9 sind implementiert** (Stand 29.12.2026, Version 0.22.0):
+**Phase 1–9 implementiert + Ausbaustufen** (Stand 29.12.2026, Version 1.0.0):
 - Phase 1 „Grundsystem": Kernel mit DB-Abstraktion (SQLite für
   Entwicklung/Tests, PostgreSQL für das NAS), versionierten Migrationen,
   Argon2id-Auth mit server-seitigen Sitzungen und Rollen (ADMIN/NUR_LESEN),
@@ -94,18 +94,22 @@ Archiv; die CHANGELOG führt die Entscheidungen weiter.
    fragen); Audit-Log mit Akteur „KI"; menschliche Bestätigung bleibt Pflicht.
 - Phase 9 „E-Mail-Assistent": IMAP-Quelle und SMTP-Absender als
    austauschbare Interfaces (imapflow/nodemailer, Stub ohne Konfiguration);
-   eingehende Mails landen regelbasiert in
-    Werbung/Kunden/Buchhaltung; Zahlungsmails werden als Buchung uebernommen;
-    Steuerberater- und Kunden-Mails erhalten vorbereitete Antwort-Entwuerfe.
-115 Tests laufen ohne externe Dienste.
+   eingehende Mails landen regelbasiert in KUNDE/WERBUNG/BUCHHALTUNG/SONSTIGES
+    (Filter-Kette mit Buchhaltungs-Whitelist); Zahlungsmails werden
+    gekennzeichnet, nicht mehr automatisch gebucht; Steuerberater- und
+    Kunden-Mails erhalten vorbereitete Antwort-Entwuerfe.
+222 Tests laufen ohne externe Dienste.
 
 Betrieb: Der Docker-Compose-Stack (app + PostgreSQL + nginx) ist auf der
 Entwicklungsmaschine gebaut und getestet — kompletter Arbeitsfluss inklusive
 Ampelsystem gegen echtes PostgreSQL verifiziert.
 
-Noch offen: echter Netzwerkdrucker, ZUGFeRD-Einbettung in PDF/A-3,
-E-Rechnungs-Empfang, NAS-Deployment. Details und ehrliche
-Limits: `CHANGELOG.md` und `docs/ENTWICKLUNG.md` (Kap. 7 & 9).
+Noch offen: Deployment auf den Laptop (Zielplattform 1.0), LAN-/VPN-Test,
+strenge PDF/A-3-Validierung (veraPDF), KI-Klassifikation fuer E-Mails,
+Steuerberater-Modus (WIP fuer die Zukunft), Sprachnotizen (wird nachgeliefert
+— Hardware noch verschluesselt). Details und ehrliche Limits:
+`CHANGELOG.md`, `docs/ENTWICKLUNG.md` (Kap. 7 & 9) und
+`docs/VERFAHRENSDOKUMENTATION.md`.
 
 ## Schnellstart (Entwicklung)
 
@@ -118,16 +122,17 @@ npm run dev                       # http://localhost:3000
 npm test                          # Testsuite (ohne Docker/Postgres)
 ```
 
-## Betrieb (Zielplattform)
+## Betrieb (Zielplattform Version 1.0)
 
-**Synology NAS** (Docker/Container Manager): `docker-compose.yml` (app + db +
-proxy) liegt bereit; Zugriff von Windows & Android über LAN und Internet
-(PWA folgt). Eine einzige Quelle der Wahrheit auf dem NAS. Secrets in `.env`
-bzw. NAS-Secrets — nie im Repo.
+**Laptop + NAS** (Nutzer-Entscheidung 29.12.2026): Der Laptop betreibt die
+Software (App-Server + SQL-Datenbank; Docker Compose optional, im Repo
+vorbereitet); das NAS ist Dateiablage (Archiv, PDFs, Backups). Zugriff von
+Windows & Android ueber LAN und Internet per PWA. Eine einzige Quelle der
+Wahrheit auf dem Laptop. Secrets in `.env` — nie im Repo.
 
-Backup: `scripts/backup.ps1` (pg_dump/SQLite-Kopie in `BACKUP_DIR`) und
-`scripts/restore.ps1` (inkl. Restore-Test in eine Testdatenbank) sind lokal
-fertig und verifiziert; auf dem NAS zeigt `BACKUP_DIR` später auf das
-Hyper-Backup-Ziel bzw. einen Zweit-NAS-Share.
+Backup: `scripts/backup.ps1` (pg_dump/SQLite-Kopie; `BACKUP_DIR` zeigt auf
+den NAS-Share) und `scripts/restore.ps1` (inkl. Restore-Test in eine
+Testdatenbank) sind lokal fertig und verifiziert; dokumentiert in
+`docs/VERFAHRENSDOKUMENTATION.md` (Kap. 5).
 
 Erstellt: 22.12.2026 — laufend aktualisiert.

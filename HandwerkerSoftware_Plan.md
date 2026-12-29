@@ -3,7 +3,7 @@
 **Arbeitsname:** „HandwerksPro" (selbstgebaute Handwerker-Software)
 **Status:** Theoretisches Konzept / Planungsdokument — **Version 2.0 (technisch korrigiert nach externer Review)**
 **Datum:** 22.12.2026 (v2.0)
-**Zielplattform:** Synology NAS (Selbsthosting) · Zugriff von Windows & Android über LAN und Internet
+**Zielplattform (Version 1.0):** **Laptop** betreibt die Software inkl. SQL-Datenbank · **NAS** ist Dateiablage (Archiv, PDFs, Backups) — Nutzer-Entscheidung 29.12.2026 · Zugriff von Windows & Android über LAN und Internet
 
 ---
 
@@ -37,7 +37,7 @@ Eine **selbst gehostete Handwerker-Software**, deren **erster Bildschirm der Ter
         └──────────── LAN ──────┐   ┌──── Internet (HTTPS) ────┐
                                 ▼   ▼
                    ┌────────────────────────────────┐
-                   │   Synology NAS (DSM 7+)        │
+                   │   Laptop (App-Server)          │
                    │  ┌──────────────────────────┐  │
                    │  │ Reverse-Proxy (nginx)    │  │  ← HTTPS / Let's Encrypt
                    │  └───────────┬──────────────┘  │
@@ -48,23 +48,27 @@ Eine **selbst gehostete Handwerker-Software**, deren **erster Bildschirm der Ter
                    │  └───────────┬──────────────┘  │
                    │              ▼                 │
                    │  ┌──────────────────────────┐  │
-                   │  │ PostgreSQL-Datenbank     │  │  ← Kunden, Termine, Rechnungen
-                   │  └──────────────────────────┘  │
-                   │  Backup: Hyper Backup / pg_dump│
+                   │  │ SQL-Datenbank (Laptop)   │  │  ← Kunden, Termine, Rechnungen
+                   │  └───────────┬──────────────┘  │
+                   └──────────────┼─────────────────┘
+                   ┌────────────────────────────────┐
+                   │  NAS (Dateiablage)             │
+                   │  Archiv · PDFs · Backups       │
                    └────────────────────────────────┘
 ```
 
-**Begründung:**
-- **Docker auf Synology** (Container Manager): reproduzierbar, einfach zu aktualisieren, leicht zu sichern (Volume-Backup).
-- **PWA-Frontend**: identische Bedienung auf Windows und Android, installierbar („Zum Startbildschirm hinzufügen"), zentrale Aktualisierung auf dem NAS — keine App-Stores, keine Versionskonflikte.
-- **Eine Datenbank** auf dem NAS: keine Verteilung, keine Sync-Probleme.
-- **Modularer Monolith:** Alle Module laufen in **einem** App-Container (gemeinsame Infrastruktur, getrennte Modulbereiche) — keine Container pro Modul am Start. Weniger Fehlerquellen, einfachere Updates, weniger RAM auf dem NAS. Einzelne Module können später in eigene Container ausgelagert werden.
+**Begründung (Version 1.0, Nutzer-Entscheidung 29.12.2026):**
+- **Laptop = Rechner:** App-Server und SQL-Datenbank laufen auf dem Laptop — eine Maschine, ein Zustand, kein Container-Overhead am Start.
+- **NAS = Dateiablage:** Archiv (GoBD), erzeugte PDFs und Backups liegen auf dem NAS — große, passive Daten sauber vom Rechner getrennt.
+- **PWA-Frontend**: identische Bedienung auf Windows und Android, installierbar („Zum Startbildschirm hinzufügen"), zentrale Aktualisierung auf dem Laptop — keine App-Stores, keine Versionskonflikte.
+- **Eine Datenbank auf dem Laptop:** keine Verteilung, keine Sync-Probleme.
+- **Modularer Monolith:** Alle Module laufen in **einem** Prozess (gemeinsame Infrastruktur, getrennte Modulbereiche) — keine Container pro Modul am Start. Weniger Fehlerquellen, einfachere Updates. Einzelne Module können später ausgelagert werden.
 
 ---
 
 ## 3. Modulararchitektur & Modulaufteilung
 
-**Grundprinzip: kleiner Kernel + austauschbare Module.** Die Software wird in einen stabilen **Kernel** und eigenständige **Fachmodule** zerlegt. Module melden sich über klar definierte Schnittstellen am Kernel an und greifen niemals in dessen Innere. Dadurch können einzelne Funktionen mühelos ausgetauscht und neue Module ohne Berührung von bestehenden angeschlossen werden. **Betriebsform am Start: modularer Monolith** — alle Module in einem App-Container (gemeinsame Infrastruktur, getrennte Modulbereiche). Keine Container pro Modul; die Auslagerung einzelner Module in eigene Container bleibt später möglich.
+**Grundprinzip: kleiner Kernel + austauschbare Module.** Die Software wird in einen stabilen **Kernel** und eigenständige **Fachmodule** zerlegt. Module melden sich über klar definierte Schnittstellen am Kernel an und greifen niemals in dessen Innere. Dadurch können einzelne Funktionen mühelos ausgetauscht und neue Module ohne Berührung von bestehenden angeschlossen werden. **Betriebsform am Start: modularer Monolith** — alle Module in einem Prozess (gemeinsame Infrastruktur, getrennte Modulbereiche). Keine Container pro Modul; die Auslagerung einzelner Module in eigene Container bleibt später möglich.
 
 ### 3.1 Kernel (stabiler Kern)
 
@@ -402,36 +406,35 @@ Benutzer      (id, name, passwort_hash, rolle, active)
 | Schicht | Empfehlung | Begründung |
 |---|---|---|
 | Backend | **Node.js + TypeScript (Fastify)** oder Python (FastAPI) | schlank, Docker-freundlich, gute PDF-/DB-Bibliotheken |
-| Datenbank | **PostgreSQL** (Docker-Container) | robust, transaktionssicher (wichtig für Nummernvergabe), Synology-Unterstützung |
+| Datenbank | **SQL auf dem Laptop:** PostgreSQL (Produktion) / SQLite (Entwicklung & Tests) | transaktionssicher (Nummernvergabe); die DB-Abstraktion ist bereits implementiert und beide Engines werden getestet |
 | Frontend | **React PWA** (responsive) | eine Codebasis für Windows + Android, installierbar |
-| PDF | serverseitig (z. B. Gotenberg / Puppeteer) | identisches Layout für Drucken & Archiv |
-| Reverse-Proxy | nginx / Synology-Reverse-Proxy | HTTPS-Terminierung, ein einziger öffentlicher Port |
-| Deployment | **Docker Compose** auf Synology Container Manager | versioniert, leicht zu aktualisieren/zu sichern |
+| PDF | serverseitig (pdfkit, implementiert) | identisches Layout für Drucken & Archiv |
+| Reverse-Proxy | nginx auf dem Laptop | HTTPS-Terminierung, ein einziger öffentlicher Port |
+| Deployment | **Docker Compose auf dem Laptop** (optional) oder direkter Node-Prozess | versioniert, leicht zu aktualisieren/zu sichern; Dateivolumes zeigen auf den NAS-Share |
 
-*Vereinfachungsoption:* Für einen einzelnen Handwerker ist **SQLite** statt PostgreSQL vertretbar (eine Datei, trivial zu sichern). Trade-off: bei mehreren gleichzeitigen Benutzern/späteren Mandanten ist PostgreSQL robuster. Empfehlung: **PostgreSQL ab Start**, da Nummernvergabe transaktional sein soll.
+*Vereinfachungsoption:* Für einen einzelnen Handwerker ist **SQLite** vertretbar (eine Datei, trivial zu sichern). Trade-off: bei mehreren gleichzeitigen Benutzern/späteren Mandanten ist PostgreSQL robuster. Beide Engines sind implementiert und getestet (Parität über die DB-Abstraktion).
 
-### 6.2 Synology-Voraussetzungen
+### 6.2 Voraussetzungen (Laptop + NAS, Version 1.0)
 
-- **NAS mit Docker-Unterstützung** (DSM 7+): z. B. **DS224+ / DS723+ / DS923+** oder höher (min. 4 GB RAM empfohlen, besser 8 GB).
-- **Feste SSDs** für die App-Datenbank (schneller als HDD für DB-IO).
-- **USV (unterbrochungsfreie Stromversorgung)** per USB — NAS sauber herunterfahren bei Stromausfall.
-- **Feste interne IP** für das NAS (im Router reservieren).
-- **Für lokales LLM (Ollama):** 8 GB+ RAM für 4B-Modelle, 12–16 GB für 9B-Klasse; CPU-only reicht für kurze Tool-Aufrufe — GPU optional. Siehe Kapitel 4.9.
+- **Laptop (Rechner):** Node ≥ 22.5,mind. 8 GB RAM empfohlen; feste interne IP im Router reservieren; USV bei Desktop-Setup optional.
+- **NAS (Dateiablage):** Archiv (GoBD), erzeugte PDFs und Backups — keine Docker-Pflicht, einfach ein SMB-/WebDAV-Share oder Synology-Ordner mit Snapshots; ausreichender Speicher (8 Jahre Rechnungen einplanen).
+- **Backup:** `scripts/backup.ps1` (pg_dump/SQLite-Kopie) schreibt mit `BACKUP_DIR` direkt auf den NAS-Share; Hyper Backup/Freigegebene Versionen als zweite Ebene.
+- **Für lokales LLM (Ollama):** läuft auf dem Laptop oder einem separaten PC im LAN (steckbarer Provider); 8 GB+ RAM für 4B-Modelle. Siehe Kapitel 4.9.
 
-### 6.3 Docker-Compose-Struktur (theoretisch)
+### 6.3 Docker-Compose-Struktur (optional, auf dem Laptop)
 
 ```yaml
 services:
   app:        # Backend + Frontend-Auslieferung, PDF-Erzeugung
-  db:         # PostgreSQL, Volume auf NAS
-  proxy:      # nginx, HTTPS, Let's Encrypt
+  db:         # PostgreSQL — Volume auf dem Laptop
+  proxy:      # nginx, HTTPS
+  # Volumes für Archiv/PDFs/Backups zeigen auf den NAS-Share
   # optional:
-  # gotenberg # PDF-Dienst
   # uptime-kuma# Monitoring
   # ollama    # lokales LLM für den KI-Assistenten (Hardware-abhängig)
 ```
 
-Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw. Synology-Secrets.
+Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env`.
 
 ---
 
@@ -439,9 +442,9 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 | Zugriffsweg | Umsetzung | Empfehlung |
 |---|---|---|
-| **LAN** | `http://NAS-IP:PORT` bzw. `https://NAS-Name.local` | direkt, schnell, kein Internet nötig |
-| **Internet (einfach)** | Synology **DDNS** (z. B. `name.synology.me`) + Reverse-Proxy + **Let's-Encrypt**-Zertifikat | bequem, aber öffentlicher Port → absichern |
-| **Internet (sicher, empfohlen)** | **VPN**: Tailscale oder WireGuard auf NAS | nur VPN-Nutzer kommen heran, kein öffentlicher Port |
+| **LAN** | `http://Laptop-IP:PORT` | direkt, schnell, kein Internet nötig |
+| **Internet (einfach)** | Dynamic-DNS auf dem Laptop + Reverse-Proxy + **Let's-Encrypt**-Zertifikat | bequem, aber öffentlicher Port → absichern |
+| **Internet (sicher, empfohlen)** | **VPN**: Tailscale oder WireGuard auf dem Laptop | nur VPN-Nutzer kommen heran, kein öffentlicher Port |
 | **Zwingend** | Starkes Passwort + **2FA (TOTP)**, optional IP-Allowlist | Schutz bei Internet-Freigabe |
 
 **Empfehlung:** Für den Alltag LAN; für unterwegs **Tailscale**-VPN (einfachste sichere Variante, keine offenen Ports).
@@ -651,8 +654,8 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 
 ## 14. Checkliste / Nächste Schritte
 
-- [ ] NAS-Modell & Docker-Fähigkeit prüfen (DSM 7+, RAM, feste IP)
-- [x] Docker-Compose-Gerüst aufsetzen — fertig UND lokal getestet: Stack (app + postgres:17 + nginx-Proxy) gebaut, kompletter Arbeitsfluss gegen echtes PostgreSQL verifiziert (22.12.2026); NAS-Build steht aus
+- [x] NAS-Modell & Docker-Fähigkeit prüfen — **entschieden (Nutzer 29.12.2026):** Version 1.0 = Laptop betreibt App + SQL-Datenbank; NAS ist Dateiablage (Archiv, PDFs, Backups). Siehe Kap. 2 & 6.
+- [x] Docker-Compose-Gerüst aufsetzen — fertig UND lokal getestet: Stack (app + postgres:17 + nginx-Proxy) gebaut, kompletter Arbeitsfluss gegen echtes PostgreSQL verifiziert (22.12.2026); Deployment-Ziel ist der Laptop (Compose optional), Dateivolumes auf den NAS-Share
 - [x] Firmeneinstellungen & Briefkopf hinterlegen — CRUD fertig (`/api/einstellungen/firma`); echte Daten eintragen = Aufgabe des Nutzers
 - [x] Kundenanlage + Terminkalender (MVP) — fertig: `/api/kunden` + `/api/termine` mit Ampelsystem (Farbe ereignisgesteuert, nie von Hand)
 - [x] Rechnungsmodus vom Termin + fortlaufende Nummerierung + Transaktion — fertig: `/api/rechnungen` (Entwurf vom Termin, Kunden-Pre-fill, finale Nummer transaktionssicher via Kernel-Nummern-Service; PDF/Druck fehlt noch)
@@ -661,10 +664,10 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Dashboard mit Finanz-KPIs — fertig: `/api/dashboard` (KPI-Kacheln, überfällige + bald fällige Rechnungen, nicht zugeordnete Zahlungen, Kunden-Salden; rein lesend). 0.18.0: zusätzlich Ergebnis-KPIs nach Zu-/Ausfluss-Prinzip (Einnahmen/Ausgaben/Überschuss je Monat und Jahr — dieselbe Quelle wie der EÜR-Export) und Auftragsbestand (angenommene Angebote, noch nicht umgewandelt)
 - [x] Mahnwesen-Automatik: 1-Monats-Regel — fertig: Scan meldet mahnfaellige Rechnungen (`RechnungUeberfaellig`), Mahnvorschlag mit Textvorlage, Mensch bestätigt, Zahlung beendet Mahnung; echter Drucktreiber/PDF offen
 - [x] KI-Modul: LLM-Provider anbinden (Cloud-API oder lokales Ollama) + Kernel-Tools — fertig: `src/kernel/ki/` (Provider-Interface + 4 Kernel-Tools) und Modul „KI" mit Agent-Schleife; Stub-Provider ohne Konfiguration, Evaluation auf echtem Ollama/Cloud-Modell ausstehend
-- [ ] Lokales Testmodell: Ollama auf dem NAS installieren, Qwen3.5 4B bewerten (Tempo + Tool-Calls)
-- [ ] KI-Audit-Log (Akteur KI + menschliche Bestätigung)
+- [ ] Lokales Testmodell: Ollama auf dem Laptop/separatem PC installieren, Qwen3.5 4B bewerten (Tempo + Tool-Calls)
+- [x] KI-Audit-Log (Akteur KI + menschliche Bestätigung) — fertig (0.19.0): `GET /api/ki/audit`, menschliche Bestätigung von KI-Zahlungsvorschlägen im Assistenten-UI
 - [x] E-Mail-Anbindung (IMAP/SMTP, eigener App-Account) + KI-Klassifizierung — fertig: Modul „E-Mail" mit Kernel-Dienst (imapflow/nodemailer + Stub), regelbasierte Klassifikation als Deterministen-Kern; KI-Klassifikation darueber liegt offen
-- [ ] Steuerberater-Modus: autonomer Unterlagenversand mit Autonomie-Stufen (auto/approval/read-only)
+- [ ] Steuerberater-Modus: autonomer Unterlagenversand mit Autonomie-Stufen (auto/approval/read-only) — **WIP für die Zukunft** (Nutzer-Entscheidung 29.12.2026); Grundfunktion (Steuerberater-Entwurf aus der E-Mail) existiert bereits
 - [x] PDF-Erzeugung & Drucktest — fertig: `/api/druck/rechnung/:id/pdf` und `/api/druck/mahnung/:id/pdf` (pdfkit), Consumer `POST /api/druck/arbeiten` mit Retry bis 3 Versuchen; echter Netzwerkdrucker als Druckziel + ZUGFeRD-Einbettung in PDF/A-3 offen
 - [x] Backup-Automatisierung — fertig lokal: `scripts/backup.ps1` (pg_dump/SQLite-Kopie, Aufbewahrung) + `scripts/restore.ps1` (idempotent, Restore-Test via `-ZielDb` verifiziert); NAS-Ziel via `BACKUP_DIR` später einhängen, Hyper Backup/Offsite bleiben NAS-Aufgabe
 - [ ] LAN-Zugriff testen, danach VPN/Internet-Freigabe absichern
@@ -675,14 +678,14 @@ Alle Secrets (DB-Passwort, API-Keys) **nicht im Repo**, sondern über `.env` bzw
 - [x] Transactional-Outbox für Event-Bus — fertig (Outbox-Tabelle + Event-Loop)
 - [x] Druckwarteschlange (DruckAuftrag) — fertig als Tabelle + API (`/api/mahnwesen/:id/druckauftrag`, `/api/mahnwesen/druckauftraege`); echter Drucktreiber folgt mit dem Druck-Modul
 - [x] Rechtliches Validierungsmodul (§ 14 UStG) — fertig: `/api/export/validierung` prüft Pflichtangaben je finalisierter Rechnung (vor dem Druck anzeigbar)
-- [ ] Verfahrensdokumentation + IKS (GoBD)
+- [x] Verfahrensdokumentation + IKS (GoBD) — fertig: `docs/VERFAHRENSDOKUMENTATION.md` (Verfahrensdoku, IKS-Teile, dokumentierter Restore-Test)
 - [x] Kassenbuch als separates Buchungsmodul — fertig: Modul „Kassenbuch" (`GET/POST/DELETE /api/kassenbuch`) schreibt Barzahlungen (positiv = Einnahme, negativ = Ausgabe) in die gemeinsame `zahlung`-Tabelle (`quelle='KASSE'`) — Dashboard-Ergebnis-KPIs, EÜR-Export und Zahlungs-Zuordnung sehen sie ohne Sonderfall (eine Quelle der Wahrheit); Loeschen nur ohne bestaetigte Zuordnung, Audit-Spur; Frontend-Ansicht „Kassenbuch"
 
 ---
 
 ## 15. Umsetzungsstand (automatisch mitgeführt)
 
-**Stand: 28.12.2026 — Software-Version 0.19.0 (Phase 1–9 + PDF-Druck + PWA-Frontend + Jahreswechsel-Nummernkontrolle + Ergebnis-KPIs + Kassenbuch + Gutschrift + E-Rechnungs-Empfang + CAMT-Import + KI-Audit implementiert).**
+**Stand: 29.12.2026 — Software-Version 1.0.0.** Zielplattform festgelegt (Nutzer-Entscheidung 29.12.2026): **Laptop betreibt App + SQL-Datenbank, NAS ist Dateiablage** (Archiv, PDFs, Backups). Alle 222 Tests grün. Phase 1–9 implementiert, dazu Ausbaustufen: Notizen, Geschäftskontakte, Kunden-Karte (Geo), Kassensystem, Lager, Sprachnotizen **gestrichen** (Honor-Hardware noch verschlüsselt — wird nachgeliefert), Steuerberater-Modus **WIP für die Zukunft**.
 Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 `CHANGELOG.md` und `docs/ENTWICKLUNG.md`.
 
@@ -696,7 +699,7 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
 | 6 — Mahnwesen | **Implementiert** (Backend): 1-Monats-Regel-Scan (`RechnungUeberfaellig`), automatische Mahnvorschläge mit Textvorlagen, Mensch bestätigt (Stufe steigt), Zahlung => ERLEDIGT, Druckwarteschlange; 0.19.0: echtes Netzwerkdrucker-Ziel via `drucker_url`-Einstellung (PDF-POST) |
 | 7 — Steuer- & Export | **Implementiert** (Backend): CSV-Export für den Steuerberater (USt-Zusammenfassung + Rechnungsdetail, DATEV-fähig), ZUGFeRD/Factur-X-XML (EN16931) je finalisierter Rechnung, § 14 UStG-Prüfung vor dem Druck; 0.19.0: E-Rechnungs-Empfang (ZUGFeRD/Factur-X-Import + E-Mail-Anhang-Routing, GoBD-Original) + Schrift-Einbettung in allen PDFs (PDF/A-3-Vorstufe; strenge veraPDF-Validierung steht aus) |
 | 8 — KI-Assistent | **Implementiert** (Backend): steckbarer LLM-Provider (OpenAI-kompatibel/Ollama/Stub), Kernel-Tools (terminAnlegen, rechnungAbfragen, zahlungZuordnen, dashboardFragen), Agent-Schleife, Audit mit Akteur KI; 0.19.0: KI-Audit-Log mit menschlicher Bestätigung von KI-Zahlungsvorschlägen + Evaluation-Harness (`scripts/ki-evaluation.ts`, 4/4 Fälle bestanden mit Subagent-Klon als LLM-Partner) |
-| 9 — E-Mail-Assistent | **Implementiert** (Backend): IMAP/SMTP als austauschbare Interfaces (imapflow/nodemailer, Stub ohne Konfiguration), regelbasierte Klassifikation, Zahlungsmails als Buchung uebernommen, Steuerberater-Entwurf mit Uebersicht offener Rechnungen; KI-Klassifikation als naechster Schritt offen |
+| 9 — E-Mail-Assistent | **Implementiert** (Backend): IMAP/SMTP als austauschbare Interfaces (imapflow/nodemailer, Stub ohne Konfiguration), regelbasierte Klassifikation (Filter-Kette 29.12.2026: Kunden-DB => WERBUNG => Whitelist/Betreff => SONSTIGES), Zahlungsmails werden gekennzeichnet (Routung `ZAHLUNG_ERKENNT`) aber nicht mehr automatisch gebucht (Produktentscheidung: nur Bankauszug-Import und Kassenbuch erzeugen Zahlungen), Steuerberater-Entwurf mit Uebersicht offener Rechnungen; KI-Klassifikation als naechster Schritt offen |
 
 **Bauphasen (Kap. 12) — abgeschlossen:**
 - 12.1 Kernel: Schritte 1–6 umgesetzt (Gerüst+Compose, Benutzer/Login/Argon2id,
@@ -786,13 +789,15 @@ Diese Liste wird bei jedem größeren Schritt mitgeführt; Details in
   laufenden Stack).
 
 **Bekannte Limits:** Docker-Compose-Stack ist lokal gebaut und getestet
-(app + postgres:17 + nginx, kompletter Arbeitsfluss verifiziert); der NAS-Build
-steht aus (Nutzer-Entscheidung 28.12.2026: zurueckgestellt). Steuerberater-Modus
-ebenfalls zurueckgestellt (gleiche Entscheidung). PWA-Frontend als
-Browser-Oberfläche über alle Module (React/Vite), kein 2FA, kein Rate-Limiting
-(Prototype-Niveau, s. Doku Kap. 9). Strenge PDF/A-3-Validierung (veraPDF) steht
-aus — Schrift-Einbettung ist erledigt.
+(app + postgres:17 + nginx, kompletter Arbeitsfluss verifiziert); Zielplattform
+1.0 ist der Laptop (Compose optional) — Deployment auf den Laptop ist die
+offene Nutzerwegaufgabe, Dateivolumes zeigen auf den NAS-Share.
+Steuerberater-Modus ist **WIP für die Zukunft** (Nutzer-Entscheidung 29.12.2026);
+Sprachnotizen-Modul ist gestrichen, bis die Honor-Hardware verfügbar ist.
+PWA-Frontend als Browser-Oberfläche über alle Module (React/Vite), kein 2FA,
+kein Rate-Limiting (Prototype-Niveau, s. Doku Kap. 9). Strenge PDF/A-3-
+Validierung (veraPDF) steht aus — Schrift-Einbettung ist erledigt.
 
 ---
 
-*Dieses Dokument ist ein theoretisches Design/Plan (**Version 2.0**, technisch korrigiert nach externer Review) und keine fertige Implementierung. Die gesetzlichen Angaben (GoBD 8-Jahre-Aufbewahrung, § 14 UStG ohne Zwang zur Lückenlosigkeit, E-Rechnung-Fristen 2025/2027/2028, Kassenbuch/TSE) wurden nach dem aktuellen Gesetzestext abgeglichen — bitte dennoch vor Inbetriebnahme gegen aktuelle Fachquellen/Finanzamt-Informationen verifizieren. **Bewusst vertagt** (Prototyp muss nicht hacker-proof sein): Sicherheitshärtung des E-Mail-/KI-Moduls (untrusted Inhalte, Allowlists) und die NAS/AI-Hardware-Planung (lokales Modell ggf. auf separatem PC).*
+*Dieses Dokument ist ein theoretisches Design/Plan (**Version 2.0**, technisch korrigiert nach externer Review) und keine fertige Implementierung. Die gesetzlichen Angaben (GoBD 8-Jahre-Aufbewahrung, § 14 UStG ohne Zwang zur Lückenlosigkeit, E-Rechnung-Fristen 2025/2027/2028, Kassenbuch/TSE) wurden nach dem aktuellen Gesetzestext abgeglichen — bitte dennoch vor Inbetriebnahme gegen aktuelle Fachquellen/Finanzamt-Informationen verifizieren. **Bewusst vertagt / WIP** (Nutzer-Entscheidungen): Steuerberater-Modus mit Autonomie-Stufen = WIP für die Zukunft; Sprachnotizen-Modul = gestrichen bis die Honor-Hardware (aktuell verschlüsselt) nachgeliefert wird; Sicherheitshärtung des E-Mail-/KI-Moduls (untrusted Inhalte, Allowlists); lokales Modell ggf. auf separatem PC.*

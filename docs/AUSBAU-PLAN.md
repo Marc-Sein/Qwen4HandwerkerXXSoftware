@@ -1,8 +1,13 @@
-# Ausbau-Plan: Notizen · Visitenkarten · Kundenkarte · Sprachnotiz
+# Ausbau-Plan: Notizen · Visitenkarten · Kundenkarte
 
-Stand: 29.12.2026 — LEBENDES DOKUMENT: bei jedem abgeschlossenen Schritt
-hier den Haken setzen und den Stand aktualisieren; das Dokument wandert
-mit den Schritten mit und wird am Ende geloescht (git-Historie bleibt).
+Stand: 29.12.2026 — **Phasen 1–3 abgeschlossen** (Software-Version 1.0).
+**Phase 4 (Sprachnotizen) gestrichen** — Nutzer-Entscheidung 29.12.2026:
+die Honor-Hardware ist noch verschlüsselt, die Sprachnotiz wird **nach
+geliefert**, sobald das Gerät verfügbar ist. Die Research-Doku aus 4.1
+bleibt als Referenz liegen.
+
+Lebendes Dokument bis Phase 4 nachgeliefert wird; danach wird das
+Dokument gelöscht (git-Historie bleibt).
 
 ## Leitplanken (fuer jeden Schritt)
 
@@ -75,7 +80,12 @@ des Kunden-Moduls nuetzlich fuellen (Karte + offene Betraege + Notizen).
   Rechnungen/Zahlungsstatus + Kunden-Notizen (aus Phase 1.4) — die
   rechte Haelfte wird zur Kunden-Anschrift statt Deko.
 
-## Phase 4 — Sprachnotizen auf der Honor-Karte (Geraet-zentriert)
+## Phase 4 — Sprachnotizen auf der Honor-Karte (GESTRICHEN, wird nachgeliefert)
+
+**Status: gestrichen (Nutzer-Entscheidung 29.12.2026).** Die Hardware ist
+noch verschlüsselt; der Nutzer liefert das Gerät nach. Sobald es verfügbar
+ist, wird Phase 4 mit den Schritten unten wieder aufgegriffen (Research
+4.1 ist erledigt und dient als Adapter-Vertrag-Referenz).
 
 Ziel und Vision (Nuancierung 29.12.2026): Die Sprachnotiz basiert auf
 dem Honor-Geraet (AI-Assistent, Modell „ELC-ME00"), flach wie eine
@@ -117,11 +127,10 @@ Schritte (Geraet zuerst, weil es der Hauptweg ist):
 
 ## Reihenfolge und Aufwand
 
-Empfohlen: **1 → 2 → 3 → 4**. 2.4 und 3.3 sind optionale Ausbaustufen
-(nach den Grundschritten). Phase 4 beginnt mit Research (4.1), nicht mit
-Code — der Geraeteweg ist der Hauptweg, die PWA-Aufnahme der Fallback.
-Grobe Groessenordnung: 1 = kleinste Phase (ein Tag-Work), 2 = mittel,
-3 = mittel, 4 = am groessten (Hardware-Research zuerst).
+Phasen 1–3 sind abgeschlossen (0.23.0). **Phase 4 (Sprachnotizen) ist
+gestrichen** und wird nachgeliefert, sobald die Honor-Hardware
+entschluesselt/verfuegbar ist — dann gilt dort wieder: Research 4.1 ist
+bereits erledigt (Adapter-Vertrag), Start bei 4.2.
 
-Nach jeder Phase: CHANGELOG-Eintrag + Versions-Bump (naechste 0.23.0 usf.),
-dieses Dokument mit Haken aktualisieren.
+Nach jeder Phase: CHANGELOG-Eintrag + Versions-Bump, dieses Dokument
+mit Haken aktualisieren.

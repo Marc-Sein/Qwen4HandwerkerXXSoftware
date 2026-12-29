@@ -14,8 +14,10 @@ Design-Hintergrund: `HandwerkerSoftware_Plan.md` (Version 2.0). VersionsHistorie
 HandwerksPro ist eine selbst gehostete Handwerker-Software als **modularer
 Monolith**: ein stabiler Kernel (Auth, Audit-Log, Event-Bus/Outbox,
 Nummern-Service, Einstellungen) plus austauschbare Fachmodule (erst: Kunden;
-später: Kalender, Rechnung, Buchhaltung, Mahnwesen, …). Zielplattform ist ein
-Synology NAS (Docker), Zugriff von Windows & Android per Browser.
+später: Kalender, Rechnung, Buchhaltung, Mahnwesen, …). Zielplattform
+Version 1.0 (Nutzer-Entscheidung 29.12.2026): ein **Laptop** betreibt die
+Software inkl. SQL-Datenbank; ein **NAS** ist Dateiablage (Archiv, PDFs,
+Backups). Zugriff von Windows & Android per Browser (PWA).
 
 **Leitplan (aus dem Plan v2.0):** Zuerst eine Software, die ohne KI vollständig
 funktioniert. Die KI (Phase 8–9) setzt oben auf.
@@ -25,7 +27,8 @@ funktioniert. Die KI (Phase 8–9) setzt oben auf.
 - Node.js ≥ 22.5 (entwickelt mit Node 26; `node:sqlite` ist eingebaut)
 - Für Tests/Entwicklung **kein** Docker und **kein** PostgreSQL nötig
   (SQLite-Treiber)
-- Für Produktion: Docker auf dem NAS (DSM 7+, Container Manager), PostgreSQL 17
+- Für Produktion: PostgreSQL 17 auf dem Laptop (Docker Compose optional —
+  `docker-compose.yml` liegt bereit); Dateivolumes zeigen auf den NAS-Share
 
 ## 3. Schnellstart (Entwicklung)
 
@@ -52,7 +55,7 @@ Port 3000. Der Seed-Admin wird beim Start auch automatisch angelegt, wenn
 | `ADMIN_NAME` / `ADMIN_PASS` | Auto-Seed des ersten Admins (nur wenn DB leer) | `admin` / leer |
 | `LOG_LEVEL` | Fastify-Loglevel | `info` |
 
-Geheimnisse gehören in `.env` (nicht im Repo) bzw. auf dem NAS; die
+Geheimnisse gehören in `.env` (nicht im Repo) bzw. in die Einstellungen; die
 Globale-Konvention gilt: Langfrist-Geheimnisse nach
 `Desktop\GEHEIMNISSE`, `.env` nur als Laufzeit-Konfiguration.
 
@@ -121,7 +124,7 @@ merken nichts (Kopplung nur über Events).
 - **SQLite (`node:sqlite`)** — Entwicklung & Tests: keine externen Dienste,
   Transaktionen via `BEGIN IMMEDIATE` (serialisiert Schreibende → Nummern-Sperre
   ist implizit gegeben).
-- **PostgreSQL (`pg`)** — Produktion auf dem NAS: Nummernvergabe mit expliziter
+- **PostgreSQL (`pg`)** — Produktion auf dem Laptop: Nummernvergabe mit expliziter
   Zeilen-Sperre (`SELECT … FOR UPDATE`).
 
 Alle Migrationen und Abfragen bleiben in einer portablen SQL-Teilmenge:
@@ -273,18 +276,19 @@ Lager-Modul bei jeder Buchung).
 Weitere Producer-Module andocken ohne Umbau —
 ereignisgesteuert nach Plan Kap. 3.1.
 
-## 7. Betrieb auf dem Synology NAS
+## 7. Betrieb (Laptop + NAS, Version 1.0)
 
 ```bash
-# auf dem NAS (Container Manager / SSH):
+# auf dem Laptop (PowerShell; Docker optional):
 cp .env.example .env            # POSTGRES_PASSWORD setzen
-docker compose up -d --build
+docker compose up -d --build    # oder: npm run build && npm run start
 ```
 
 - `app` (dieses Image) + `db` (postgres:17-alpine, Volume `handwerkspro-db`)
-  + `proxy` (nginx, LAN-Port 8080 → app:3000).
-- TLS/Let's-Encrypt terminiert vorläufig der Synology-Reverse-Proxy; der
-  eigene nginx-Proxy ist bewusst ohne Zertifikate (einfacher LAN-Start).
+  + `proxy` (nginx, LAN-Port 8080 → app:3000). Ohne Docker: direkter
+  Node-Prozess (`npm run start`) gegen die lokale PostgreSQL-Instanz.
+- TLS terminiert der eigene nginx-Proxy (bewusst ohne Zertifikate am Start —
+  einfacher LAN-Betrieb); für Internet-Zugriff VPN (Tailscale/WireGuard).
 - Migrationen laufen beim Serverstart automatisch (idempotent); erster Admin
   über `ADMIN_NAME`/`ADMIN_PASS` in `.env` oder `docker compose exec app node
   dist/kernel/cli/seed.js --name admin --pass …`.
@@ -304,7 +308,7 @@ behoben — bei neuen Modulen beachten):
 - Positionale Platzhalter: `placeholderAt(dialect, pos)` statt mehrfach
   `placeholders(dialect, 1)` in derselben Anweisung.
 
-Vor dem produktiven Einsatz auf dem NAS: `docker compose up` + Smoke-Test
+Vor dem produktiven Einsatz auf dem Laptop: `docker compose up` + Smoke-Test
 (Login, Kunde anlegen, Audit-Eintrag prüfen).
 
 ## 8. Wartung (Plan Kap. 9)
@@ -324,10 +328,10 @@ Vor dem produktiven Einsatz auf dem NAS: `docker compose up` + Smoke-Test
   der quartalsweise Restore-Test ohne Risiko auf der Live-Datenbank.
   Verifiziert am 22.12.2026: Dump (36 KB) → Restore in `handwerkspro_test`
   → `COUNT(*) rechnung = 2` → Test-DB gelöscht.
-- NAS: `BACKUP_DIR` in `.env` auf das Hyper-Backup-Ziel bzw. einen
-  Zweit-NAS-Share zeigen lassen (z. B. `/volume1/backup/handwerkspro`);
-  die Skripte selbst ändern sich nicht. Hyper Backup (Volumes) + Offsite
-  (Synology C2 / zweites NAS) bleiben NAS-Aufgaben.
+- NAS: `BACKUP_DIR` in `.env` auf den NAS-Share zeigen lassen (z. B.
+  `\\nas\backup\handwerkspro`); die Skripte selbst ändern sich nicht.
+  Hyper Backup (Volumes) + Offsite bleiben NAS-Aufgaben. Verfahren und
+  dokumentierter Restore-Test: `docs/VERFAHRENSDOKUMENTATION.md` (Kap. 5).
 
 ## 9. Bekannte Grenzen (bewusst, Prototype-Niveau)
 

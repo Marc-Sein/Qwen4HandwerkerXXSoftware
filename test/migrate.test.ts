@@ -30,6 +30,7 @@ describe("Migration-Runner (Kernel)", () => {
       "0002_kunden_bemerkungen_vip",
       "0003_kunden_nummer",
       "0004_kunden_vuid",
+      "0005_kunden_geo",
     ]);
 
     const zweiter = await runMigrations(db, migrationen);
@@ -42,6 +43,7 @@ describe("Migration-Runner (Kernel)", () => {
       "0002_kunden_bemerkungen_vip",
       "0003_kunden_nummer",
       "0004_kunden_vuid",
+      "0005_kunden_geo",
     ]);
   });
 });

@@ -4,6 +4,39 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [1.0.0] - 2026-12-29
+
+### Geändert
+- **Zielplattform Version 1.0 festgelegt** (Nutzer-Entscheidung 29.12.2026):
+  Laptop betreibt die Software inkl. SQL-Datenbank; NAS ist Dateiablage
+  (Archiv, PDFs, Backups). Plan Kap. 2/6/7 auf Laptop+NAS-Modell umgestellt.
+- **Sprachnotizen-Modul gestrichen** (Nutzer-Entscheidung 29.12.2026):
+  die Honor-Hardware ist noch verschlüsselt; die Sprachnotiz wird
+  nachgeliefert. Ausbau-Plan Phase 4 als gestrichen markiert, Research-Doku
+  (4.1) bleibt als Referenz liegen.
+- **Steuerberater-Modus = WIP für die Zukunft** (Nutzer-Entscheidung
+  29.12.2026): Grundfunktion (Steuerberater-Entwurf aus der E-Mail)
+  bleibt, autonome Versände mit Autonomie-Stufen sind Zukunft.
+
+### Hinzugefügt
+- **Verfahrensdokumentation (GoBD):** `docs/VERFAHRENSDOKUMENTATION.md` —
+  Systembeschreibung, Erfassung/Änderung/Löschung, Audit & Events,
+  IKS-Teile (Vier-Augen-Prüfungen, Plausibilitätsprüfungen,
+  Zwei-Engine-Parität), dokumentiertes Backup-/Restore-Verfahren,
+  Zugriff/Berechtigungen, ehrliche Grenzen. Checkliste „Verfahrensdoku + IKS"
+  damit abgehakt.
+
+### Behoben
+- **Tests grün (222/222):** `test/migrate.test.ts` — Erwartungsliste um
+  `0005_kunden_geo` ergänzt (Kunden-Modul hat 5 Migrationen);
+  `test/email.test.ts` — an die Filter-Kette 29.12.2026 angepasst
+  (`klassifiziereMitKunden` => `klassifiziereMail` mit Whitelist-Argument;
+  Bank/Steuerbuero via `email_buchhaltung_whitelist`; unbekannte Absender
+  => SONSTIGES statt Rueckfall auf KUNDE).
+- **Plan-Korrekturen:** KI-Audit-Log als erledigt nachgetragen
+  (seit 0.19.0 umgesetzt); E-Mail-Phase-Stand korrigiert (Zahlungsmails
+  werden gekennzeichnet, nicht mehr automatisch gebucht).
+
 ## [0.23.0] - 2026-12-29
 
 ### Hinzugefügt
