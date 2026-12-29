@@ -114,7 +114,8 @@ function zeichneBriefkopf(
   }
   const ruleY = kontaktY + (kontakt ? 13 : 5);
   doc.rect(RAND, ruleY, BREITE, 1.6).fill(AKZENT);
-  doc.y = ruleY + 16;
+  // Mehr Luft zwischen Akzentlinie und Dokumenttitel (Nutzer-Wunsch 29.12.2026).
+  doc.y = ruleY + 30;
   doc.fontSize(13).font("Helvetica-Bold").fillColor("#111111");
   doc.text(titel, RAND, doc.y, { width: 260 });
   if (metaZeilen.length > 0) {
