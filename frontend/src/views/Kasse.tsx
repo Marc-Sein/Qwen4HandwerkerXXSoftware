@@ -888,16 +888,49 @@ export default function KasseView({ admin }: AnsichtProps) {
               Freie Position
             </Button>
             <div className="flex-1" />
-            {/* Netto + USt nebeneinander (kleiner); das grosse TOTALE steht
-                nach links gerueckt unter der Summe-Spalte — die Nachkommastellen
-                liegen optisch in der Spalte Summe (Nutzer-Wunsch 29.12.2026). */}
-            <div className="flex items-end gap-4">
-              <div className="text-right text-[13px] leading-8 text-black">
-                Netto {money(netto)} · USt {money(ust)}
-                {ausgabenSumme > 0 ? ` · Ausgaben -${money(ausgabenSumme)}` : ""}
+            {/* Summen-Bereich mit starker Hierarchie (Nutzer-Empfehlung
+                29.12.2026): Netto und USt in dezenter Hellgrau-Schrift mit
+                normaler Staerke, Brutto in warmem Orange, groesser und fett.
+                Trennlinien + mehr Abstand zwischen den Bereichen, keine
+                hellen Hintergrundflaechen. Brutto bleibt unter der Summe-
+                Spalte (mr-10). */}
+            <div className="flex items-stretch gap-5">
+              {ausgabenSumme > 0 ? (
+                <>
+                  <div className="text-right">
+                    <div className="text-[10px] uppercase tracking-wider text-muted">
+                      Ausgaben
+                    </div>
+                    <div className="text-[15px] font-normal tabular-nums text-amber">
+                      -{money(ausgabenSumme)}
+                    </div>
+                  </div>
+                  <div className="w-px self-stretch bg-white/10" aria-hidden="true" />
+                </>
+              ) : null}
+              <div className="text-right">
+                <div className="text-[10px] uppercase tracking-wider text-muted">Netto</div>
+                <div className="text-[15px] font-normal tabular-nums text-[#aab8c8]">
+                  {money(netto)}
+                </div>
               </div>
-              <div className="mr-10 text-[28px] font-semibold leading-8 tabular-nums text-black">
-                {money(brutto)}
+              <div className="w-px self-stretch bg-white/10" aria-hidden="true" />
+              <div className="text-right">
+                <div className="text-[10px] uppercase tracking-wider text-muted">
+                  USt. ({ustStandard} %)
+                </div>
+                <div className="text-[15px] font-normal tabular-nums text-[#aab8c8]">
+                  {money(ust)}
+                </div>
+              </div>
+              <div className="w-px self-stretch bg-white/10" aria-hidden="true" />
+              <div className="mr-10 text-right">
+                <div className="text-[10px] uppercase tracking-wider text-muted">
+                  Gesamt Brutto
+                </div>
+                <div className="text-[28px] font-bold leading-8 tabular-nums text-accent">
+                  {money(brutto)}
+                </div>
               </div>
             </div>
           </div>
