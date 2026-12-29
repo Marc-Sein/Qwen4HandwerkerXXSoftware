@@ -375,8 +375,12 @@ function Shell({
           ))}
         </nav>
         {/* QWen4 unten in der Seitenleiste, direkt ueber dem Strich ueber dem
-            Benutzerblock (Nutzer-Wunsch 29.12.2026). */}
+            Benutzerblock (Nutzer-Wunsch 29.12.2026); Kategorie-Label "Werkzeug"
+            steht darueber (Nutzer-Wunsch 29.12.2026). */}
         <div className="px-3 pb-1.5">
+          <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Werkzeug
+          </p>
           <a
             href={`#${KI_EINTRAG.name}`}
             aria-current={route.name === KI_EINTRAG.name ? "page" : undefined}
@@ -520,6 +524,9 @@ function Shell({
                 </div>
               ))}
               <div className="px-1 pb-1">
+                <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Werkzeug
+                </p>
                 <a
                   href={`#${KI_EINTRAG.name}`}
                   onClick={() => setMenueOffen(false)}
