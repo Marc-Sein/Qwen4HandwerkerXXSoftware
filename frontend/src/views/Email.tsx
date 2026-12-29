@@ -14,6 +14,7 @@ interface MailZeile {
   klassifikation: string;
   routung: string;
   gesperrt: number;
+  erledigt: number;
 }
 
 interface Sendung {
@@ -200,6 +201,11 @@ export default function EmailView(_props: AnsichtProps) {
                               {m.von} · {datum(m.empfangen_am)}
                             </span>
                           </button>
+                          {m.erledigt === 1 && (
+                            <span className="flex-none rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-300">
+                              Erledigt
+                            </span>
+                          )}
                           {m.gesperrt === 1 ? (
                             <span className="flex-none rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-muted">
                               Gesperrt
@@ -402,9 +408,16 @@ function MailDetail({
       ) : (
         <div className="flex flex-col gap-4">
           <div className="rounded-xl border border-line bg-surface-soft p-4">
-            <p className="text-[16px] font-semibold tracking-tight">
-              {String(detail.betreff) || "(ohne Betreff)"}
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-tight">
+                {String(detail.betreff) || "(ohne Betreff)"}
+              </p>
+              {Number(detail.erledigt) === 1 && (
+                <span className="flex-none rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-300">
+                  Erledigt
+                </span>
+              )}
+            </div>
             <p className="mt-1.5 text-[12.5px] text-muted">Von: {String(detail.von)}</p>
             <p className="text-[12.5px] text-muted">Empfangen: {datum(String(detail.empfangen_am))}</p>
           </div>

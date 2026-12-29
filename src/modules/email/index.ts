@@ -20,6 +20,7 @@ import * as email0001 from "./migrations/0001_email.js";
 import * as email0002 from "./migrations/0002_email_kategorien.js";
 import * as email0003 from "./migrations/0003_email_sonstiges.js";
 import * as email0004 from "./migrations/0004_email_gesperrt.js";
+import * as email0005 from "./migrations/0005_email_erledigt.js";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { MailQuelle, MailAbsender, MailAnhang } from "../../kernel/mail/service.js";
 import { imapMailQuelle, smtpAbsender, stubMailQuelle, stubAbsender } from "../../kernel/mail/service.js";
@@ -328,7 +329,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
   // ---- Eingehende Mails ----
   app.get("/api/email", async () => {
     return db.all(
-      `SELECT id, externe_id, von, betreff, empfangen_am, klassifikation, routung, gesperrt
+      `SELECT id, externe_id, von, betreff, empfangen_am, klassifikation, routung, gesperrt, erledigt
        FROM email ORDER BY empfangen_am DESC, id DESC LIMIT 200`,
     );
   });
@@ -339,7 +340,7 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
       return reply.code(400).send({ fehler: "Ungültige ID" });
     }
     const mail = await db.one(
-      `SELECT id, externe_id, von, betreff, empfangen_am, body_text, klassifikation, routung
+      `SELECT id, externe_id, von, betreff, empfangen_am, body_text, klassifikation, routung, gesperrt, erledigt
        FROM email WHERE id = ${placeholders(db.dialect, 1)}`,
       [id],
     );
@@ -448,6 +449,12 @@ export function registerEmailModul(app: FastifyInstance, ctx: ModulKontext): voi
        VALUES (${placeholders(db.dialect, 7)})
        RETURNING id`,
       [mail.id, mail.von, `Re: ${mail.betreff}`, body, "GEPLACED", 0, nowIso()],
+    );
+    // Originalmail als erledigt markieren (Nutzer-Wunsch 29.12.2026):
+    // sie bleibt sichtbar, bekommt aber das gruenes "Erledigt"-Label.
+    await db.run(
+      `UPDATE email SET erledigt = 1 WHERE id = ${placeholderAt(db.dialect, 1)}`,
+      [mail.id],
     );
     await logAudit({
       benutzer: req.benutzer?.name ?? "unbekannt",
@@ -595,6 +602,7 @@ export const emailModul: HandwerkerModul = {
     { name: email0002.name, sql: email0002.sql, sqlite: email0002.sqlite, postgres: email0002.postgres },
     { name: email0003.name, sql: email0003.sql, sqlite: email0003.sqlite, postgres: email0003.postgres },
     { name: email0004.name, sql: email0004.sql },
+    { name: email0005.name, sql: email0005.sql },
   ],
   register: registerEmailModul,
 };
