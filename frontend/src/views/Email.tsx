@@ -1,6 +1,20 @@
-/** E-Mail — Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
+﻿/** E-Mail â€” Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
 import { useEffect, useState } from "react";
-import { Ban, ChevronDown, ChevronUp, Eraser, Inbox, Mail, Pencil, RefreshCw, Send, Trash2 } from "lucide-react";
+import {
+  Ban,
+  ChevronDown,
+  ChevronUp,
+  Eraser,
+  Inbox,
+  Mail,
+  Megaphone,
+  Pencil,
+  ReceiptText,
+  RefreshCw,
+  Send,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { api } from "../api";
 import { datum } from "../format";
 import { Button, Dialog, IconButton, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
@@ -28,10 +42,15 @@ interface Sendung {
   gesendet_am: string | null;
 }
 
-const SPALTEN: Array<{ wert: string; titel: string }> = [
-  { wert: "KUNDE", titel: "Kundenanfragen" },
-  { wert: "BUCHHALTUNG", titel: "Buchhaltung" },
-  { wert: "WERBUNG", titel: "Werbung" },
+/** Alle vier Kategorien als aufklappbare Blocks im Sendungen-Design
+ *  (Nutzer-Wunsch 29.12.2026): gleiches Aussehen und gleiches Verhalten â€”
+ *  Header mit Icon, Name, Zaehler und Chevron; Liste scrollt intern;
+ *  Zeilen mit Pills und Aktions-Knoepfen wie bei den Sendungen. */
+const KATEGORIEN: Array<{ wert: string; titel: string; icon: typeof Inbox }> = [
+  { wert: "KUNDE", titel: "Kundenanfragen", icon: Users },
+  { wert: "BUCHHALTUNG", titel: "Buchhaltung", icon: ReceiptText },
+  { wert: "WERBUNG", titel: "Werbung", icon: Megaphone },
+  { wert: "SONSTIGES", titel: "Sonstiges", icon: Inbox },
 ];
 
 export default function EmailView(_props: AnsichtProps) {
@@ -67,7 +86,8 @@ export default function EmailView(_props: AnsichtProps) {
       .catch(() => setDetail(null));
   }, [detailId]);
 
-  const sonstiges = mails.filter((m) => m.klassifikation.toUpperCase() === "SONSTIGES");
+  // Aufklapp-Zustand pro Kategorie (alles zugeklappt wie bei Sendungen).
+  const [offenKategorien, setOffenKategorien] = useState<Record<string, boolean>>({});
 
   const synchronisieren = async () => {
     setSyncLaeuft(true);
@@ -127,7 +147,7 @@ export default function EmailView(_props: AnsichtProps) {
       setDetailId(null);
       setDetail(null);
       if (gefunden) setEditSendung(gefunden);
-      toast("Antwort-Entwurf angelegt — bitte pruefen und senden.");
+      toast("Antwort-Entwurf angelegt â€” bitte pruefen und senden.");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Antwort-Entwurf fehlgeschlagen.", true);
     }
@@ -151,7 +171,7 @@ export default function EmailView(_props: AnsichtProps) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <span className="flex-1 text-[12.5px] text-muted">
-          Eingehende Mails werden gefiltert: Absender aus dem Kundenstamm landen bei den Kundenanfragen, Promo-Woerter bei der Werbung, Betreff „Rechnung/Buchhaltung/Avis" oder die Buchhaltungs-Whitelist bei der Buchhaltung — alles andere sammelt sich unten in Sonstiges.
+          Eingehende Mails werden gefiltert: Absender aus dem Kundenstamm landen bei den Kundenanfragen, Promo-Woerter bei der Werbung, Betreff â€žRechnung/Buchhaltung/Avis" oder die Buchhaltungs-Whitelist bei der Buchhaltung â€” alles andere sammelt sich unten in Sonstiges.
         </span>
         <Button variante="sekundaer" icon={RefreshCw} lade={syncLaeuft} onClick={synchronisieren}>
           Synchronisieren
@@ -162,99 +182,83 @@ export default function EmailView(_props: AnsichtProps) {
         <Skeleton anzahl={2} hoehe="h-40" />
       ) : (
         <>
-          {/* Obere Haelfte: die drei Filter-Kategorien als grosse Kacheln
-              (Nutzer-Wunsch 29.12.2026). */}
-          <div className="grid gap-3 md:h-[45vh] md:grid-cols-3">
-            {SPALTEN.map((spalte) => {
-              const liste = mails.filter((m) => m.klassifikation.toUpperCase() === spalte.wert);
-              return (
-                <section
-                  key={spalte.wert}
-                  className="flex min-h-40 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card"
-                >
-                  <h2 className="flex items-center gap-2 px-4 pt-4 text-[14px] font-semibold tracking-tight">
-                    <Inbox size={14} className="text-muted" /> {spalte.titel}
+          {/* Alle vier Kategorien als aufklappbare Blocks im Sendungen-
+              Design (Nutzer-Wunsch 29.12.2026): gleiches Aussehen und
+              gleiches Verhalten fuer Kundenanfragen, Buchhaltung,
+              Werbung und Sonstiges. */}
+          {KATEGORIEN.map((kat) => {
+            const liste = mails.filter((m) => m.klassifikation.toUpperCase() === kat.wert);
+            const offen = offenKategorien[kat.wert] ?? false;
+            return (
+              <section key={kat.wert} className="rounded-2xl border border-line bg-surface shadow-card">
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => setOffenKategorien((o) => ({ ...o, [kat.wert]: !o[kat.wert] }))}
+                    aria-expanded={offen}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl px-4 py-3.5 text-left text-[15px] font-semibold tracking-tight os-spring hover:bg-surface-soft"
+                  >
+                    <kat.icon size={14} className="text-muted" /> {kat.titel}
                     <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{liste.length}</span>
-                    {/* Purge-Knopf direkt neben dem Kategorie-Wort: loescht
-                        die komplette Werbung (Nutzer-Wunsch 29.12.2026). */}
-                    {spalte.wert === "WERBUNG" && liste.length > 0 && (
+                    {offen ? (
+                      <ChevronUp size={16} className="ml-auto text-muted" />
+                    ) : (
+                      <ChevronDown size={16} className="ml-auto text-muted" />
+                    )}
+                  </button>
+                  {kat.wert === "WERBUNG" && liste.length > 0 && (
+                    <div className="flex-none pr-3">
                       <Button klein variante="sekundaer" icon={Eraser} onClick={purgeWerbung}>
                         Purge
                       </Button>
-                    )}
-                  </h2>
-                  <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
+                    </div>
+                  )}
+                </div>
+                {offen && (
+                  <div className="max-h-64 overflow-y-auto px-4 pb-3">
                     {liste.length === 0 ? (
-                      <p className="px-1 py-3 text-[12.5px] text-muted">Leer.</p>
+                      <p className="py-2 text-[13px] text-muted">
+                        {kat.wert === "SONSTIGES"
+                          ? "Nichts Unsortiertes â€” jede Mail ist durch einen Filter gegangen."
+                          : "Leer."}
+                      </p>
                     ) : (
-                      liste.map((m) => (
-                        <div
-                          key={m.id}
-                          className={cx(
-                            "flex items-center gap-1 rounded-xl border border-line bg-surface-soft px-3 py-2",
-                            m.gesperrt === 1 && "opacity-60",
-                          )}
-                        >
-                          <button onClick={() => setDetailId(m.id)} className="min-w-0 flex-1 text-left">
-                            <span className="block truncate text-[12.5px] font-semibold">{m.betreff || "(ohne Betreff)"}</span>
-                            <span className="block truncate text-[11.5px] text-muted">
-                              {m.von} · {datum(m.empfangen_am)}
-                            </span>
-                          </button>
-                          {m.erledigt === 1 && (
-                            <span className="flex-none rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-300">
-                              Erledigt
-                            </span>
-                          )}
-                          {m.gesperrt === 1 ? (
-                            <span className="flex-none rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-muted">
-                              Gesperrt
-                            </span>
-                          ) : (
-                            spalte.wert === "WERBUNG" && (
+                      <ul className="divide-y divide-line">
+                        {liste.map((m) => (
+                          <li
+                            key={m.id}
+                            className={cx("flex items-center gap-3 py-2 text-[12.5px]", m.gesperrt === 1 && "opacity-60")}
+                          >
+                            <button onClick={() => setDetailId(m.id)} className="min-w-0 flex-1 truncate text-left">
+                              <span className="font-medium">{m.betreff || "(ohne Betreff)"}</span>
+                              <span className="text-muted"> Â· von {m.von} Â· {datum(m.empfangen_am)}</span>
+                            </button>
+                            {m.erledigt === 1 && (
+                              <span className="flex-none rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-300">
+                                Erledigt
+                              </span>
+                            )}
+                            {m.gesperrt === 1 && (
+                              <span className="flex-none rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+                                Gesperrt
+                              </span>
+                            )}
+                            <IconButton label="Auf Mail antworten" icon={Mail} onClick={() => antwortenMail(m.id)} />
+                            {kat.wert === "WERBUNG" && m.gesperrt !== 1 && (
                               <>
                                 <IconButton label="Mail loeschen" icon={Trash2} onClick={() => deleteMail(m.id)} />
                                 <IconButton label="Als Spam sperren" icon={Ban} onClick={() => spamMail(m.id)} />
                               </>
-                            )
-                          )}
-                        </div>
-                      ))
+                            )}
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
-                </section>
-              );
-            })}
-          </div>
-
-          {/* Untere Flaeche: alles, was durch keine der Filter sortiert wurde.
-              Groesser (Nutzer-Wunsch 29.12.2026) und eigene Scrollflaeche. */}
-          <section className="flex min-h-[32vh] flex-col rounded-2xl border border-line bg-surface shadow-card">
-            <h2 className="flex items-center gap-2 px-4 pt-4 text-[15px] font-semibold tracking-tight">
-              <Inbox size={14} className="text-muted" /> Sonstiges
-              <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{sonstiges.length}</span>
-            </h2>
-            <div className="mx-4 mb-4 max-h-[42vh] flex-1 overflow-y-auto rounded-xl border border-line bg-surface-soft/40 p-3">
-              <div className="flex flex-wrap gap-2">
-              {sonstiges.length === 0 ? (
-                <p className="text-[13px] text-muted">Nichts Unsortiertes — jede Mail ist durch einen Filter gegangen.</p>
-              ) : (
-                sonstiges.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setDetailId(m.id)}
-                    className="max-w-full rounded-xl border border-line bg-surface-soft px-3 py-2 text-left hover:bg-bg-soft"
-                  >
-                    <span className="block truncate text-[12.5px] font-semibold">{m.betreff || "(ohne Betreff)"}</span>
-                    <span className="block truncate text-[11.5px] text-muted">
-                      {m.von} · {datum(m.empfangen_am)}
-                    </span>
-                  </button>
-                ))
-              )}
-              </div>
-            </div>
-          </section>
+                )}
+              </section>
+            );
+          })}
         </>
       )}
 
@@ -285,7 +289,7 @@ export default function EmailView(_props: AnsichtProps) {
                 <li key={s.id} className="flex items-center gap-3 py-2 text-[12.5px]">
                   <span className="min-w-0 flex-1 truncate">
                     <span className="font-medium">{s.betreff}</span>
-                    <span className="text-muted"> · an {s.an}</span>
+                    <span className="text-muted"> Â· an {s.an}</span>
                   </span>
                   <StatusPill status={s.status} />
                   <span className="text-muted">Versuche {s.versuche}</span>
@@ -369,7 +373,7 @@ function SendungEditDialog({
   return (
     <Dialog offen onSchliessen={onSchliessen} titel="Entwurf bearbeiten" breite="sm:max-w-xl">
       <div className="flex flex-col gap-3">
-        <Feld label="Empfänger">
+        <Feld label="EmpfÃ¤nger">
           <input className={eingabeKlasse} value={an} onChange={(e) => setAn(e.target.value)} />
         </Feld>
         <Feld label="Betreff">
@@ -388,7 +392,7 @@ function SendungEditDialog({
 }
 
 /** Mail-Detail-Dialog: gross und menschlich lesbar (Nutzer-Wunsch
- *  29.12.2026) — Kopf-Block, voller Text, grosser Antworten-Knopf. */
+ *  29.12.2026) â€” Kopf-Block, voller Text, grosser Antworten-Knopf. */
 function MailDetail({
   id,
   detail,
