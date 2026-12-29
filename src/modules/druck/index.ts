@@ -845,13 +845,15 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   );
   const kassenSeriennummer = (await holeEinstellung(db, "kasse_seriennummer")).trim();
 
+  // Reihenfolge (Nutzer-Wunsch 29.12.2026): Signatur und TSE-Seriennummer
+  // direkt unter dem Blocktitel, dann Transaktionsnummer/Signaturzaehler.
   const tseZeilen = [
+    tse?.signatur ? `Signatur: ${tse.signatur.slice(0, 32)}…` : "Signatur: (ausstehend)",
+    tse?.tse_seriennummer ? `TSE-Seriennummer: ${tse.tse_seriennummer}` : "",
     tse?.transaktionsnummer
       ? `Transaktionsnummer: ${tse.transaktionsnummer}`
       : "Transaktionsnummer: (offen)",
     tse?.signatur_zahler ? `Signaturzähler: ${tse.signatur_zahler}` : "",
-    tse?.signatur ? `Signatur: ${tse.signatur.slice(0, 32)}…` : "Signatur: (ausstehend)",
-    tse?.tse_seriennummer ? `TSE-Seriennummer: ${tse.tse_seriennummer}` : "",
     kassenSeriennummer ? `Kassensystem-Seriennummer: ${kassenSeriennummer}` : "",
     tse?.tse_anbieter ? `TSE: ${tse.tse_anbieter}` : "",
   ].filter((z) => z.length > 0);
