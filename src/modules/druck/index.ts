@@ -229,7 +229,7 @@ function zeichneFusszeile(
   doc.fillColor("#111111");
   for (let i = 0; i < 5; i++) zeichneStern(doc, RAND + 4 + i * 10, sterCy, 4);
   doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
-  doc.text("sind kostenlos", RAND + 4 + 5 * 10 + 3, sterCy - 4, { width: 160, align: "left" });
+  doc.text("sind kostenlos.", RAND + 4 + 5 * 10 + 3, sterCy - 4, { width: 160, align: "left" });
   doc.strokeColor(AKZENT).lineWidth(1);
   doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
   doc.strokeColor("#000000");
