@@ -460,38 +460,33 @@ function Shell({
           <div className={cx("flex items-center gap-1.5 px-1", sidebarKlein && "justify-center px-0")}>
             <Avatar name={benutzer.name} />
             {!sidebarKlein && (
-              <>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-semibold">{benutzer.name}</p>
-                  <p className="text-[11px] text-muted">{rolleLabel(benutzer.rolle)}</p>
-                </div>
-                <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
-                <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
-                <a
-                  href="#einstellungen"
-                  aria-label="Einstellungen"
-                  title="Einstellungen"
-                  className={cx(
-                    "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
-                    route.name === "einstellungen"
-                      ? "bg-accent-soft text-accent-ink shadow-[0_0_16px_-4px_rgb(255_159_10/0.7)]"
-                      : "text-muted hover:bg-surface-soft hover:text-ink",
-                  )}
-                >
-                  <Settings size={17} />
-                </a>
-              </>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold">{benutzer.name}</p>
+                <p className="text-[11px] text-muted">{rolleLabel(benutzer.rolle)}</p>
+              </div>
             )}
           </div>
+          {/* Alle vier Symbole als Icons, nebeneinander, ganz unten — keine
+              Ueberlappung mehr mit dem Namen (Nutzer-Bug 29.12.2026). */}
           {!sidebarKlein && (
-            <button
-              type="button"
-              onClick={() => setDetailsOffen(true)}
-              className="mt-1.5 flex w-full items-center gap-2 rounded-full px-2.5 py-1.5 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
-            >
-              <Info size={15} />
-              Details
-            </button>
+            <div className="mt-2 flex items-center justify-evenly gap-1 px-1">
+              <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
+              <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
+              <a
+                href="#einstellungen"
+                aria-label="Einstellungen"
+                title="Einstellungen"
+                className={cx(
+                  "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
+                  route.name === "einstellungen"
+                    ? "bg-accent-soft text-accent-ink shadow-[0_0_16px_-4px_rgb(255_159_10/0.7)]"
+                    : "text-muted hover:bg-surface-soft hover:text-ink",
+                )}
+              >
+                <Settings size={17} />
+              </a>
+              <IconButton label="Details" icon={Info} onClick={() => setDetailsOffen(true)} />
+            </div>
           )}
         </div>
       </aside>
@@ -616,11 +611,23 @@ function Shell({
                   <p className="flex-1 text-[12px] text-muted">
                     {benutzer.name} · {rolleLabel(benutzer.rolle)}
                   </p>
+                </div>
+                {/* Alle vier Symbole als Icons, nebeneinander, ganz unten. */}
+                <div className="mt-2 flex items-center justify-evenly gap-1 px-2">
+                  <IconButton
+                    label="Suchen (Strg+K)"
+                    icon={Search}
+                    onClick={() => {
+                      setMenueOffen(false);
+                      setSucheOffen(true);
+                    }}
+                  />
                   <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
                   <a
                     href="#einstellungen"
                     onClick={() => setMenueOffen(false)}
                     aria-label="Einstellungen"
+                    title="Einstellungen"
                     className={cx(
                       "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
                       route.name === "einstellungen"
@@ -630,18 +637,15 @@ function Shell({
                   >
                     <Settings size={17} />
                   </a>
+                  <IconButton
+                    label="Details"
+                    icon={Info}
+                    onClick={() => {
+                      setMenueOffen(false);
+                      setDetailsOffen(true);
+                    }}
+                  />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenueOffen(false);
-                    setDetailsOffen(true);
-                  }}
-                  className="mt-1.5 flex w-full items-center gap-2 rounded-full px-2.5 py-1.5 text-[13px] font-medium os-spring text-muted hover:bg-surface-soft hover:text-ink"
-                >
-                  <Info size={15} />
-                  Details
-                </button>
               </div>
             </div>
           </div>
