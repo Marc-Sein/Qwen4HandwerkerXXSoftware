@@ -130,6 +130,12 @@ function ZahlFeld({
   );
 }
 
+/** Zeile gilt als befuellt, sobald irgend ein Feld Inhalt hat — dann wird
+ *  die gesamte Schrift der Zeile schwarz (Nutzer-Wunsch 29.12.2026). */
+function befuellt(p: Position): boolean {
+  return p.bezeichnung.trim() !== "" || p.menge !== 1 || p.einzelpreis !== 0;
+}
+
 function istVerkaufsZeile(p: Position): boolean {
   return p.modus === "verkauf" || p.modus === "ruecknahme";
 }
@@ -740,7 +746,11 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </thead>
                 <tbody>
                   {positionen.map((p, i) => (
-                    <tr key={i} className="border-b border-white/5 last:border-0">
+                    <tr
+                      key={i}
+                      data-befuellt={befuellt(p) ? "1" : undefined}
+                      className="border-b border-white/5 last:border-0"
+                    >
                       <td className="px-1 py-1">
                         <button
                           type="button"
@@ -882,11 +892,11 @@ export default function KasseView({ admin }: AnsichtProps) {
                 nach links gerueckt unter der Summe-Spalte — die Nachkommastellen
                 liegen optisch in der Spalte Summe (Nutzer-Wunsch 29.12.2026). */}
             <div className="flex items-end gap-4">
-              <div className="text-right text-[13px] leading-8 text-muted">
+              <div className="text-right text-[13px] leading-8 text-black">
                 Netto {money(netto)} · USt {money(ust)}
                 {ausgabenSumme > 0 ? ` · Ausgaben -${money(ausgabenSumme)}` : ""}
               </div>
-              <div className="mr-10 text-[28px] font-semibold leading-8 tabular-nums">
+              <div className="mr-10 text-[28px] font-semibold leading-8 tabular-nums text-black">
                 {money(brutto)}
               </div>
             </div>
