@@ -206,7 +206,6 @@ function zeichneStern(
   for (const [x, y] of punkte.slice(1)) doc.lineTo(x, y);
   doc.closePath();
   doc.fill();
-  doc.stroke();
 }
 
 /** Fuszeile: Akzentlinie + zentrierte Firmen-/Kontaktzeile + uebergebene
@@ -228,10 +227,13 @@ function zeichneFusszeile(
   doc.fontSize(7.5).font("Helvetica");
   const gruppeBreite = 50 + doc.widthOfString("sind kostenlos.");
   const startX = RAND + (BREITE - gruppeBreite) / 2;
-  // Weisse Fuellung braucht schwarze Umrandung, sonst Weiss auf Weiss.
-  doc.fillColor("#FFFFFF").strokeColor("#111111").lineWidth(1);
+  // Outline-Sterne aus zwei Fuellungen: dunkler Stern, weisser Innenstern.
+  // (fill()+stroke() verschluckt den Pfad in dieser pdfkit-Kombination.)
+  doc.fillColor("#111111");
   for (let i = 0; i < 5; i++) zeichneStern(doc, startX + 4 + i * 10, sterCy, 4);
-  doc.fontSize(7.5).font("Helvetica").fillColor("#666666").strokeColor("#000000");
+  doc.fillColor("#FFFFFF");
+  for (let i = 0; i < 5; i++) zeichneStern(doc, startX + 4 + i * 10, sterCy, 2.7);
+  doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
   doc.text("sind kostenlos.", startX + 50, sterCy - 4, { width: 160, align: "left" });
   doc.strokeColor(AKZENT).lineWidth(1);
   doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
