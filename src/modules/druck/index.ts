@@ -459,8 +459,9 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   if (kunde.nummer) {
     doc.text(`Kundennummer: ${String(kunde.nummer)}`, infoX, infoY + 42, { width: 195 });
   }
-  // Rechnungsteil (Betreff usw.) locker 2-3 cm tiefer als bisher.
-  doc.y = infoY + 80 + 25 * mm;
+  // Rechnungsteil um zwei Zeilen nach oben geschoben (Nutzer-Wunsch
+  // 29.12.2026); der Abstand Betreff-zu-Anrede bleibt unten zwei Zeilen.
+  doc.y = infoY + 80 + 25 * mm - 24;
 
   // Betreff unter dem Anschriftfeld
   const betreff = posten[0]?.beschreibung
