@@ -8,12 +8,12 @@ import { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
   Banknote,
+  Bitcoin,
   CalendarDays,
   CreditCard,
   Download,
   Landmark,
   Plus,
-  ReceiptText,
   Search,
   ShoppingCart,
   Undo2,
@@ -558,14 +558,30 @@ export default function KasseView({ admin }: AnsichtProps) {
         Kasse ohne Signatur. Betraege werden inklusive USt (brutto) eingegeben — Netto und USt rechnet
         die Kasse automatisch daraus. Rechnung: Nummer einfach in das Bezeichnungsfeld tippen.
       </p>
+      {/* Kunde-Auswahl ganz links (gleiche Breite wie die oberen Knuepfe,
+          Nutzer-Wunsch 29.12.2026), daneben die Administrations-Knuepfe —
+          alle in gleicher Farbe. */}
       <div className="flex flex-wrap items-center justify-start gap-2">
+        <select
+          aria-label="Kunde"
+          className="h-10 w-[8.75rem] rounded-xl border border-white/10 bg-surface-soft px-2 text-sm text-ink os-spring focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+          value={kundeId ?? ""}
+          onChange={(e) => setKundeId(e.target.value ? Number(e.target.value) : null)}
+        >
+          <option value="">Ohne Kunden (Anonym)</option>
+          {kunden.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.name}
+            </option>
+          ))}
+        </select>
         {admin && (
           <Button icon={Landmark} onClick={() => setKassensturzOffen(true)} variante="sekundaer">
             Kassensturz
           </Button>
         )}
         {admin && (
-          <Button icon={CalendarDays} onClick={() => setMonatsOffen(true)}>
+          <Button icon={CalendarDays} onClick={() => setMonatsOffen(true)} variante="sekundaer">
             Monatsende
           </Button>
         )}
@@ -756,24 +772,14 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
           </div>
 
-          {/* Abschluss: Kassieren ganz links, Kunde daneben (gleich gross),
-              TSE-Status ganz rechts als kurzer Farb-Balken */}
+          {/* Abschluss: Kassieren ganz links — doppelt so breit, Geldschein-Symbol
+              davor, Bitcoin-Symbol dahinter (Nutzer-Wunsch 29.12.2026).
+              TSE-Status ganz rechts als zwei eckige Farb-Balken. */}
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button icon={ReceiptText} onClick={abschlussOeffnen} lade={lade}>
+            <Button icon={Banknote} onClick={abschlussOeffnen} lade={lade} className="w-[15.5rem]">
               Kassieren
+              <Bitcoin size={16} />
             </Button>
-            <select
-              className="h-10 w-[7.5rem] rounded-xl border border-white/10 bg-surface-soft px-2 text-sm text-ink os-spring focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
-              value={kundeId ?? ""}
-              onChange={(e) => setKundeId(e.target.value ? Number(e.target.value) : null)}
-            >
-              <option value="">Ohne Kunden (Anonym)</option>
-              {kunden.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                </option>
-              ))}
-            </select>
             <div className="flex-1" />
             {tse && (
               <div className="flex items-center gap-2">
