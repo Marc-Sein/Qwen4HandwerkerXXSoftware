@@ -4,7 +4,7 @@
  *  gleichzeitig regeln; negatives Total = Rueckerstattung an den Kunden.
  *  Rechnungsnummern lassen sich direkt in das Bezeichnungs-Feld tippen
  *  (Suche ueber alle Kunden). Kassensturz bleibt eigener Dialog. */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BarChart3,
   Banknote,
@@ -228,12 +228,12 @@ function monatLabel(monat: string): string {
 /** Zahlungsart wird im Abschluss-Popup gewaehlt (Bar/EC, Nutzer-Wunsch
  *  29.12.2026) — keine Vorauswahl mehr in der Maske. */
 
-/** PDF-Endpunkt als Blob-URL laden — damit der Beleg im iframe des Bon-Dialogs
- *  rendert (Nutzer-Wunsch 29.12.2026: Kunde kann ihn am Bildschirm abfotografieren). */
-async function ladeBlobUrl(url: string): Promise<string> {
+/** PDF-Endpunkt als Bytes laden — PDF.js rendert sie im Bon-Dialog auf ein
+ *  Canvas (reine Render-Schicht; das Backend-PDF bleibt die einzige
+ *  Dokumentenquelle fuer Drucken und E-Mail). */
+async function ladePdfBytes(url: string): Promise<Uint8Array> {
   const b64 = await ladeBase64(url);
-  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  return URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
 export default function KasseView({ admin }: AnsichtProps) {
@@ -241,37 +241,89 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   const [positionen, setPositionen] = useState<Position[]>(leerZeilen);
   const [abschlussOffen, setAbschlussOffen] = useState(false);
-  /** Kassenbon-Dialog nach dem Kassieren: Vorgang-Id + dessen PDF als
-   *  Blob-URL + E-Mail-Eingabe (Nutzer-Wunsch 29.12.2026). */
+  /** Kassenbon-Dialog nach dem Kassieren: Vorgang-Id + dessen PDF-Bytes +
+   *  E-Mail-Eingabe (Nutzer-Wunsch 29.12.2026). */
   const [bonVorgang, setBonVorgang] = useState<number | null>(null);
-  const [bonPdfUrl, setBonPdfUrl] = useState<string | null>(null);
+  const [bonPdfBytes, setBonPdfBytes] = useState<Uint8Array | null>(null);
+  const bonCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bonBoxRef = useRef<HTMLDivElement | null>(null);
   const [bonMailOffen, setBonMailOffen] = useState(false);
   const [bonMailAn, setBonMailAn] = useState("");
   const [bonMailLade, setBonMailLade] = useState(false);
   const [bonDruckLade, setBonDruckLade] = useState(false);
 
-  /** Beim Oeffnen des Bon-Dialogs das Beleg-PDF des Vorgangs als Blob-URL laden;
-   *  beim Schliessen wird sie wieder freigegeben. */
+  /** Beim Oeffnen des Bon-Dialogs die Beleg-PDF-Bytes des Vorgangs laden;
+   *  PDF.js macht daraus das Bild im Dialog (eine Dokumentenquelle). */
   useEffect(() => {
     if (bonVorgang === null) return;
-    let url: string | null = null;
     let cancelled = false;
-    ladeBlobUrl(`/api/druck/kasse/${bonVorgang}/pdf`)
-      .then((u) => {
-        if (cancelled) {
-          URL.revokeObjectURL(u);
-          return;
-        }
-        url = u;
-        setBonPdfUrl(u);
+    ladePdfBytes(`/api/druck/kasse/${bonVorgang}/pdf`)
+      .then((bytes) => {
+        if (cancelled) return;
+        setBonPdfBytes(bytes);
       })
       .catch(() => toast("Kassenbeleg konnte nicht geladen werden.", true));
     return () => {
       cancelled = true;
-      if (url !== null) URL.revokeObjectURL(url);
-      setBonPdfUrl(null);
+      setBonPdfBytes(null);
     };
   }, [bonVorgang]);
+
+  /** Beleg per PDF.js auf ein Canvas rendern (Berater-Empfehlung 29.12.2026:
+   *  kein nativer PDFium-Viewer, keine grauen Balken). proportional in den
+   *  Container einpassen und zentrieren; devicePixelRatio fuer scharfe Pixels
+   *  auf hochauflösenden Bildschirmen; bei Fenster-Groessen-Aenderung neu
+   *  rendern. */
+  useEffect(() => {
+    const canvas = bonCanvasRef.current;
+    const box = bonBoxRef.current;
+    if (canvas === null || box === null || bonPdfBytes === null) return;
+    let cancelled = false;
+    let renderTask: { cancel: () => void; promise: Promise<void> } | null = null;
+    const zeichne = async () => {
+      renderTask?.cancel();
+      const pdfjs = await import("pdfjs-dist");
+      if (pdfjs.GlobalWorkerOptions.workerSrc === "") {
+        const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      }
+      const task = pdfjs.getDocument({ data: bonPdfBytes.slice() });
+      const doc = await task.promise;
+      if (cancelled) {
+        await task.destroy();
+        return;
+      }
+      const page = await doc.getPage(1);
+      if (cancelled) {
+        await task.destroy();
+        return;
+      }
+      const einheiten = page.getViewport({ scale: 1 });
+      const dpr = window.devicePixelRatio || 1;
+      const cssScale = Math.min(
+        box.clientWidth / einheiten.width,
+        box.clientHeight / einheiten.height,
+      );
+      const viewport = page.getViewport({ scale: cssScale * dpr });
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      canvas.style.width = `${Math.round(viewport.width / dpr)}px`;
+      canvas.style.height = `${Math.round(viewport.height / dpr)}px`;
+      renderTask = page.render({ canvas, viewport });
+      await renderTask.promise;
+      await task.destroy();
+    };
+    const onGroesseAendern = () => {
+      void zeichne();
+    };
+    window.addEventListener("resize", onGroesseAendern);
+    void zeichne();
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", onGroesseAendern);
+      renderTask?.cancel();
+    };
+  }, [bonPdfBytes]);
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
   // Kunden-Auswahl als Suchfeld (Nutzer-Wunsch 29.12.2026): zeigt standardmaessig
@@ -1361,19 +1413,19 @@ export default function KasseView({ admin }: AnsichtProps) {
       >
         {bonVorgang !== null && (
           <div className="flex flex-col gap-3">
-            {bonPdfUrl ? (
-              /* Viewer-Chrome (Werkzeugleiste + Miniatur-Spalte) abschalten und
-                 den iframe im A4-Seitenverhältnis (0,707) halten: der Viewer
-                 zoomt beim Öffnen auf "Seite einpassen", dadurch füllt das
-                 Blatt den iframe exakt randlos — keine Viewer-Restaende, ein
-                 sauberes Foto-Objekt fuer den Kunden (Nutzer-Wunsch 29.12.2026). */
-              <iframe
-                title="Kassenbeleg"
-                src={`${bonPdfUrl}#toolbar=0&navpanes=0`}
-                className="mx-auto h-[75vh] w-[53vh] rounded-xl border border-white/10 bg-white"
-              />
+            {bonPdfBytes !== null ? (
+              /* PDF.js rendert das Original-PDF auf ein Canvas — proportional
+                 eingepasst und zentriert, ohne Viewer-Chrome; der Kunde kann
+                 den Beleg am Bildschirm abfotografieren (Nutzer-Wunsch
+                 29.12.2026 + Berater-Empfehlung). */
+              <div
+                ref={bonBoxRef}
+                className="flex h-[70vh] w-full items-center justify-center overflow-hidden rounded-xl bg-surface-soft"
+              >
+                <canvas ref={bonCanvasRef} className="rounded-xl bg-white shadow-lg" />
+              </div>
             ) : (
-              <div className="flex h-[75vh] items-center justify-center rounded-xl border border-white/10 bg-surface-soft text-[13px] text-muted">
+              <div className="flex h-[70vh] items-center justify-center rounded-xl border border-white/10 bg-surface-soft text-[13px] text-muted">
                 Kassenbeleg wird geladen ...
               </div>
             )}
