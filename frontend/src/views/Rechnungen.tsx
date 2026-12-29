@@ -784,11 +784,13 @@ function RechnungsEditor({
                   Wunsch 29.12.2026). */}
               <th className="w-[74px] text-left font-medium" />
               <th className="py-1.5 text-left font-medium">Leistung</th>
-              <th className="w-[64px] text-right font-medium">Menge</th>
-              <th className="w-[92px] text-right font-medium">Einzelpreis</th>
+              {/* Zahlen in Menge / Einzelpreis / USt zentriert in der
+                  Spalte (Nutzer-Wunsch 29.12.2026). */}
+              <th className="w-[64px] text-center font-medium">Menge</th>
+              <th className="w-[92px] text-center font-medium">Einzelpreis</th>
               {/* Kopf ohne Prozentzeichen; das % steht pro Zeile hinter
                   dem Wert (Nutzer-Wunsch 29.12.2026). */}
-              <th className="w-[56px] text-right font-medium">USt</th>
+              <th className="w-[56px] text-center font-medium">USt</th>
               {/* Spaltenname wie im PDF-Output (Nutzer-Wunsch 29.12.2026). */}
               <th className="w-[92px] text-right font-medium">Summe</th>
               <th className="w-[30px]" />
@@ -839,7 +841,7 @@ function RechnungsEditor({
                 </td>
                 <td className="py-1">
                   <input
-                    className="w-full bg-transparent text-right text-[12.5px] outline-none"
+                    className="w-full bg-transparent text-center text-[12.5px] outline-none"
                     inputMode="decimal"
                     placeholder={p.posArt === "ARBEIT" ? "0,00" : ""}
                     value={p.menge}
@@ -852,7 +854,7 @@ function RechnungsEditor({
                     USt-Faktor (Nutzer-Wunsch 29.12.2026). */}
                 <td className="py-1">
                   <input
-                    className="w-full bg-transparent text-right text-[12.5px] outline-none"
+                    className="w-full bg-transparent text-center text-[12.5px] outline-none"
                     inputMode="decimal"
                     placeholder="0,00"
                     value={
@@ -874,9 +876,9 @@ function RechnungsEditor({
                 </td>
                 <td className="py-1">
                   {/* Prozentzeichen pro Zeile direkt hinter dem Wert. */}
-                  <span className="flex items-center justify-end gap-0.5">
+                  <span className="flex items-center justify-center gap-0.5">
                     <input
-                      className="w-full bg-transparent text-right text-[12.5px] outline-none"
+                      className="w-full bg-transparent text-center text-[12.5px] outline-none"
                       inputMode="numeric"
                       value={p.ustSatz}
                       disabled={!schreibbar}
