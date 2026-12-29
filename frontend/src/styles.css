@@ -231,6 +231,15 @@ tr[data-befuellt="1"] input::placeholder {
   color: #000;
 }
 
+/* Der Hintergrund der ausgefuellten Felder aendert sich mit: dunkles,
+   entsaeftigtes Graublau (#AAB8C8) statt des dunklen Eingabe-Hintergrunds —
+   schwarze Schrift bleibt gut lesbar, keine blendenden weissen Flaechen,
+   leer vs. ausgefuellt klar unterscheidbar, dunkles Design bleibt erhalten
+   (Nutzer-Vorschlag 29.12.2026). */
+tr[data-befuellt="1"] input {
+  background: #aab8c8;
+}
+
 /* Schwebende Feld-Beschriftung: Caption innen im Feld, hebt sich beim Tippen/Fokus an die Kante */
 .feld { position: relative; }
 .feld > .feld-label {
