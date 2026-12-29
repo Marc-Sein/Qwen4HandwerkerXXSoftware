@@ -1363,11 +1363,13 @@ export default function KasseView({ admin }: AnsichtProps) {
           <div className="flex flex-col gap-3">
             {bonPdfUrl ? (
               /* Viewer-Chrome (Werkzeugleiste + Miniatur-Spalte) abschalten und
-                 die Seite auf Breite zoomen — nur EIN lesbares Blatt, das der
-                 Kunde abfotografieren kann (Nutzer-Wunsch 29.12.2026). */
+                 die Seite auf ~92 % der Originalgroesse zoomen: A4 ist 794 px
+                 breit (96 dpi), der Dialog-Inhalt ~728 px — dadurch füllt die
+                 Seite den iframe randlos und es gibt keine Viewer-Restaende
+                 (Nutzer-Wunsch 29.12.2026). */
               <iframe
                 title="Kassenbeleg"
-                src={`${bonPdfUrl}#toolbar=0&navpanes=0&zoom=page-width`}
+                src={`${bonPdfUrl}#toolbar=0&navpanes=0&zoom=92`}
                 className="h-[70vh] w-full rounded-xl border border-white/10 bg-white"
               />
             ) : (
