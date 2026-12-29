@@ -468,7 +468,9 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
     : `Rechnung Nr. ${nummerText}`;
   doc.fontSize(10.5).font("Helvetica-Bold");
   doc.text(betreff, 25 * mm, doc.y, { width: SEITE_BREITE - 45 * mm });
-  doc.y += 10;
+  // Zwei Zeilen Abstand zwischen Betreff und Anrede (Nutzer-Wunsch
+  // 29.12.2026).
+  doc.y += 24;
 
   // ---- Brieftext: der Geschäftsbrief, den der Nutzer geschrieben hat ----
   const briefHtml = String(rechnung.brief ?? "");
