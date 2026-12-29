@@ -352,27 +352,29 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   const nummerText = String(rechnung.nummer ?? `ENTWURF-${rechnung.id}`);
   zeichneBriefkopf(doc, firma, "Rechnung");
 
-  // Empfaenger links groesser; Info-Block rechts buendig am Rand,
-  // linksbuedig, auf derselben Hoehe (Nutzer-Wunsch 29.12.2026).
+  // Empfaenger-Block groesser und tiefer angesetzt, damit er in das
+  // Fensterbriefumschlag-Fenster passt; Info-Block rechts am Rand auf
+  // gleicher Hoehe; Rechnungsteil 2-3 cm tiefer (Nutzer-Wunsch).
   const feldX = 20 * mm;
   const infoX = 350;
-  const infoY = doc.y;
+  const infoY = Math.max(doc.y, 52 * mm);
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
-  doc.font("Helvetica-Bold").fontSize(12);
+  doc.font("Helvetica-Bold").fontSize(13);
   doc.text(kundeName, feldX, infoY, { width: 150 * mm });
-  doc.font("Helvetica").fontSize(10.5);
-  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 15, { width: 150 * mm });
-  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 28, { width: 150 * mm });
+  doc.font("Helvetica").fontSize(11.5);
+  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 17, { width: 150 * mm });
+  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 32, { width: 150 * mm });
   doc.fontSize(9.5).font("Helvetica");
   doc.text(`Rechnungsnr.: ${nummerText}`, infoX, infoY, { width: 195 });
-  doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, infoX, infoY + 13, { width: 195 });
+  doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, infoX, infoY + 14, { width: 195 });
   if (String(rechnung.leistung_datum ?? "").trim()) {
-    doc.text(`Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum))}`, infoX, infoY + 26, { width: 195 });
+    doc.text(`Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum))}`, infoX, infoY + 28, { width: 195 });
   }
   if (kunde.nummer) {
-    doc.text(`Kundennummer: ${String(kunde.nummer)}`, infoX, infoY + 39, { width: 195 });
+    doc.text(`Kundennummer: ${String(kunde.nummer)}`, infoX, infoY + 42, { width: 195 });
   }
-  doc.y = infoY + 66;
+  // Rechnungsteil (Betreff usw.) locker 2-3 cm tiefer als bisher.
+  doc.y = infoY + 66 + 25 * mm;
 
   // Betreff unter dem Anschriftfeld
   const betreff = posten[0]?.beschreibung
@@ -532,29 +534,30 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   // am Rand, linksbuedig (Nutzer-Wunsch 29.12.2026).
   zeichneBriefkopf(doc, firma, "Gutschrift");
 
-  // Empfaenger links groesser; Info-Block rechts buendig am Rand.
+  // Empfaenger-Block groesser und tiefer (Fensterumschlag); Info-Block
+  // rechts am Rand auf gleicher Hoehe; Rechnungsteil tiefer.
   const feldX = 20 * mm;
   const infoX = 350;
-  const infoY = doc.y;
+  const infoY = Math.max(doc.y, 52 * mm);
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
-  doc.font("Helvetica-Bold").fontSize(12);
+  doc.font("Helvetica-Bold").fontSize(13);
   doc.text(kundeName, feldX, infoY, { width: 150 * mm });
-  doc.font("Helvetica").fontSize(10.5);
-  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 15, { width: 150 * mm });
-  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 28, { width: 150 * mm });
+  doc.font("Helvetica").fontSize(11.5);
+  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 17, { width: 150 * mm });
+  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 32, { width: 150 * mm });
   doc.fontSize(9.5).font("Helvetica");
   doc.text(`Gutschrift-Nr.: ${String(gutschrift.nummer ?? `ENTWURF-${gutschrift.id}`)}`, infoX, infoY, { width: 195 });
-  doc.text(`Gutschrift-Datum: ${isoZuDe(String(gutschrift.datum))}`, infoX, infoY + 13, { width: 195 });
+  doc.text(`Gutschrift-Datum: ${isoZuDe(String(gutschrift.datum))}`, infoX, infoY + 14, { width: 195 });
   doc.text(
     `Ursprungsrechnung: ${String(gutschrift.ursprungs_nummer ?? "")} vom ${isoZuDe(String(gutschrift.ursprungs_datum ?? ""))}`,
     infoX,
-    infoY + 26,
+    infoY + 28,
     { width: 195 },
   );
-  doc.text(`Art: ${String(gutschrift.art === "VOLL" ? "Voll-Gutschrift (Storno)" : "Teil-Gutschrift")}`, infoX, infoY + 39, {
+  doc.text(`Art: ${String(gutschrift.art === "VOLL" ? "Voll-Gutschrift (Storno)" : "Teil-Gutschrift")}`, infoX, infoY + 42, {
     width: 195,
   });
-  doc.y = infoY + 66;
+  doc.y = infoY + 66 + 25 * mm;
 
   // Betreff.
   doc.fontSize(10.5).font("Helvetica-Bold");
