@@ -170,7 +170,8 @@ function zeichneSummenblock(
   doc.fontSize(9).font("Helvetica").fillColor("#333333");
   let y = yBasis;
   if (opts.ust !== null) {
-    doc.text("Umsatzsteuer:", LABEL_RECHTS - 100, y, { width: 100, align: "right" });
+    // Drei-Buchstaben-Kuerzel (Nutzer-Wunsch 29.12.2026).
+    doc.text("USt:", LABEL_RECHTS - 100, y, { width: 100, align: "right" });
     doc.text(`${deZahl(opts.ust)} ${opts.waehrung}`, LABEL_RECHTS + 5, y, {
       width: RECHT - LABEL_RECHTS - 5,
       align: "right",
