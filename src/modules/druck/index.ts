@@ -165,13 +165,10 @@ function zeichneSummenblock(
   doc.strokeColor("#999999").lineWidth(0.5);
   doc.moveTo(LABEL_RECHTS - 100, yBasis - 7).lineTo(RECHT, yBasis - 7).stroke();
   doc.strokeColor("#000000");
+  // Reihenfolge (Nutzer-Wunsch 29.12.2026): Strich, Umsatzsteuer, Netto,
+  // eine Zeile Abstand, dann der Gesamtbetrag.
   doc.fontSize(9).font("Helvetica").fillColor("#333333");
-  doc.text("Netto:", LABEL_RECHTS - 100, yBasis, { width: 100, align: "right" });
-  doc.text(`${deZahl(opts.netto)} ${opts.waehrung}`, LABEL_RECHTS + 5, yBasis, {
-    width: RECHT - LABEL_RECHTS - 5,
-    align: "right",
-  });
-  let y = yBasis + 12;
+  let y = yBasis;
   if (opts.ust !== null) {
     doc.text("Umsatzsteuer:", LABEL_RECHTS - 100, y, { width: 100, align: "right" });
     doc.text(`${deZahl(opts.ust)} ${opts.waehrung}`, LABEL_RECHTS + 5, y, {
@@ -180,6 +177,12 @@ function zeichneSummenblock(
     });
     y += 12;
   }
+  doc.text("Netto:", LABEL_RECHTS - 100, y, { width: 100, align: "right" });
+  doc.text(`${deZahl(opts.netto)} ${opts.waehrung}`, LABEL_RECHTS + 5, y, {
+    width: RECHT - LABEL_RECHTS - 5,
+    align: "right",
+  });
+  y += 24; // eine Zeile Abstand vor dem Gesamtbetrag.
   doc.fontSize(10.5).font("Helvetica-Bold").fillColor("#111111");
   doc.text(`${opts.endTitel}:`, LABEL_RECHTS - 100, y, { width: 100, align: "right" });
   doc.text(`${deZahl(opts.brutto)} ${opts.waehrung}`, LABEL_RECHTS + 5, y, {
