@@ -14,7 +14,6 @@ import {
   Download,
   Landmark,
   Plus,
-  Printer,
   Search,
   ShoppingCart,
   Undo2,
@@ -214,31 +213,6 @@ interface DsfinvBestand {
   tseVollstaendig: boolean;
 }
 
-/** Eine Zeile auf dem Kassenbon (Verkauf oder Ruecknahme). */
-interface BonZeile {
-  bezeichnung: string;
-  menge: number;
-  einzelpreis: number;
-  ustSatz: number;
-  summe: number;
-  ruecknahme: boolean;
-}
-
-/** Der Bon-Papier-Datenbestand fuer einen abgeschlossenen Vorgang
- *  (Nutzer-Wunsch 29.12.2026: Kassenbon nach dem Kassieren zeigen). */
-interface BonDat {
-  nummer: string;
-  datum: string;
-  kunde: string | null;
-  zeilen: BonZeile[];
-  netto: number;
-  ust: number;
-  brutto: number;
-  ausgaben: Array<{ zweck: string; betrag: number }>;
-  zahlart: "BAR" | "EC" | null;
-  tse: string | null;
-}
-
 /** "2026-12" → "Dezember 2026" — für Titel und Betreffzeilen. */
 function monatLabel(monat: string): string {
   const [jahr, m] = monat.split("-").map(Number);
@@ -256,8 +230,6 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   const [positionen, setPositionen] = useState<Position[]>(leerZeilen);
   const [abschlussOffen, setAbschlussOffen] = useState(false);
-  /** Kassenbon des zuletzt abgeschlossenen Vorgangs (null = Dialog zu). */
-  const [bon, setBon] = useState<BonDat | null>(null);
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
   // Kunden-Auswahl als Suchfeld (Nutzer-Wunsch 29.12.2026): zeigt standardmaessig
@@ -517,27 +489,6 @@ export default function KasseView({ admin }: AnsichtProps) {
           {},
         );
         meldungen.push(`Vorgang #${anlage.id} signiert — TSE-Transaktion ${sluss.transaktionsnummer}.`);
-        // Bon-Papier für den gerade abgeschlossenen Vorgang aufbauen
-        // (Nutzer-Wunsch 29.12.2026): alle Zeilen, Summen, Zahlungsart, TSE.
-        setBon({
-          nummer: `V-${anlage.id}`,
-          datum: new Date().toLocaleString("de-DE"),
-          kunde: kundeId ? (kunden.find((k) => k.id === kundeId)?.name ?? null) : null,
-          zeilen: verkaufs.map((p) => ({
-            bezeichnung: p.bezeichnung,
-            menge: p.menge,
-            einzelpreis: p.einzelpreis,
-            ustSatz: p.ustSatz,
-            summe: vorzeichen(p) * p.menge * p.einzelpreis,
-            ruecknahme: p.modus === "ruecknahme",
-          })),
-          netto,
-          ust,
-          brutto,
-          ausgaben: ausgaben.map((a) => ({ zweck: a.bezeichnung, betrag: a.einzelpreis })),
-          zahlart: art,
-          tse: sluss.transaktionsnummer,
-        });
       }
       for (const a of ausgaben) {
         await api("/api/kassenbuch", "POST", {
@@ -1299,85 +1250,6 @@ export default function KasseView({ admin }: AnsichtProps) {
         </div>
       </Dialog>
 
-      {/* ---- Kassenbon: Bon-Papier fuer den abgeschlossenen Vorgang ---- */}
-      <Dialog offen={bon !== null} onSchliessen={() => setBon(null)} titel="Kassenbon">
-        {bon && (
-          <div className="flex flex-col items-center gap-4">
-            <div className="bonDruck w-[320px] bg-[#f6f3ec] px-5 py-6 font-mono text-[12px] leading-[1.45] text-[#191817] shadow-pop">
-              <div className="text-center">
-                <div className="text-[15px] font-bold tracking-wide">HandwerksPro</div>
-                <div className="mt-0.5 text-[11px] uppercase tracking-widest">Kassenbon</div>
-              </div>
-              <div className="mt-3 border-t border-dashed border-black/30 pt-2 text-[11px]">
-                <div className="flex justify-between">
-                  <span>Datum</span>
-                  <span>{bon.datum}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Bon</span>
-                  <span>{bon.nummer}</span>
-                </div>
-                {bon.kunde && (
-                  <div className="flex justify-between">
-                    <span>Kunde</span>
-                    <span>{bon.kunde}</span>
-                  </div>
-                )}
-                {bon.zahlart && (
-                  <div className="flex justify-between">
-                    <span>Zahlart</span>
-                    <span>{bon.zahlart === "BAR" ? "Bar" : "EC"}</span>
-                  </div>
-                )}
-              </div>
-              <div className="mt-2 border-t border-dashed border-black/30 pt-2">
-                {bon.zeilen.map((z, i) => (
-                  <div key={i} className="mb-1.5">
-                    <div>
-                      {z.ruecknahme ? "Ruecknahme: " : ""}
-                      {z.bezeichnung}
-                    </div>
-                    <div className="flex justify-between">
-                      <span>
-                        {z.menge} × {money(z.einzelpreis)} · {z.ustSatz}%
-                      </span>
-                      <span className="font-semibold">{money(z.summe)}</span>
-                    </div>
-                  </div>
-                ))}
-                {bon.ausgaben.map((a, i) => (
-                  <div key={`a-${i}`} className="mb-1.5">
-                    <div>Ausgabe: {a.zweck}</div>
-                    <div className="flex justify-between">
-                      <span>Kassenbuch</span>
-                      <span className="font-semibold">-{money(a.betrag)}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-2 border-t border-dashed border-black/30 pt-2">
-                <div className="flex justify-between">
-                  <span>Netto</span>
-                  <span>{money(bon.netto)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>USt</span>
-                  <span>{money(bon.ust)}</span>
-                </div>
-                <div className="mt-1 flex justify-between text-[14px] font-bold">
-                  <span>Brutto</span>
-                  <span>{money(bon.brutto)}</span>
-                </div>
-                {bon.tse && <div className="mt-2 text-[10px]">TSE-Transaktion: {bon.tse}</div>}
-              </div>
-              <div className="mt-4 text-center text-[11px]">Danke fuer Ihren Besuch!</div>
-            </div>
-            <Button icon={Printer} onClick={() => window.print()} variante="sekundaer">
-              Drucken
-            </Button>
-          </div>
-        )}
-      </Dialog>
     </div>
   );
 }
