@@ -834,42 +834,33 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   doc.moveTo(spalten.text, doc.y - 6).lineTo(spalten.summe + 80, doc.y - 6).stroke();
   doc.y += 8;
 
-  // Summen. Block nach rechts gepackt mit 1cm Abstand nach oben; die
-  // Zeilen darin linksbuendig (Nutzer-Wunsch 29.12.2026).
-  // Linkskante auf der Einzelpreis-Spalte (380pt), damit der Block optisch
-  // unter "Einzelpreis" steht (Nutzer-Wunsch 29.12.2026).
-  const summeX = 380;
-  doc.y += 36;
-  doc.fontSize(9).font("Helvetica");
-  doc.text(`Netto: ${deZahl(Number(vorgang.netto))} ${String(vorgang.waehrung)}`, summeX, doc.y, {
-    width: 220,
-    align: "left",
+  // Summen: Design wie auf der Rechnung (zeichneSummenblock: feine
+  // Graulinie, rechtsbuendige Label-/Wert-Paare, bold Gesamtbetrag) —
+  // Nutzer-Wunsch 29.12.2026.
+  zeichneSummenblock(doc, {
+    netto: Number(vorgang.netto),
+    ust: Number(vorgang.ust),
+    brutto: Number(vorgang.brutto),
+    waehrung: String(vorgang.waehrung),
+    endTitel: "Gesamt",
   });
-  doc.text(`Umsatzsteuer: ${deZahl(Number(vorgang.ust))} ${String(vorgang.waehrung)}`, summeX, doc.y, {
-    width: 220,
-    align: "left",
-  });
-  doc.font("Helvetica-Bold").text(`Gesamt: ${deZahl(Number(vorgang.brutto))} ${String(vorgang.waehrung)}`, summeX, doc.y, {
-    width: 220,
-    align: "left",
-  });
-  doc.font("Helvetica");
 
-  // Zahlung.
+  // Zahlung darunter in derselben Optik: rechtsbuendige Paare wie die
+  // Summenzeilen.
   const zahlArtDe: Record<string, string> = {
     BAR: "Bar",
     EC: "EC-Karte",
     UEBERWEISUNG: "Ueberweisung",
     SONSTIG: "Sonstige",
   };
-  doc.moveDown(0.5);
+  doc.fontSize(9).font("Helvetica").fillColor("#333333");
   for (const z of zahlungen) {
-    doc.text(
-      `Zahlung: ${zahlArtDe[z.art] ?? z.art} — ${deZahl(Number(z.betrag))} ${String(vorgang.waehrung)}`,
-      summeX,
-      doc.y,
-      { width: 220, align: "left" },
-    );
+    doc.text(`Zahlung ${zahlArtDe[z.art] ?? z.art}:`, 352, doc.y, { width: 100, align: "right" });
+    doc.text(`${deZahl(Number(z.betrag))} ${String(vorgang.waehrung)}`, 457, doc.y, {
+      width: 545.28 - 457,
+      align: "right",
+    });
+    doc.y += 12;
   }
 
   // TSE-Felder nach § 6 KassenSichV (Plan 2.4): Transaktionsnummer,
