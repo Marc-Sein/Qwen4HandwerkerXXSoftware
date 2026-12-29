@@ -13,8 +13,11 @@ import {
   CreditCard,
   Download,
   Landmark,
+  Mail,
   Plus,
+  Printer,
   Search,
+  Send,
   ShoppingCart,
   Undo2,
   X,
@@ -225,11 +228,50 @@ function monatLabel(monat: string): string {
 /** Zahlungsart wird im Abschluss-Popup gewaehlt (Bar/EC, Nutzer-Wunsch
  *  29.12.2026) — keine Vorauswahl mehr in der Maske. */
 
+/** PDF-Endpunkt als Blob-URL laden — damit der Beleg im iframe des Bon-Dialogs
+ *  rendert (Nutzer-Wunsch 29.12.2026: Kunde kann ihn am Bildschirm abfotografieren). */
+async function ladeBlobUrl(url: string): Promise<string> {
+  const b64 = await ladeBase64(url);
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+}
+
 export default function KasseView({ admin }: AnsichtProps) {
   const toast = useToast();
 
   const [positionen, setPositionen] = useState<Position[]>(leerZeilen);
   const [abschlussOffen, setAbschlussOffen] = useState(false);
+  /** Kassenbon-Dialog nach dem Kassieren: Vorgang-Id + dessen PDF als
+   *  Blob-URL + E-Mail-Eingabe (Nutzer-Wunsch 29.12.2026). */
+  const [bonVorgang, setBonVorgang] = useState<number | null>(null);
+  const [bonPdfUrl, setBonPdfUrl] = useState<string | null>(null);
+  const [bonMailOffen, setBonMailOffen] = useState(false);
+  const [bonMailAn, setBonMailAn] = useState("");
+  const [bonMailLade, setBonMailLade] = useState(false);
+  const [bonDruckLade, setBonDruckLade] = useState(false);
+
+  /** Beim Oeffnen des Bon-Dialogs das Beleg-PDF des Vorgangs als Blob-URL laden;
+   *  beim Schliessen wird sie wieder freigegeben. */
+  useEffect(() => {
+    if (bonVorgang === null) return;
+    let url: string | null = null;
+    let cancelled = false;
+    ladeBlobUrl(`/api/druck/kasse/${bonVorgang}/pdf`)
+      .then((u) => {
+        if (cancelled) {
+          URL.revokeObjectURL(u);
+          return;
+        }
+        url = u;
+        setBonPdfUrl(u);
+      })
+      .catch(() => toast("Kassenbeleg konnte nicht geladen werden.", true));
+    return () => {
+      cancelled = true;
+      if (url !== null) URL.revokeObjectURL(url);
+      setBonPdfUrl(null);
+    };
+  }, [bonVorgang]);
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
   // Kunden-Auswahl als Suchfeld (Nutzer-Wunsch 29.12.2026): zeigt standardmaessig
@@ -489,6 +531,8 @@ export default function KasseView({ admin }: AnsichtProps) {
           {},
         );
         meldungen.push(`Vorgang #${anlage.id} signiert — TSE-Transaktion ${sluss.transaktionsnummer}.`);
+        // Bon-Dialog mit dem Beleg-PDF oeffnen (Nutzer-Wunsch 29.12.2026).
+        setBonVorgang(anlage.id);
       }
       for (const a of ausgaben) {
         await api("/api/kassenbuch", "POST", {
@@ -513,6 +557,56 @@ export default function KasseView({ admin }: AnsichtProps) {
       toast(e instanceof Error ? e.message : "Abschluss fehlgeschlagen.", true);
     } finally {
       setLade(false);
+    }
+  }
+
+  /** Kassenbeleg auf Papier: Backend-Druckziel, wie im Kassenbuch. */
+  async function bonDrucken() {
+    if (bonVorgang === null) return;
+    setBonDruckLade(true);
+    try {
+      const r = await api<{ ok: boolean; meldung: string }>(
+        `/api/druck/kasse/${bonVorgang}/drucken`,
+        "POST",
+        {},
+      );
+      toast(
+        r.ok ? `Kassenbeleg an Drucker übergeben: ${r.meldung}` : `Drucken fehlgeschlagen: ${r.meldung}`,
+        !r.ok,
+      );
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Drucken fehlgeschlagen.", true);
+    } finally {
+      setBonDruckLade(false);
+    }
+  }
+
+  /** Kassenbeleg als PDF-Anhang per E-Mail — ueber das vorhandene Sendungs-System. */
+  async function bonMailSenden() {
+    if (bonVorgang === null) return;
+    const an = bonMailAn.trim();
+    if (!an) {
+      toast("Bitte eine E-Mail-Adresse eingeben.", true);
+      return;
+    }
+    setBonMailLade(true);
+    try {
+      const pdfBase64 = await ladeBase64(`/api/druck/kasse/${bonVorgang}/pdf`);
+      const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
+        an,
+        betreff: `Kassenbeleg zum Vorgang #${bonVorgang}`,
+        body: "Ihr Kassenbeleg im Anhang.",
+      });
+      await api(`/api/email/sendungen/${s.id}/senden`, "POST", {
+        anhaenge: [{ dateiname: `Kassenbeleg_${bonVorgang}.pdf`, base64: pdfBase64 }],
+      });
+      toast(`Kassenbeleg per E-Mail an ${an} gesendet.`);
+      setBonMailOffen(false);
+      setBonMailAn("");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
+    } finally {
+      setBonMailLade(false);
     }
   }
 
@@ -1008,6 +1102,7 @@ export default function KasseView({ admin }: AnsichtProps) {
         offen={abschlussOffen}
         onSchliessen={() => setAbschlussOffen(false)}
         titel={verkaufsZeilen.length > 0 ? "Vorgang pruefen — Zahlungsart waehlen" : "Ausgaben buchen"}
+        breite="sm:max-w-5xl"
       >
         {(() => {
           const echt = echtPositionen(positionen);
@@ -1017,7 +1112,7 @@ export default function KasseView({ admin }: AnsichtProps) {
             <>
               {verkaufsZeilen.length > 0 && (
                 <div className="overflow-hidden rounded-xl border border-white/8">
-                  <table className="w-full text-[13px]">
+                  <table className="w-full text-[15px]">
                     <thead>
                       <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
                         <th className="px-2 py-1.5">Bezeichnung</th>
@@ -1073,7 +1168,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </div>
               )}
               {verkaufsZeilen.length > 0 ? (
-                <div className="mt-4 flex gap-2">
+                <div className="mt-5 flex items-center justify-between gap-6">
                   <Button icon={Banknote} onClick={() => finalize("BAR")} lade={lade} variante="primaer">
                     Bar
                   </Button>
@@ -1250,6 +1345,61 @@ export default function KasseView({ admin }: AnsichtProps) {
         </div>
       </Dialog>
 
+      {/* ---- Kassenbon: der Beleg-PDF des abgeschlossenen Vorgangs, direkt
+           nach dem Kassieren — Kunde kann ihn abfotografieren; Drucken geht
+           aufs Papier (Backend-Druckziel), E-Mail verschickt das PDF. Ein
+           Dokument aus dem Backend, keine zweite Render-Schicht. ---- */}
+      <Dialog
+        offen={bonVorgang !== null}
+        onSchliessen={() => {
+          setBonVorgang(null);
+          setBonMailOffen(false);
+          setBonMailAn("");
+        }}
+        titel="Kassenbon"
+        breite="sm:max-w-xl"
+      >
+        {bonVorgang !== null && (
+          <div className="flex flex-col gap-3">
+            {bonPdfUrl ? (
+              <iframe
+                title="Kassenbeleg"
+                src={bonPdfUrl}
+                className="h-[62vh] w-full rounded-xl border border-white/10 bg-white"
+              />
+            ) : (
+              <div className="flex h-[62vh] items-center justify-center rounded-xl border border-white/10 bg-surface-soft text-[13px] text-muted">
+                Kassenbeleg wird geladen ...
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-4">
+              <Button icon={Printer} onClick={bonDrucken} lade={bonDruckLade} variante="sekundaer">
+                Drucken
+              </Button>
+              <Button icon={Mail} onClick={() => setBonMailOffen((o) => !o)} variante="sekundaer">
+                E-Mail
+              </Button>
+            </div>
+            {bonMailOffen && (
+              <div className="flex items-end gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-[11px] text-muted">E-Mail-Adresse</span>
+                  <input
+                    className={eingabeKlasse}
+                    type="email"
+                    value={bonMailAn}
+                    onChange={(e) => setBonMailAn(e.target.value)}
+                    placeholder="name@beispiel.de"
+                  />
+                </label>
+                <Button icon={Send} onClick={bonMailSenden} lade={bonMailLade} variante="primaer">
+                  Senden
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }
