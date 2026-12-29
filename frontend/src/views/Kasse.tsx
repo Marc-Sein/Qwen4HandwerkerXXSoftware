@@ -203,9 +203,12 @@ export default function KasseView({ admin }: AnsichtProps) {
     };
   }, [kundeId]);
 
-  const netto = positionen.reduce((s, p) => s + p.menge * p.einzelpreis, 0);
-  const ust = positionen.reduce((s, p) => s + p.menge * p.einzelpreis * (p.ustSatz / 100), 0);
-  const brutto = netto + ust;
+  const netto = positionen.reduce((s, p) => s + (p.menge * p.einzelpreis) / (1 + p.ustSatz / 100), 0);
+  const ust = positionen.reduce(
+    (s, p) => s + p.menge * p.einzelpreis - (p.menge * p.einzelpreis) / (1 + p.ustSatz / 100),
+    0,
+  );
+  const brutto = positionen.reduce((s, p) => s + p.menge * p.einzelpreis, 0);
 
   function vorschlagWaehle(a: Artikel) {
     setPositionen((ps) =>
@@ -215,7 +218,9 @@ export default function KasseView({ admin }: AnsichtProps) {
               artikel_id: a.id,
               bezeichnung: a.bezeichnung,
               menge: p.menge > 0 ? p.menge : 1,
-              einzelpreis: a.verkaufspreis,
+              // Katalogpreis ist netto; an der Kasse wird brutto (inkl. USt)
+              // eingetippt (Nutzer-Wunsch 29.12.2026) — hier uebersetzen.
+              einzelpreis: Math.round(a.verkaufspreis * (1 + a.ust_satz / 100) * 100) / 100,
               ustSatz: a.ust_satz,
             }
           : p,
@@ -271,7 +276,9 @@ export default function KasseView({ admin }: AnsichtProps) {
           artikel_id: p.artikel_id ?? undefined,
           bezeichnung: p.bezeichnung,
           menge: p.menge,
-          einzelpreis: p.einzelpreis,
+          // Eingabe ist brutto (inkl. USt); das Backend rechnet netto/ust/brutto
+          // — hier zurueckrechnen, damit die DB-Semantik (netto) bleibt.
+          einzelpreis: p.einzelpreis / (1 + p.ustSatz / 100),
           ustSatz: p.ustSatz,
         })),
         zahlungen: [{ art, betrag: Math.round(brutto * 100) / 100 }],
@@ -340,7 +347,7 @@ export default function KasseView({ admin }: AnsichtProps) {
         artikel_id: null,
         bezeichnung: `Rechnung ${r.nummer} — Barzahlung im Laden`,
         menge: 1,
-        einzelpreis: r.netto,
+        einzelpreis: r.brutto,
         ustSatz,
       },
     ]);
@@ -393,7 +400,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                   <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
                     <th className="px-2 py-1.5">Bezeichnung</th>
                     <th className="w-16 px-2 py-1.5">Menge</th>
-                    <th className="w-24 px-2 py-1.5">Einzelpreis</th>
+                    <th className="w-28 px-2 py-1.5">Einzelpreis Brutto</th>
                     <th className="w-20 px-2 py-1.5">USt</th>
                     <th className="w-24 px-2 py-1.5 text-right">Summe</th>
                     <th className="w-8 px-2 py-1.5" />
@@ -470,7 +477,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                         </select>
                       </td>
                       <td className="px-2 py-1 text-right font-semibold tabular-nums">
-                        {money(p.menge * p.einzelpreis * (1 + p.ustSatz / 100))}
+                        {money(p.menge * p.einzelpreis)}
                       </td>
                       <td className="px-2 py-1 text-right">
                         <button
@@ -487,6 +494,11 @@ export default function KasseView({ admin }: AnsichtProps) {
               </table>
             </div>
           )}
+
+          <p className="mt-2 text-[12px] text-muted">
+            Der Einzelpreis wird inklusive USt (brutto) eingegeben — netto und USt rechnet die
+            Kasse automatisch daraus.
+          </p>
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button icon={Plus} onClick={positionFrei} variante="sekundaer">
@@ -567,7 +579,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                     <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
                       <th className="px-2 py-1.5">Bezeichnung</th>
                       <th className="w-16 px-2 py-1.5">Menge</th>
-                      <th className="w-24 px-2 py-1.5">Einzelpreis</th>
+                      <th className="w-28 px-2 py-1.5">Einzelpreis Brutto</th>
                       <th className="w-16 px-2 py-1.5">USt</th>
                       <th className="w-24 px-2 py-1.5 text-right">Summe</th>
                     </tr>
@@ -580,7 +592,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                         <td className="px-2 py-1.5 tabular-nums">{money(p.einzelpreis)}</td>
                         <td className="px-2 py-1.5">{p.ustSatz}%</td>
                         <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
-                          {money(p.menge * p.einzelpreis * (1 + p.ustSatz / 100))}
+                          {money(p.menge * p.einzelpreis)}
                         </td>
                       </tr>
                     ))}
