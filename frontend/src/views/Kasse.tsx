@@ -100,6 +100,8 @@ interface TseStatus {
 interface KundeOpt {
   id: number;
   name: string;
+  /** Kundennummer (z. B. "K-0001") — darf im Suchfeld getippt werden. */
+  nummer: string;
 }
 
 interface RechnungOpt {
@@ -157,6 +159,10 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [abschlussOffen, setAbschlussOffen] = useState(false);
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
+  // Kunden-Auswahl als Suchfeld (Nutzer-Wunsch 29.12.2026): zeigt standardmaessig
+  // "Anonym"; Reinklicken und Name oder Kundennummer tippen — keine Endlos-Liste.
+  const [kundenText, setKundenText] = useState("");
+  const [kundenOffen, setKundenOffen] = useState(false);
   /** Alle offenen Rechnungen (ueber alle Kunden) — fuer die Rechnungssuche
    *  beim Tippen der Nummer in das Bezeichnungs-Feld. */
   const [offeneRechnungen, setOffeneRechnungen] = useState<RechnungOpt[]>([]);
@@ -204,6 +210,7 @@ export default function KasseView({ admin }: AnsichtProps) {
           k.map((x) => ({
             id: Number(x.id),
             name: `${String(x.vorname ?? "")} ${String(x.nachname ?? "")}`.trim(),
+            nummer: String(x.nummer ?? ""),
           })),
         );
         setOffeneRechnungen(
@@ -558,23 +565,74 @@ export default function KasseView({ admin }: AnsichtProps) {
         Kasse ohne Signatur. Betraege werden inklusive USt (brutto) eingegeben — Netto und USt rechnet
         die Kasse automatisch daraus. Rechnung: Nummer einfach in das Bezeichnungsfeld tippen.
       </p>
-      {/* Kunde-Auswahl ganz links (gleiche Breite wie die oberen Knuepfe,
-          Nutzer-Wunsch 29.12.2026), daneben die Administrations-Knuepfe —
-          alle in gleicher Farbe. */}
+      {/* Kunden-Auswahl als Suchfeld (Nutzer-Wunsch 29.12.2026, doppelt so gross
+          wie das alte Dropdown): zeigt standardmaessig "Anonym", beim Reinklicken
+          kann Name oder Kundennummer getippt werden. Daneben die
+          Administrations-Knuepfe in gleicher Farbe. */}
       <div className="flex flex-wrap items-center justify-start gap-2">
-        <select
-          aria-label="Kunde"
-          className="h-10 w-[8.75rem] rounded-xl border border-white/10 bg-surface-soft px-2 text-sm text-ink os-spring focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
-          value={kundeId ?? ""}
-          onChange={(e) => setKundeId(e.target.value ? Number(e.target.value) : null)}
-        >
-          <option value="">Ohne Kunden (Anonym)</option>
-          {kunden.map((k) => (
-            <option key={k.id} value={k.id}>
-              {k.name}
-            </option>
-          ))}
-        </select>
+        <div className="relative">
+          <input
+            type="text"
+            aria-label="Kunde"
+            placeholder="Anonym"
+            value={kundenText}
+            onFocus={() => {
+              setKundenOffen(true);
+              setKundenText("");
+            }}
+            onChange={(e) => {
+              setKundenText(e.target.value);
+              setKundenOffen(true);
+            }}
+            onBlur={() => {
+              setKundenOffen(false);
+              const k = kunden.find((x) => x.id === kundeId);
+              setKundenText(k ? k.name : "");
+            }}
+            className="h-10 w-[17.5rem] rounded-xl border border-white/10 bg-surface-soft px-3 text-sm text-ink os-spring focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+          />
+          {kundenOffen && (
+            <div className="absolute left-0 right-0 top-11 z-30 max-h-60 overflow-y-auto rounded-xl border border-white/10 bg-surface-soft shadow-lg">
+              <button
+                type="button"
+                className={cx(
+                  "block w-full px-3 py-2 text-left text-sm hover:bg-white/5",
+                  kundeId === null ? "text-accent" : "text-muted",
+                )}
+                onMouseDown={() => {
+                  setKundeId(null);
+                  setKundenText("");
+                  setKundenOffen(false);
+                }}
+              >
+                Anonym (ohne Kunde)
+              </button>
+              {kunden
+                .filter((k) => {
+                  const t = kundenText.trim().toLowerCase();
+                  if (!t) return true;
+                  return k.name.toLowerCase().includes(t) || k.nummer.toLowerCase().includes(t);
+                })
+                .map((k) => (
+                  <button
+                    type="button"
+                    key={k.id}
+                    className="block w-full px-3 py-2 text-left text-sm hover:bg-white/5"
+                    onMouseDown={() => {
+                      setKundeId(k.id);
+                      setKundenText(k.name);
+                      setKundenOffen(false);
+                    }}
+                  >
+                    {k.name}
+                    {k.nummer ? (
+                      <span className="ml-2 text-[11px] text-muted">{k.nummer}</span>
+                    ) : null}
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
         {admin && (
           <Button icon={Landmark} onClick={() => setKassensturzOffen(true)} variante="sekundaer">
             Kassensturz
@@ -780,18 +838,20 @@ export default function KasseView({ admin }: AnsichtProps) {
             <Button
               onClick={abschlussOeffnen}
               lade={lade}
-              className="relative w-[15.5rem] text-[16px] font-semibold"
+              className="relative w-[15.5rem] text-[20px] font-semibold"
             >
+              {/* Geldschein gross ganz links, Bitcoin-Muenze (mit Kreis) gross
+                  ganz rechts — maximal gross, passt gerade in den 40px-Knopf. */}
               <span className="absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">
-                <Banknote size={22} />
+                <Banknote size={28} />
               </span>
               Kassieren
               <span className="absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true">
                 <span
                   className="inline-flex items-center justify-center rounded-full border-[1.5px] border-current"
-                  style={{ width: 22, height: 22 }}
+                  style={{ width: 28, height: 28 }}
                 >
-                  <Bitcoin size={13} />
+                  <Bitcoin size={16} />
                 </span>
               </span>
             </Button>
