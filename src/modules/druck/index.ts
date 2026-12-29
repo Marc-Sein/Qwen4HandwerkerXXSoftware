@@ -122,7 +122,13 @@ function zeichneBriefkopf(
     // Mehr Luft zwischen Titel und Beleg-Nr./Datum-Zeilen (Nutzer-Wunsch).
     doc.y += 10;
     doc.fontSize(8.5).font("Helvetica").fillColor("#555555");
-    doc.text(metaZeilen.join("\n"), RAND, doc.y, { width: BREITE, align: "right" });
+    // Block bleibt rechts, die Zeilen darin linksbuendig (Nutzer-Wunsch
+    // 29.12.2026): x = rechte Kante minus breitesten Zeile.
+    const metaBreite = Math.max(...metaZeilen.map((z) => doc.widthOfString(z)));
+    doc.text(metaZeilen.join("\n"), RAND + BREITE - metaBreite, doc.y, {
+      width: BREITE,
+      align: "left",
+    });
   }
   // Mehr Luft zwischen dem Meta-Block und dem Body (Artikel-Tabelle).
   doc.y += 36;
