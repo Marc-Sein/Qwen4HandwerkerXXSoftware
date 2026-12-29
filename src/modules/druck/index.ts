@@ -123,13 +123,8 @@ function zeichneBriefkopf(
     doc.y += 18;
     // Gleiche Sichtbarkeit wie der TSE-Block-Titel: 8pt fett schwarz.
     doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
-    // Block bleibt rechts, die Zeilen darin linksbuendig (Nutzer-Wunsch
-    // 29.12.2026): x = rechte Kante minus breitesten Zeile.
-    const metaBreite = Math.max(...metaZeilen.map((z) => doc.widthOfString(z)));
-    doc.text(metaZeilen.join("\n"), RAND + BREITE - metaBreite, doc.y, {
-      width: BREITE,
-      align: "left",
-    });
+    // Block mittig unter dem Titel (Nutzer-Wunsch 29.12.2026).
+    doc.text(metaZeilen.join("\n"), RAND, doc.y, { width: BREITE, align: "center" });
   }
   // Mehr Luft zwischen dem Meta-Block und dem Body (Artikel-Tabelle).
   doc.y += 50;
@@ -229,10 +224,14 @@ function zeichneFusszeile(
   // Google-Bewertung) — keine Textglyphe, damit sie in jeder Schrift
   // sichtbar bleiben. Eng am Textzeile, ohne grosser Luecke.
   const sterCy = 252 * mm - 6;
+  // Sterne + Text als Gruppe mittig (Nutzer-Wunsch 29.12.2026).
+  doc.fontSize(7.5).font("Helvetica");
+  const gruppeBreite = 50 + doc.widthOfString("sind kostenlos.");
+  const startX = RAND + (BREITE - gruppeBreite) / 2;
   doc.fillColor("#FFFFFF").strokeColor("#555555").lineWidth(0.8);
-  for (let i = 0; i < 5; i++) zeichneStern(doc, RAND + 4 + i * 10, sterCy, 4);
+  for (let i = 0; i < 5; i++) zeichneStern(doc, startX + 4 + i * 10, sterCy, 4);
   doc.fontSize(7.5).font("Helvetica").fillColor("#666666").strokeColor("#000000");
-  doc.text("sind kostenlos.", RAND + 50, sterCy - 4, { width: 160, align: "left" });
+  doc.text("sind kostenlos.", startX + 50, sterCy - 4, { width: 160, align: "left" });
   doc.strokeColor(AKZENT).lineWidth(1);
   doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
   doc.strokeColor("#000000");
