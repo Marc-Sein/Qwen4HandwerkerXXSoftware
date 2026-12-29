@@ -479,7 +479,10 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   const briefHtml = String(rechnung.brief ?? "");
   if (briefHtml.trim().length > 0) {
     doc.fontSize(10).font("Helvetica");
+    // Anrede ("Sehr geehrte Damen und Herren,") bleibt raus — auf
+    // Rechnungen steht sie nicht (Nutzer-Wunsch 29.12.2026).
     const einzeiler = briefAbsaetze(briefHtml)
+      .filter((a) => !/^(sehr geehrte[rf]?|sehr geehrter|guten tag|hallo|servus)[\s,:]/i.test(a.trim()))
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
