@@ -401,11 +401,11 @@ export default function Kunden({ query }: AnsichtProps) {
   const pfeil = (feld: string) => (sortierung?.feld === feld ? (sortierung.dir === "asc" ? " ▲" : " ▼") : "");
 
   return (
-    <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {/* Eine Maske, zwei Zwecke: Die Felder filtern live die Ergebnisliste UND
           sind die Eingabefelder für "Neuer Kunde" — der Knopf legt den Kunden
           direkt aus diesen Werten an (ohne Popup). */}
-      <section className="flex min-h-0 flex-[2] flex-col overflow-auto rounded-2xl border border-line bg-surface p-5 shadow-card">
+      <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
         <div className="mb-4">
           <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
           {/* Knöpfe ganz links (Nutzer-Wunsch 28.12.2026): "Neuer Kunde" zuerst,
@@ -448,7 +448,7 @@ export default function Kunden({ query }: AnsichtProps) {
           </div>
         </div>
         {/* Eingabefelder nur in der linken Hälfte (Nutzer-Wunsch 28.12.2026). */}
-        <div className="flex min-h-0 flex-1 flex-col gap-5 md:w-1/2">
+        <div className="flex flex-col gap-5 md:w-1/2">
           {SUCHZEILEN.map((zeile, zi) => (
             <div key={zi} className={zeile.some((f) => f.multiline) ? "flex min-h-0 flex-1" : "flex flex-wrap gap-4"}>
               {zeile.map((f) => (
@@ -493,7 +493,7 @@ export default function Kunden({ query }: AnsichtProps) {
       {/* Unteres Drittel in drei Segmente (Nutzer-Wunsch 28.12.2026): links die
           Trefferliste, Mitte die Vorgänge des gewählten Kunden, rechts das
           Detail des gewählten Vorgangs (Rechnung oder Mahnung). */}
-      <section className="min-h-0 flex-[1] overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+      <section className="rounded-2xl border border-line bg-surface shadow-card">
         <div className="grid h-full w-full grid-cols-1 divide-x divide-line md:grid-cols-3">
           {/* ---- Segment 1: Trefferliste ---- */}
           <div className="flex min-h-0 flex-col overflow-hidden">
