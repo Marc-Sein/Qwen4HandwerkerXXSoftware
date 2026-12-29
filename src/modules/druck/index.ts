@@ -96,8 +96,10 @@ function zeichneBriefkopf(
     width: nameBreite,
     align: "right",
   });
-  // Eine Zeile tiefer: Kontakt (Strasse · PLZ Ort · Telefon · E-Mail) zentriert.
+  // Eine Zeile tiefer: Kontakt zentriert — identisch zur Fuszeile, also
+  // mit Firmennamen an erster Stelle (Nutzer-Wunsch 29.12.2026).
   const kontakt = [
+    String(firma.name ?? ""),
     String(firma.strasse ?? ""),
     `${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(),
     String(firma.telefon ?? ""),
