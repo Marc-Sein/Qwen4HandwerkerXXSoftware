@@ -809,7 +809,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                             onBlur={() => window.setTimeout(() => setComboOffen(false), 150)}
                           />
                           {p.modus !== "ausgabe" && comboOffen && comboZeile === i && (comboTreffer.length > 0 || comboRechnungen.length > 0) && (
-                            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-white/10 bg-surface shadow-pop">
+                            <div className="comboDrop absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-white/10 bg-surface shadow-pop">
                               {comboTreffer.map((a) => (
                                 <button
                                   key={a.id}

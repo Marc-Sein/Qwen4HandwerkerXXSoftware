@@ -231,6 +231,17 @@ tr[data-befuellt="1"] input::placeholder {
   color: #000;
 }
 
+/* Das Vorschlags-Dropdown beim Tippen bleibt in seinen eigenen hellen
+   Farben (nicht schwarz), auch in befuellten Zeilen — die Specificity
+   liegt ueber der Schwarzwrite-Regel (Nutzer-Wunsch 29.12.2026). */
+tr[data-befuellt="1"] td:not(.ustZelle) .comboDrop,
+tr[data-befuellt="1"] td:not(.ustZelle) .comboDrop * {
+  color: #e5eaf0;
+}
+tr[data-befuellt="1"] td:not(.ustZelle) .comboDrop .text-muted {
+  color: #9aa9ba;
+}
+
 /* Der Hintergrund der ausgefuellten Felder aendert sich mit: dunkles,
    entsaeftigtes Graublau (#AAB8C8) statt des dunklen Eingabe-Hintergrunds —
    schwarze Schrift bleibt gut lesbar, keine blendenden weissen Flaechen,
