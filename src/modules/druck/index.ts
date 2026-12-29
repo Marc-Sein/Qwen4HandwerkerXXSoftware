@@ -119,10 +119,13 @@ function zeichneBriefkopf(
   doc.fontSize(13).font("Helvetica-Bold").fillColor("#111111");
   doc.text(titel, RAND, doc.y, { width: 260 });
   if (metaZeilen.length > 0) {
+    // Mehr Luft zwischen Titel und Beleg-Nr./Datum-Zeilen (Nutzer-Wunsch).
+    doc.y += 10;
     doc.fontSize(8.5).font("Helvetica").fillColor("#555555");
     doc.text(metaZeilen.join("\n"), RAND, doc.y, { width: BREITE, align: "right" });
   }
-  doc.y += 22;
+  // Mehr Luft zwischen dem Meta-Block und dem Body (Artikel-Tabelle).
+  doc.y += 36;
 }
 
 /**
