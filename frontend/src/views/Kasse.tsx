@@ -76,10 +76,12 @@ interface KassensturzStatus {
   }>;
 }
 
+/** Zahlungsarten an der Kasse: nur Bar und EC (Nutzer-Wunsch 29.12.2026 —
+ *  Überweisung exists nur noch für Alt-Daten und Reports, nicht mehr als
+ *  Auswahl an der Kasse). */
 const ZAHLUNGSART_OPTIONEN = [
   { wert: "BAR", titel: "Bar" },
   { wert: "EC", titel: "EC" },
-  { wert: "UEBERWEISUNG", titel: "Überweisung" },
 ];
 
 export default function KasseView({ admin }: AnsichtProps) {
