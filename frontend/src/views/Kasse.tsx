@@ -549,7 +549,6 @@ export default function KasseView({ admin }: AnsichtProps) {
     setDsfinvOffen(false);
   }
 
-  const tseOffen = tse && (!tse.erreichbar || !tse.zertifiziert);
   const rueckerstattung = brutto < -0.005;
 
   return (
@@ -779,11 +778,20 @@ export default function KasseView({ admin }: AnsichtProps) {
             {tse && (
               <div className="flex items-center gap-2">
                 <span className="text-[12px] text-muted">TSE:</span>
-                <div
-                  title={tseOffen ? "TSE: nicht erreichbar" : "TSE: erreichbar"}
-                  aria-label={tseOffen ? "TSE nicht erreichbar" : "TSE erreichbar"}
-                  className={cx("h-3 w-9 rounded-full", tseOffen ? "bg-danger" : "bg-success")}
-                />
+                {/* Zwei eckige Balken direkt nebeneinander: links Erreichbarkeit,
+                    rechts Zertifizierung (Nutzer-Wunsch 29.12.2026). */}
+                <div className="flex">
+                  <div
+                    title={tse.erreichbar ? "TSE: erreichbar" : "TSE: nicht erreichbar"}
+                    aria-label={tse.erreichbar ? "TSE erreichbar" : "TSE nicht erreichbar"}
+                    className={cx("h-3 w-5", tse.erreichbar ? "bg-success" : "bg-danger")}
+                  />
+                  <div
+                    title={tse.zertifiziert ? "TSE: zertifiziert" : "TSE: nicht zertifiziert"}
+                    aria-label={tse.zertifiziert ? "TSE zertifiziert" : "TSE nicht zertifiziert"}
+                    className={cx("h-3 w-5", tse.zertifiziert ? "bg-success" : "bg-danger")}
+                  />
+                </div>
               </div>
             )}
           </div>
