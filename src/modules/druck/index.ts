@@ -824,6 +824,11 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
     ].filter(Boolean),
   );
 
+  // Einzeiler mit Dank (Nutzer-Wunsch 29.12.2026) — analog zur Rechnung.
+  doc.fontSize(10).font("Helvetica");
+  doc.text("Danke fuer Ihren Einkauf. Vorsicht Stufe.", { width: 495 });
+  doc.y += 12;
+
   // Positionen.
   doc.fontSize(9).font("Helvetica-Bold");
   const spalten = { text: 50, menge: 320, preis: 380, summe: 460 };
