@@ -754,7 +754,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                     <th className="px-2 py-1.5">Bezeichnung</th>
                     <th className="w-28 px-2 py-1.5 text-center">Menge</th>
                     <th className="w-28 px-2 py-1.5">Betrag Brutto</th>
-                    <th className="w-20 px-2 py-1.5">USt</th>
+                    <th className="w-12 px-2 py-1.5 text-center">USt</th>
                     <th className="w-32 px-2 py-1.5 text-center">Summe</th>
                     <th className="w-8 px-2 py-1.5" />
                   </tr>
@@ -871,7 +871,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                           onAendern={(w) => positionAendern(i, "einzelpreis", w)}
                         />
                       </td>
-                      <td className="ustZelle px-2 py-1 text-[13px] tabular-nums text-muted">
+                      <td className="ustZelle px-2 py-1 text-center text-[13px] tabular-nums text-muted">
                         {p.modus === "ausgabe" ? "—" : `${p.ustSatz}%`}
                       </td>
                       <td className="px-2 text-center align-middle">
