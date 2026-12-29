@@ -67,6 +67,69 @@ function leerZeilen(ustSatz = 19): Position[] {
   return Array.from({ length: LEERE_ZEILEN }, () => leerPosition(ustSatz));
 }
 
+/** Zahlen-Eingabe (Nutzer-Wunsch 29.12.2026): Textfeld statt Number-Feld —
+ *  keine Hoch/Runter-Pfeile ("ich klicke nicht 8099 mal, wenn ich 80,99
+ *  eintrage"). Optional mit Nachkommastellen-Anzeige (deutsches Komma) und
+ *  Suffix wie € dahinter. */
+function zahlAusText(t: string): number | null {
+  const roh = t.replaceAll("€", "").trim();
+  if (roh === "") return null;
+  const normiert =
+    roh.includes(".") && roh.includes(",")
+      ? roh.replaceAll(".", "").replace(",", ".")
+      : roh.replace(",", ".");
+  const zahl = Number(normiert);
+  return Number.isNaN(zahl) ? null : zahl;
+}
+
+function ZahlFeld({
+  wert,
+  stellen,
+  suffix,
+  ausgabe,
+  onAendern,
+}: {
+  wert: number;
+  /** Nachkommastellen in der Anzeige; ohne Angabe wird der Wert 1:1 gezeigt. */
+  stellen?: number;
+  /** Suffix hinter dem Feld, z. B. "€". */
+  suffix?: string;
+  ausgabe?: boolean;
+  onAendern: (wert: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const anzeige =
+    text ??
+    (stellen !== undefined ? wert.toFixed(stellen).replace(".", ",") : String(wert));
+  return (
+    <div className="relative">
+      <input
+        className={cx(
+          eingabeKlasse,
+          "px-2 py-1 text-[13px] tabular-nums",
+          suffix ? "pr-6" : undefined,
+        )}
+        type="text"
+        inputMode="decimal"
+        value={anzeige}
+        onFocus={() => setText("")}
+        onChange={(e) => {
+          setText(e.target.value);
+          const zahl = zahlAusText(e.target.value);
+          if (zahl !== null) onAendern(zahl);
+        }}
+        onBlur={() => setText(null)}
+        placeholder={ausgabe ? "z. B. 25,00" : undefined}
+      />
+      {suffix ? (
+        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[13px] text-muted">
+          {suffix}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function istVerkaufsZeile(p: Position): boolean {
   return p.modus === "verkauf" || p.modus === "ruecknahme";
 }
@@ -668,7 +731,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                   <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
                     <th className="w-8 px-2 py-1.5" />
                     <th className="px-2 py-1.5">Bezeichnung</th>
-                    <th className="w-16 px-2 py-1.5">Menge</th>
+                    <th className="w-28 px-2 py-1.5">Menge</th>
                     <th className="w-28 px-2 py-1.5">Betrag Brutto</th>
                     <th className="w-20 px-2 py-1.5">USt</th>
                     <th className="w-24 px-2 py-1.5 text-right">Summe</th>
@@ -767,25 +830,19 @@ export default function KasseView({ admin }: AnsichtProps) {
                         {p.modus === "ausgabe" ? (
                           <span className="text-[13px] text-muted">—</span>
                         ) : (
-                          <input
-                            className={cx(eingabeKlasse, "px-2 py-1 text-[13px] tabular-nums")}
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            value={p.menge}
-                            onChange={(e) => positionAendern(i, "menge", Number(e.target.value))}
+                          <ZahlFeld
+                            wert={p.menge}
+                            onAendern={(w) => positionAendern(i, "menge", w)}
                           />
                         )}
                       </td>
                       <td className="px-2 py-1">
-                        <input
-                          className={cx(eingabeKlasse, "px-2 py-1 text-[13px] tabular-nums")}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={p.einzelpreis}
-                          onChange={(e) => positionAendern(i, "einzelpreis", Number(e.target.value))}
-                          placeholder={p.modus === "ausgabe" ? "z. B. 25,00" : undefined}
+                        <ZahlFeld
+                          wert={p.einzelpreis}
+                          stellen={2}
+                          suffix="€"
+                          ausgabe={p.modus === "ausgabe"}
+                          onAendern={(w) => positionAendern(i, "einzelpreis", w)}
                         />
                       </td>
                       <td className="px-2 py-1 text-[13px] tabular-nums text-muted">
