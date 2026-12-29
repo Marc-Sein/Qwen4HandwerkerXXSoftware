@@ -210,6 +210,7 @@ function zeichneStern(
   for (const [x, y] of punkte.slice(1)) doc.lineTo(x, y);
   doc.closePath();
   doc.fill();
+  doc.stroke();
 }
 
 /** Fuszeile: Akzentlinie + zentrierte Firmen-/Kontaktzeile + uebergebene
@@ -223,15 +224,14 @@ function zeichneFusszeile(
   const RAND = 50;
   const BREITE = 595.28 - 2 * RAND;
   // Unten links auf der Linie: Bewertungshinweis (Nutzer-Wunsch 29.12.2026).
-  // Fuenf kleine schwarze Vektor-Sterne (wie Google-Bewertung) — keine
-  // Textglyphe, damit die Sterne in jeder Schrift sichtbar bleiben.
+  // Fuenf Sterne mit weisser Fuelle und grauer Umrandung (Outline-Stil wie
+  // Google-Bewertung) — keine Textglyphe, damit sie in jeder Schrift
+  // sichtbar bleiben. Eng am Textzeile, ohne grosser Luecke.
   const sterCy = 252 * mm - 6;
-  // Sterne nicht ganz schwarz, damit der Kontrast zur grauen Textzeile
-  // ausgewuchtet bleibt (Nutzer-Wunsch 29.12.2026).
-  doc.fillColor("#555555");
+  doc.fillColor("#FFFFFF").strokeColor("#555555").lineWidth(0.8);
   for (let i = 0; i < 5; i++) zeichneStern(doc, RAND + 4 + i * 10, sterCy, 4);
-  doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
-  doc.text("sind kostenlos.", RAND + 4 + 5 * 10 + 3, sterCy - 4, { width: 160, align: "left" });
+  doc.fontSize(7.5).font("Helvetica").fillColor("#666666").strokeColor("#000000");
+  doc.text("sind kostenlos.", RAND + 50, sterCy - 4, { width: 160, align: "left" });
   doc.strokeColor(AKZENT).lineWidth(1);
   doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
   doc.strokeColor("#000000");
