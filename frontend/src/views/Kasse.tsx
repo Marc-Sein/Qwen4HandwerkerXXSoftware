@@ -777,11 +777,14 @@ export default function KasseView({ admin }: AnsichtProps) {
             </select>
             <div className="flex-1" />
             {tse && (
-              <div
-                title={tseOffen ? "TSE: nicht erreichbar" : "TSE: erreichbar"}
-                aria-label={tseOffen ? "TSE nicht erreichbar" : "TSE erreichbar"}
-                className={cx("h-3 w-9 rounded-full", tseOffen ? "bg-danger" : "bg-success")}
-              />
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] text-muted">TSE:</span>
+                <div
+                  title={tseOffen ? "TSE: nicht erreichbar" : "TSE: erreichbar"}
+                  aria-label={tseOffen ? "TSE nicht erreichbar" : "TSE erreichbar"}
+                  className={cx("h-3 w-9 rounded-full", tseOffen ? "bg-danger" : "bg-success")}
+                />
+              </div>
             )}
           </div>
         </Karte>
