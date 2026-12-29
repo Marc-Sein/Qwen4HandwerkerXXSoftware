@@ -285,7 +285,9 @@ export default function KasseView({ admin }: AnsichtProps) {
       const pdfjs = await import("pdfjs-dist");
       if (pdfjs.GlobalWorkerOptions.workerSrc === "") {
         const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+        // Cache-Buster: ein alter SW-Cache darf den Worker nie mit falschem
+        // MIME ausspielen; die Query umgeht jede caches.match-Flaeche.
+        pdfjs.GlobalWorkerOptions.workerSrc = `${worker.default}?v=6.5.438`;
       }
       const task = pdfjs.getDocument({ data: bonPdfBytes.slice() });
       const doc = await task.promise;
