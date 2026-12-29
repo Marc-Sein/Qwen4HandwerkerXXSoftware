@@ -233,7 +233,8 @@ function zeichneFusszeile(
   // Fuenf Sterne mit weisser Fuelle und grauer Umrandung (Outline-Stil wie
   // Google-Bewertung) — keine Textglyphe, damit sie in jeder Schrift
   // sichtbar bleiben. Eng am Textzeile, ohne grosser Luecke.
-  const sterCy = 252 * mm - 6;
+  // Sterne ~1cm ueber der Linie (mehr Luft im Fusseilen-Bereich).
+  const sterCy = 252 * mm - 24;
   // Sterne + Text als Gruppe mittig (Nutzer-Wunsch 29.12.2026).
   doc.fontSize(7.5).font("Helvetica");
   const gruppeBreite = 50 + doc.widthOfString("sind kostenlos.");
@@ -757,6 +758,9 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
 
   const chunks: Buffer[] = [];
   const doc = new PDFDocument({ size: "A4", margin: 50 });
+  // Unterkene fuer den Beleg enger (30pt statt 50pt), damit der Fusseilen-
+  // Block (Sterne, Linie, Kontakt, TSE) wieder Luft bekommt.
+  doc.page.margins.bottom = 30;
   registerSchriften(doc);
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
   const fertig = new Promise<Buffer>((resolve, reject) => {
@@ -875,18 +879,14 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   // (Nutzer-Wunsch 29.12.2026).
   zeichneFusszeile(doc, firma, []);
   doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
-  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, 259 * mm, {
+  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, 262 * mm, {
     width: SEITE_BREITE,
     align: "center",
   });
-  // Enge Zeilenabstaende (lineGap), damit alle 6 Zeilen unter die 50pt-
-  // Unterkante (791.9pt) passen und keine zweite Seite entsteht.
+  // Normale Zeilenabstaende; die engere Unterkante (30pt) laesst alle
+  // 6 Zeilen auf eine Seite passen.
   doc.font("Helvetica").fillColor("#333333");
-  doc.text(tseZeilen.join("\n"), 0, 263 * mm, {
-    width: SEITE_BREITE,
-    align: "center",
-    lineGap: -1,
-  });
+  doc.text(tseZeilen.join("\n"), 0, 266 * mm, { width: SEITE_BREITE, align: "center" });
   doc.end();
   return fertig;
 }
