@@ -96,10 +96,8 @@ function zeichneBriefkopf(
     width: nameBreite,
     align: "right",
   });
-  // Eine Zeile tiefer: Kontakt zentriert — identisch zur Fuszeile, also
-  // mit Firmennamen an erster Stelle (Nutzer-Wunsch 29.12.2026).
+  // Eine Zeile tiefer: Kontakt (Strasse · PLZ Ort · Telefon · E-Mail) zentriert.
   const kontakt = [
-    String(firma.name ?? ""),
     String(firma.strasse ?? ""),
     `${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(),
     String(firma.telefon ?? ""),
@@ -252,8 +250,9 @@ function zeichneFusszeile(
   doc.strokeColor(AKZENT).lineWidth(1);
   doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
   doc.strokeColor("#000000");
+  // Ohne Firmennamen: identisch zur Kontaktzeile im Briefkopf (Nutzer-
+  // Wunsch 29.12.2026 — der Name steht schon gross im Briefkopf).
   const kontakt = [
-    String(firma.name ?? ""),
     String(firma.strasse ?? ""),
     `${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(),
     String(firma.telefon ?? ""),
