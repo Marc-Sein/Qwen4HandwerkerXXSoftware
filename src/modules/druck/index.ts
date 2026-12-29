@@ -486,8 +486,13 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
+    // Das Wort "unten" entfaellt ebenfalls (Nutzer-Wunsch 29.12.2026).
+    const ohneUnten = einzeilerRaw
+      .replace(/\bunten\s*/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
     // Erster Buchstabe gross, weil die Anrede entfaellt (Nutzer-Wunsch).
-    const einzeiler = einzeilerRaw.charAt(0).toUpperCase() + einzeilerRaw.slice(1);
+    const einzeiler = ohneUnten.charAt(0).toUpperCase() + ohneUnten.slice(1);
     doc.text(einzeiler, { width: 495 });
     doc.y += 12;
   }
