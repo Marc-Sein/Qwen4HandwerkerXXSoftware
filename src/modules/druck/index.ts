@@ -260,7 +260,9 @@ function zeichneFusszeile(
   ]
     .filter(Boolean)
     .join("  ·  ");
-  doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
+  // Gleiche Schrift und Sichtbarkeit wie die Kontaktzeile im Briefkopf:
+  // 8.5pt, Grau #555555 (Nutzer-Wunsch 29.12.2026).
+  doc.fontSize(8.5).font("Helvetica").fillColor("#555555");
   doc.text(kontakt, RAND, 256 * mm, { width: BREITE, align: "center" });
   if (zeilen.length > 0) {
     doc.text(zeilen.join("\n"), RAND, 265 * mm, { width: BREITE, align: "center" });
