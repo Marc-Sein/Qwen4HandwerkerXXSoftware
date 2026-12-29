@@ -191,6 +191,26 @@ function zeichneSummenblock(
   }
 }
 
+/** Kleiner 5-Spitzen-Stern als gefuellter Vektor-Pfad (Bewertungssymbol). */
+function zeichneStern(
+  doc: InstanceType<typeof PDFDocument>,
+  cx: number,
+  cy: number,
+  rAussen: number,
+): void {
+  const rInnen = rAussen * 0.42;
+  const punkte: Array<[number, number]> = [];
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? rAussen : rInnen;
+    const winkel = -Math.PI / 2 + (i * Math.PI) / 5;
+    punkte.push([cx + r * Math.cos(winkel), cy + r * Math.sin(winkel)]);
+  }
+  doc.moveTo(punkte[0][0], punkte[0][1]);
+  for (const [x, y] of punkte.slice(1)) doc.lineTo(x, y);
+  doc.closePath();
+  doc.fill();
+}
+
 /** Fuszeile: Akzentlinie + zentrierte Firmen-/Kontaktzeile + uebergebene
  *  Zeilen (Bankverbindung, USt-IdNr, Erstelldatum). */
 function zeichneFusszeile(
@@ -202,8 +222,13 @@ function zeichneFusszeile(
   const RAND = 50;
   const BREITE = 595.28 - 2 * RAND;
   // Unten links auf der Linie: Bewertungshinweis (Nutzer-Wunsch 29.12.2026).
+  // Fuenf kleine schwarze Vektor-Sterne (wie Google-Bewertung) — keine
+  // Textglyphe, damit die Sterne in jeder Schrift sichtbar bleiben.
+  const sterCy = 252 * mm - 6;
+  doc.fillColor("#111111");
+  for (let i = 0; i < 5; i++) zeichneStern(doc, RAND + 4 + i * 10, sterCy, 4);
   doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
-  doc.text("★★★★★ sind kostenlos", RAND, 252 * mm - 10, { width: 220, align: "left" });
+  doc.text("sind kostenlos", RAND + 4 + 5 * 10 + 3, sterCy - 4, { width: 160, align: "left" });
   doc.strokeColor(AKZENT).lineWidth(1);
   doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
   doc.strokeColor("#000000");
