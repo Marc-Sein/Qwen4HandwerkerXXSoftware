@@ -372,8 +372,8 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   doc.font("Helvetica-Bold").fontSize(13);
   doc.text(kundeName, feldX, infoY, { width: 150 * mm });
   doc.font("Helvetica").fontSize(11.5);
-  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 17, { width: 150 * mm });
-  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 32, { width: 150 * mm });
+  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 31, { width: 150 * mm });
+  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 46, { width: 150 * mm });
   doc.fontSize(9.5).font("Helvetica");
   doc.text(`Rechnungsnr.: ${nummerText}`, infoX, infoY, { width: 195 });
   doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, infoX, infoY + 14, { width: 195 });
@@ -384,7 +384,7 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
     doc.text(`Kundennummer: ${String(kunde.nummer)}`, infoX, infoY + 42, { width: 195 });
   }
   // Rechnungsteil (Betreff usw.) locker 2-3 cm tiefer als bisher.
-  doc.y = infoY + 66 + 25 * mm;
+  doc.y = infoY + 80 + 25 * mm;
 
   // Betreff unter dem Anschriftfeld
   const betreff = posten[0]?.beschreibung
@@ -562,8 +562,8 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   doc.font("Helvetica-Bold").fontSize(13);
   doc.text(kundeName, feldX, infoY, { width: 150 * mm });
   doc.font("Helvetica").fontSize(11.5);
-  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 17, { width: 150 * mm });
-  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 32, { width: 150 * mm });
+  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 31, { width: 150 * mm });
+  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 46, { width: 150 * mm });
   doc.fontSize(9.5).font("Helvetica");
   doc.text(`Gutschrift-Nr.: ${String(gutschrift.nummer ?? `ENTWURF-${gutschrift.id}`)}`, infoX, infoY, { width: 195 });
   doc.text(`Gutschrift-Datum: ${isoZuDe(String(gutschrift.datum))}`, infoX, infoY + 14, { width: 195 });
@@ -576,7 +576,7 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   doc.text(`Art: ${String(gutschrift.art === "VOLL" ? "Voll-Gutschrift (Storno)" : "Teil-Gutschrift")}`, infoX, infoY + 42, {
     width: 195,
   });
-  doc.y = infoY + 66 + 25 * mm;
+  doc.y = infoY + 80 + 25 * mm;
 
   // Betreff.
   doc.fontSize(10.5).font("Helvetica-Bold");
