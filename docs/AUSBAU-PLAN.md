@@ -53,7 +53,7 @@ ihre Daten bereits).
   (data/uploads/karten).
 - [x] **2.3 Kartenpflege:** Detailansicht aendern/loeschen; Dopplerschutz
   ueber Telefonnummer (Hinweis statt Block).
-- [ ] **2.4 (optional) OCR aus Foto:** Foto → Text-extraktion und
+- [x] **2.4 (optional) OCR aus Foto:** Foto → Text-extraktion und
   Formular-Vorbefuellung, Mensch korrigiert. Offline mit tesseract.js
   oder Cloud-Option ueber die Einstellungen; erst nach 2.1–2.3.
 
@@ -67,7 +67,7 @@ des Kunden-Moduls nuetzlich fuellen (Karte + offene Betraege + Notizen).
   neue Spalten lat/lon der Kunde-Tabelle (Migration), Cache-Verhalten.
 - [x] **3.2 Karten-Knopf:** Button „Karte" neben dem VIP-Knopf; rechte
   Haelfte zeigt die OSM-Karte mit Marker (Embed ohne API-Key).
-- [ ] **3.3 (optional) Google/Apple:** Feld `google_maps_key` in den
+- [x] **3.3 (optional) Google/Apple:** Feld `google_maps_key` in den
   Einstellungen; wenn gesetzt, Google-Maps-Embed/Street-View statt OSM.
   Hinweis: Apple Maps hat keine oeffentliche Street-View-API — Google
   ist die Street-View-Quelle, OSM der keylose Fallback.
