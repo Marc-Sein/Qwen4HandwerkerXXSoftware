@@ -1,4 +1,4 @@
-﻿/** E-Mail â€” Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
+/** E-Mail — Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
 import { useEffect, useState } from "react";
 import {
   Ban,
@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { datum } from "../format";
-import { Button, Dialog, IconButton, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
+import { Button, Dialog, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
 import type { AnsichtProps } from "./types";
 
 interface MailZeile {
@@ -43,7 +43,7 @@ interface Sendung {
 }
 
 /** Alle vier Kategorien als aufklappbare Blocks im Sendungen-Design
- *  (Nutzer-Wunsch 29.12.2026): gleiches Aussehen und gleiches Verhalten â€”
+ *  (Nutzer-Wunsch 29.12.2026): gleiches Aussehen und gleiches Verhalten —
  *  Header mit Icon, Name, Zaehler und Chevron; Liste scrollt intern;
  *  Zeilen mit Pills und Aktions-Knoepfen wie bei den Sendungen. */
 const KATEGORIEN: Array<{ wert: string; titel: string; icon: typeof Inbox }> = [
@@ -147,7 +147,7 @@ export default function EmailView(_props: AnsichtProps) {
       setDetailId(null);
       setDetail(null);
       if (gefunden) setEditSendung(gefunden);
-      toast("Antwort-Entwurf angelegt â€” bitte pruefen und senden.");
+      toast("Antwort-Entwurf angelegt — bitte pruefen und senden.");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Antwort-Entwurf fehlgeschlagen.", true);
     }
@@ -169,14 +169,19 @@ export default function EmailView(_props: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <span className="flex-1 text-[12.5px] text-muted">
-          Eingehende Mails werden gefiltert: Absender aus dem Kundenstamm landen bei den Kundenanfragen, Promo-Woerter bei der Werbung, Betreff â€žRechnung/Buchhaltung/Avis" oder die Buchhaltungs-Whitelist bei der Buchhaltung â€” alles andere sammelt sich unten in Sonstiges.
-        </span>
-        <Button variante="sekundaer" icon={RefreshCw} lade={syncLaeuft} onClick={synchronisieren}>
-          Synchronisieren
-        </Button>
-      </div>
+      {/* Kopf im gleichen Kartendesign wie alle Blocks darunter (Konsistenz,
+          Nutzer-Wunsch 29.12.2026): Hinweis + Synchronisieren in einer Karte. */}
+      <section className="rounded-2xl border border-line bg-surface shadow-card">
+        <div className="flex items-center gap-3 px-4 py-3.5">
+          <Inbox size={14} className="flex-none text-muted" />
+          <span className="min-w-0 flex-1 text-[12.5px] text-muted">
+            Eingehende Mails werden gefiltert: Kundenstamm-Absender zu den Kundenanfragen, Promo-Woerter zur Werbung, Betreff Rechnung/Buchhaltung/Avis oder Whitelist-Absender zur Buchhaltung, alles andere zu Sonstiges.
+          </span>
+          <Button variante="sekundaer" icon={RefreshCw} lade={syncLaeuft} onClick={synchronisieren}>
+            Synchronisieren
+          </Button>
+        </div>
+      </section>
 
       {laden ? (
         <Skeleton anzahl={2} hoehe="h-40" />
@@ -219,7 +224,7 @@ export default function EmailView(_props: AnsichtProps) {
                     {liste.length === 0 ? (
                       <p className="py-2 text-[13px] text-muted">
                         {kat.wert === "SONSTIGES"
-                          ? "Nichts Unsortiertes â€” jede Mail ist durch einen Filter gegangen."
+                          ? "Nichts Unsortiertes — jede Mail ist durch einen Filter gegangen."
                           : "Leer."}
                       </p>
                     ) : (
@@ -231,7 +236,7 @@ export default function EmailView(_props: AnsichtProps) {
                           >
                             <button onClick={() => setDetailId(m.id)} className="min-w-0 flex-1 truncate text-left">
                               <span className="font-medium">{m.betreff || "(ohne Betreff)"}</span>
-                              <span className="text-muted"> Â· von {m.von} Â· {datum(m.empfangen_am)}</span>
+                              <span className="text-muted"> · von {m.von} · {datum(m.empfangen_am)}</span>
                             </button>
                             {m.erledigt === 1 && (
                               <span className="flex-none rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-300">
@@ -243,11 +248,17 @@ export default function EmailView(_props: AnsichtProps) {
                                 Gesperrt
                               </span>
                             )}
-                            <IconButton label="Auf Mail antworten" icon={Mail} onClick={() => antwortenMail(m.id)} />
+                            <Button klein icon={Mail} onClick={() => antwortenMail(m.id)}>
+                              Antworten
+                            </Button>
                             {kat.wert === "WERBUNG" && m.gesperrt !== 1 && (
                               <>
-                                <IconButton label="Mail loeschen" icon={Trash2} onClick={() => deleteMail(m.id)} />
-                                <IconButton label="Als Spam sperren" icon={Ban} onClick={() => spamMail(m.id)} />
+                                <Button klein variante="sekundaer" icon={Trash2} onClick={() => deleteMail(m.id)}>
+                                  Loeschen
+                                </Button>
+                                <Button klein variante="sekundaer" icon={Ban} onClick={() => spamMail(m.id)}>
+                                  Spam
+                                </Button>
                               </>
                             )}
                           </li>
@@ -289,7 +300,7 @@ export default function EmailView(_props: AnsichtProps) {
                 <li key={s.id} className="flex items-center gap-3 py-2 text-[12.5px]">
                   <span className="min-w-0 flex-1 truncate">
                     <span className="font-medium">{s.betreff}</span>
-                    <span className="text-muted"> Â· an {s.an}</span>
+                    <span className="text-muted"> · an {s.an}</span>
                   </span>
                   <StatusPill status={s.status} />
                   <span className="text-muted">Versuche {s.versuche}</span>
@@ -373,7 +384,7 @@ function SendungEditDialog({
   return (
     <Dialog offen onSchliessen={onSchliessen} titel="Entwurf bearbeiten" breite="sm:max-w-xl">
       <div className="flex flex-col gap-3">
-        <Feld label="EmpfÃ¤nger">
+        <Feld label="Empfänger">
           <input className={eingabeKlasse} value={an} onChange={(e) => setAn(e.target.value)} />
         </Feld>
         <Feld label="Betreff">
@@ -392,7 +403,7 @@ function SendungEditDialog({
 }
 
 /** Mail-Detail-Dialog: gross und menschlich lesbar (Nutzer-Wunsch
- *  29.12.2026) â€” Kopf-Block, voller Text, grosser Antworten-Knopf. */
+ *  29.12.2026) — Kopf-Block, voller Text, grosser Antworten-Knopf. */
 function MailDetail({
   id,
   detail,
