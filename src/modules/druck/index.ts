@@ -109,6 +109,63 @@ function zeichneBriefkopf(
   doc.y += 22;
 }
 
+/**
+ * Summenblock (Netto / Umsatzsteuer / Endbetrag) rechtsbuendig im unteren
+ * Drittel — Nutzer-Wunsch 29.12.2026: "nach rechts und viel tiefer". Liegt
+ * bei langen Tabellen unterhalb der Positionen (doc.y + 6 mm).
+ */
+function zeichneSummenblock(
+  doc: InstanceType<typeof PDFDocument>,
+  opts: {
+    netto: number;
+    ust: number | null;
+    brutto: number;
+    waehrung: string;
+    endTitel: string;
+    kleinunternehmer?: boolean;
+  },
+): void {
+  const mm = 2.83465;
+  const RECHT = 545.28; // rechte Textkante (A4 minus 50 pt Rand)
+  const LABEL_RECHTS = 452;
+  const yBasis = Math.max(doc.y + 6 * mm, 196 * mm);
+  doc.strokeColor("#999999").lineWidth(0.5);
+  doc.moveTo(LABEL_RECHTS - 100, yBasis - 7).lineTo(RECHT, yBasis - 7).stroke();
+  doc.strokeColor("#000000");
+  doc.fontSize(9).font("Helvetica").fillColor("#333333");
+  doc.text("Netto:", LABEL_RECHTS - 100, yBasis, { width: 100, align: "right" });
+  doc.text(`${deZahl(opts.netto)} ${opts.waehrung}`, LABEL_RECHTS + 5, yBasis, {
+    width: RECHT - LABEL_RECHTS - 5,
+    align: "right",
+  });
+  let y = yBasis + 12;
+  if (opts.ust !== null) {
+    doc.text("Umsatzsteuer:", LABEL_RECHTS - 100, y, { width: 100, align: "right" });
+    doc.text(`${deZahl(opts.ust)} ${opts.waehrung}`, LABEL_RECHTS + 5, y, {
+      width: RECHT - LABEL_RECHTS - 5,
+      align: "right",
+    });
+    y += 12;
+  }
+  doc.fontSize(10.5).font("Helvetica-Bold").fillColor("#111111");
+  doc.text(`${opts.endTitel}:`, LABEL_RECHTS - 100, y, { width: 100, align: "right" });
+  doc.text(`${deZahl(opts.brutto)} ${opts.waehrung}`, LABEL_RECHTS + 5, y, {
+    width: RECHT - LABEL_RECHTS - 5,
+    align: "right",
+  });
+  doc.y = y + 14;
+  if (opts.kleinunternehmer) {
+    doc.fontSize(9).font("Helvetica").fillColor("#333333");
+    doc.text(
+      "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).",
+      50,
+      doc.y,
+      { width: 380 },
+    );
+    doc.y += 12;
+  }
+}
+
 /** Fuszeile: Akzentlinie + zentrierte Firmen-/Kontaktzeile + uebergebene
  *  Zeilen (Bankverbindung, USt-IdNr, Erstelldatum). */
 function zeichneFusszeile(
@@ -355,27 +412,15 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   }
   doc.moveTo(spalten.pos, doc.y - 6).lineTo(spalten.netto + 60, doc.y - 6).stroke();
   doc.y += 8;
-  // ---- Summen: einmal, unten in der Mitte (wie im Blatt-Editor) ----
-  doc.fontSize(9).font("Helvetica");
-  doc.text(`Netto: ${deZahl(Number(rechnung.netto))} ${String(rechnung.waehrung)}`, 0, doc.y, {
-    width: SEITE_BREITE,
-    align: "center",
+  // ---- Summen rechtsbündig im unteren Drittel (Nutzer-Wunsch 29.12.2026) ----
+  zeichneSummenblock(doc, {
+    netto: Number(rechnung.netto),
+    ust: firma.kleinunternehmer ? null : Number(rechnung.ust),
+    brutto: Number(rechnung.brutto),
+    waehrung: String(rechnung.waehrung),
+    endTitel: "Gesamtbetrag",
+    kleinunternehmer: Boolean(firma.kleinunternehmer),
   });
-  if (!firma.kleinunternehmer) {
-    doc.text(`Umsatzsteuer: ${deZahl(Number(rechnung.ust))} ${String(rechnung.waehrung)}`, 0, doc.y, {
-      width: SEITE_BREITE,
-      align: "center",
-    });
-  }
-  doc.font("Helvetica-Bold").text(`Gesamtbetrag: ${deZahl(Number(rechnung.brutto))} ${String(rechnung.waehrung)}`, 0, doc.y, {
-    width: SEITE_BREITE,
-    align: "center",
-  });
-  doc.font("Helvetica");
-  if (firma.kleinunternehmer) {
-    doc.moveDown(0.6);
-    doc.text("Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).", { width: 495 });
-  }
 
   // Falzmarken (DIN 5008 Form B: 105 und 210 mm) am linken Rand
   doc.strokeColor("#999999").lineWidth(0.5);
@@ -541,22 +586,14 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   }
   doc.moveTo(spalten.pos, doc.y - 6).lineTo(spalten.netto + 60, doc.y - 6).stroke();
   doc.y += 8;
-  doc.fontSize(9).font("Helvetica");
-  doc.text(`Netto: ${deZahl(Number(gutschrift.netto))} ${String(gutschrift.waehrung)}`, 0, doc.y, {
-    width: SEITE_BREITE,
-    align: "center",
+  // Summen rechtsbündig im unteren Drittel (wie bei der Rechnung).
+  zeichneSummenblock(doc, {
+    netto: Number(gutschrift.netto),
+    ust: Number(gutschrift.ust),
+    brutto: Number(gutschrift.brutto),
+    waehrung: String(gutschrift.waehrung),
+    endTitel: "Gutschriftbetrag",
   });
-  doc.text(`Umsatzsteuer: ${deZahl(Number(gutschrift.ust))} ${String(gutschrift.waehrung)}`, 0, doc.y, {
-    width: SEITE_BREITE,
-    align: "center",
-  });
-  doc.font("Helvetica-Bold").text(
-    `Gutschriftbetrag: ${deZahl(Number(gutschrift.brutto))} ${String(gutschrift.waehrung)}`,
-    0,
-    doc.y,
-    { width: SEITE_BREITE, align: "center" },
-  );
-  doc.font("Helvetica");
 
   if (String(gutschrift.notiz ?? "").trim().length > 0) {
     doc.moveDown(0.8);
