@@ -913,7 +913,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                 hellen Hintergrundflaechen. Brutto steht als fixierte,
                 zentrierte Flaeche genau unter der (jetzt mittigen) Summe-
                 Spalte (Nutzer-Wunsch 29.12.2026: "mitversetzen"). */}
-            <div className="flex items-stretch gap-5">
+            <div className="mr-8 flex items-stretch gap-5">
               {ausgabenSumme > 0 ? (
                 <>
                   <div className="text-right">
