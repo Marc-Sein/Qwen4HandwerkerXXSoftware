@@ -786,7 +786,9 @@ function RechnungsEditor({
               <th className="py-1.5 text-left font-medium">Leistung</th>
               <th className="w-[64px] text-right font-medium">Menge</th>
               <th className="w-[92px] text-right font-medium">Einzelpreis</th>
-              <th className="w-[56px] text-right font-medium">USt %</th>
+              {/* Kopf ohne Prozentzeichen; das % steht pro Zeile hinter
+                  dem Wert (Nutzer-Wunsch 29.12.2026). */}
+              <th className="w-[56px] text-right font-medium">USt</th>
               {/* Spaltenname wie im PDF-Output (Nutzer-Wunsch 29.12.2026). */}
               <th className="w-[92px] text-right font-medium">Summe</th>
               <th className="w-[30px]" />
@@ -871,13 +873,17 @@ function RechnungsEditor({
                   />
                 </td>
                 <td className="py-1">
-                  <input
-                    className="w-full bg-transparent text-right text-[12.5px] outline-none"
-                    inputMode="numeric"
-                    value={p.ustSatz}
-                    disabled={!schreibbar}
-                    onChange={(e) => setzen(i, "ustSatz", e.target.value)}
-                  />
+                  {/* Prozentzeichen pro Zeile direkt hinter dem Wert. */}
+                  <span className="flex items-center justify-end gap-0.5">
+                    <input
+                      className="w-full bg-transparent text-right text-[12.5px] outline-none"
+                      inputMode="numeric"
+                      value={p.ustSatz}
+                      disabled={!schreibbar}
+                      onChange={(e) => setzen(i, "ustSatz", e.target.value)}
+                    />
+                    <span className="text-[12.5px] text-muted">%</span>
+                  </span>
                 </td>
                 {/* Summe brutto (mit USt) wie im PDF-Output. */}
                 <td className="py-1 text-right tabular-nums">
