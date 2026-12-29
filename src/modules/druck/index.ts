@@ -814,19 +814,22 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   doc.moveTo(spalten.text, doc.y - 6).lineTo(spalten.summe + 80, doc.y - 6).stroke();
   doc.y += 8;
 
-  // Summen.
+  // Summen. Block nach rechts gepackt mit 1cm Abstand nach oben; die
+  // Zeilen darin linksbuendig (Nutzer-Wunsch 29.12.2026).
+  const summeX = 595.28 - 50 - 220;
+  doc.y += 36;
   doc.fontSize(9).font("Helvetica");
-  doc.text(`Netto: ${deZahl(Number(vorgang.netto))} ${String(vorgang.waehrung)}`, 0, doc.y, {
-    width: SEITE_BREITE,
-    align: "center",
+  doc.text(`Netto: ${deZahl(Number(vorgang.netto))} ${String(vorgang.waehrung)}`, summeX, doc.y, {
+    width: 220,
+    align: "left",
   });
-  doc.text(`Umsatzsteuer: ${deZahl(Number(vorgang.ust))} ${String(vorgang.waehrung)}`, 0, doc.y, {
-    width: SEITE_BREITE,
-    align: "center",
+  doc.text(`Umsatzsteuer: ${deZahl(Number(vorgang.ust))} ${String(vorgang.waehrung)}`, summeX, doc.y, {
+    width: 220,
+    align: "left",
   });
-  doc.font("Helvetica-Bold").text(`Gesamt: ${deZahl(Number(vorgang.brutto))} ${String(vorgang.waehrung)}`, 0, doc.y, {
-    width: SEITE_BREITE,
-    align: "center",
+  doc.font("Helvetica-Bold").text(`Gesamt: ${deZahl(Number(vorgang.brutto))} ${String(vorgang.waehrung)}`, summeX, doc.y, {
+    width: 220,
+    align: "left",
   });
   doc.font("Helvetica");
 
@@ -841,9 +844,9 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   for (const z of zahlungen) {
     doc.text(
       `Zahlung: ${zahlArtDe[z.art] ?? z.art} — ${deZahl(Number(z.betrag))} ${String(vorgang.waehrung)}`,
-      0,
+      summeX,
       doc.y,
-      { width: SEITE_BREITE, align: "center" },
+      { width: 220, align: "left" },
     );
   }
 
