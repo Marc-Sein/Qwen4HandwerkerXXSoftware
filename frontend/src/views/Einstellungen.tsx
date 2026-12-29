@@ -312,7 +312,7 @@ export default function Einstellungen({ admin }: AnsichtProps) {
       </Abschnitt>
 
       {/* KI */}
-      <Abschnitt titel="KI-Assistent">
+      <Abschnitt titel="QWen4">
         <KiForm
           admin={admin}
           laeuft={speichernLaeuft}

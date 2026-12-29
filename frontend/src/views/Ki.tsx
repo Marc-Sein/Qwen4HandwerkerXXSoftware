@@ -1,4 +1,4 @@
-/** KI-Assistent — Chat mit Vorschlagsfragen, Provider-Klartext, Werkzeug-Protokoll. */
+/** QWen4 — Chat mit Vorschlagsfragen, Provider-Klartext, Werkzeug-Protokoll. */
 import { useEffect, useRef, useState } from "react";
 import { Send, Sparkles } from "lucide-react";
 import { api } from "../api";
@@ -168,7 +168,7 @@ export default function Ki(_props: AnsichtProps) {
     <div className="flex h-[calc(100vh-140px)] min-h-104 flex-col rounded-2xl border border-line bg-surface shadow-card">
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">
         <Sparkles size={16} className="text-accent" />
-        <h2 className="text-[15px] font-semibold tracking-tight">KI-Assistent</h2>
+        <h2 className="text-[15px] font-semibold tracking-tight">QWen4</h2>
         <span
           className={cx(
             "rounded-full px-2.5 py-0.5 text-[11.5px] font-medium",

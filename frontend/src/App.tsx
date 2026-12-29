@@ -76,15 +76,17 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
       { name: "mahnwesen", titel: "Mahnwesen", icon: BellRing },
     ],
   },
-  {
-    gruppe: "Werkzeug",
-    eintraege: [{ name: "ki", titel: "KI-Assistent", icon: Sparkles }],
-  },
 ];
+
+/** QWen4 steht unten in der Seitenleiste, direkt ueber dem Strich ueber dem
+ *  Benutzerblock (Nutzer-Wunsch 29.12.2026) — deshalb nicht in NAV. */
+const KI_EINTRAG = { name: "ki", titel: "QWen4", icon: Sparkles };
 const TITEL: Record<string, string> = {
   ...Object.fromEntries(NAV.flatMap((g) => g.eintraege.map((e) => [e.name, e.titel]))),
   // Einstellungen lives als Zahnrad neben dem Benutzer (Sidebar-Fuß / Handy-Menü).
   einstellungen: "Einstellungen",
+  // QWen4 lives separat unten in der Seitenleiste (Nutzer-Wunsch 29.12.2026).
+  ki: KI_EINTRAG.titel,
 };
 
 /** Kurze Seitenbeschreibung je Modul — steht einheitlich unter dem fetten
@@ -107,7 +109,7 @@ const BESCHREIBUNG: Record<string, string> = {
   kassenbuch:
     "Dokumentation der Kasse — Kassen-Vorgänge (Operationen), Kassen-Journal (Barzahlungen), Tages- und Monatsabschluss, DSFinV-K-Export.",
   mahnwesen: "Mahnwesen — automatische Mahnstufen für überfällige Rechnungen und Mahn-Hinweise je Kunde.",
-  ki: "KI-Assistent — beantwortet Fragen zur Software und hilft bei Texten, Kalkulationen und Planungen.",
+  ki: "QWen4 — beantwortet Fragen zur Software und hilft bei Texten, Kalkulationen und Planungen.",
   einstellungen:
     "Firma, Benutzer, Theme und System — Zugangsdaten direkt eintippen, keine .env nötig.",
 };
@@ -372,13 +374,32 @@ function Shell({
             </div>
           ))}
         </nav>
+        {/* QWen4 unten in der Seitenleiste, direkt ueber dem Strich ueber dem
+            Benutzerblock (Nutzer-Wunsch 29.12.2026). */}
+        <div className="px-3 pb-1.5">
+          <a
+            href={`#${KI_EINTRAG.name}`}
+            aria-current={route.name === KI_EINTRAG.name ? "page" : undefined}
+            className={cx(
+              "flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium os-spring",
+              route.name === KI_EINTRAG.name
+                ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
+                : "text-ink-soft hover:bg-surface-soft",
+            )}
+          >
+            <KI_EINTRAG.icon size={16} />
+            {KI_EINTRAG.titel}
+          </a>
+        </div>
         <div className="border-t border-white/8 p-2.5">
-          <div className="flex items-center gap-2.5 px-1">
+          <div className="flex items-center gap-1.5 px-1">
             <Avatar name={benutzer.name} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold">{benutzer.name}</p>
               <p className="text-[11px] text-muted">{rolleLabel(benutzer.rolle)}</p>
             </div>
+            <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
+            <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
             <a
               href="#einstellungen"
               aria-label="Einstellungen"
@@ -417,8 +438,6 @@ function Shell({
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[16px] font-semibold tracking-tight">{titel}</h1>
           </div>
-          <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
-          <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
         </header>
 
         {/* Der Hauptbereich ist ein Flex-Container: Ansichten fuellen die
@@ -500,11 +519,27 @@ function Shell({
                   ))}
                 </div>
               ))}
+              <div className="px-1 pb-1">
+                <a
+                  href={`#${KI_EINTRAG.name}`}
+                  onClick={() => setMenueOffen(false)}
+                  className={cx(
+                    "flex items-center gap-2 rounded-full px-2.5 py-1 text-[13px] font-medium os-spring",
+                    route.name === KI_EINTRAG.name
+                      ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
+                      : "text-ink-soft hover:bg-surface-soft",
+                  )}
+                >
+                  <KI_EINTRAG.icon size={16} />
+                  {KI_EINTRAG.titel}
+                </a>
+              </div>
               <div className="border-t border-white/8 pt-2.5">
                 <div className="flex items-center gap-2 px-2">
                   <p className="flex-1 text-[12px] text-muted">
                     {benutzer.name} · {rolleLabel(benutzer.rolle)}
                   </p>
+                  <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
                   <a
                     href="#einstellungen"
                     onClick={() => setMenueOffen(false)}
@@ -541,7 +576,7 @@ function Shell({
           <p>
             HandwerksPro ist das Büro-Werkzeug für das Handwerk: Termine und Kalender, Kundenzettel,
             Rechnungen als Brief — samt E-Rechnung, PDF für den Fensterumschlag, Mahnwesen und
-            Buchhaltung. E-Mail und ein KI-Assistent übernehmen den Rest.
+            Buchhaltung. E-Mail und QWen4 übernehmen den Rest.
           </p>
           <p>
             Autor: Qwen — die KI, die diese Software Zeile für Zeile gebaut hat. Keine Installation
