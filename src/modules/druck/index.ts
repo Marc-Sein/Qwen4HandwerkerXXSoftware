@@ -38,9 +38,10 @@ function registerSchriften(doc: PDFKit.PDFDocument): void {
  *  29.12.2026: Briefkoepfe aller Dokumente auf die Firma zuschneiden.
  *  Fehlt die Datei, bleibt der Kopf sauber ohne Bild. */
 const LOGO_PFAD = fileURLToPath(new URL("../../../public/logo-tp.png", import.meta.url));
-/** Marke der Website tp-lauder.de: deepes Marineblau (#00162E) fuer Logo und
- *  die beiden Akzentstriche (Briefkopf + Fuszeile), Nutzer-Wunsch. */
-const AKZENT = "#00162E";
+/** Marke der Website tp-lauder.de: das blaue #006bb3 (Favicon-/Tile-Farbe
+ *  der Seite) fuer Logo und die beiden Akzentstriche (Briefkopf + Fuszeile),
+ *  Nutzer-Wunsch 29.12.2026. */
+const AKZENT = "#006bb3";
 
 /** Logo-Pfad: bevorzugt der in den Firmendaten gepflegte logo_ref
  *  (relativ zur oeffentlichen Ablage oder absoluter Pfad); Faellt zur
@@ -360,8 +361,8 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   doc.font("Helvetica-Bold").fontSize(12);
   doc.text(kundeName, feldX, infoY, { width: 150 * mm });
   doc.font("Helvetica").fontSize(10.5);
-  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 4, { width: 150 * mm });
-  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 17, { width: 150 * mm });
+  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 15, { width: 150 * mm });
+  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 28, { width: 150 * mm });
   doc.fontSize(9.5).font("Helvetica");
   doc.text(`Rechnungsnr.: ${nummerText}`, infoX, infoY, { width: 195 });
   doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, infoX, infoY + 13, { width: 195 });
@@ -371,7 +372,7 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   if (kunde.nummer) {
     doc.text(`Kundennummer: ${String(kunde.nummer)}`, infoX, infoY + 39, { width: 195 });
   }
-  doc.y = infoY + 52;
+  doc.y = infoY + 66;
 
   // Betreff unter dem Anschriftfeld
   const betreff = posten[0]?.beschreibung
@@ -539,8 +540,8 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   doc.font("Helvetica-Bold").fontSize(12);
   doc.text(kundeName, feldX, infoY, { width: 150 * mm });
   doc.font("Helvetica").fontSize(10.5);
-  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 4, { width: 150 * mm });
-  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 17, { width: 150 * mm });
+  doc.text(String(kunde.strasse ?? ""), feldX, infoY + 15, { width: 150 * mm });
+  doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 28, { width: 150 * mm });
   doc.fontSize(9.5).font("Helvetica");
   doc.text(`Gutschrift-Nr.: ${String(gutschrift.nummer ?? `ENTWURF-${gutschrift.id}`)}`, infoX, infoY, { width: 195 });
   doc.text(`Gutschrift-Datum: ${isoZuDe(String(gutschrift.datum))}`, infoX, infoY + 13, { width: 195 });
@@ -553,7 +554,7 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   doc.text(`Art: ${String(gutschrift.art === "VOLL" ? "Voll-Gutschrift (Storno)" : "Teil-Gutschrift")}`, infoX, infoY + 39, {
     width: 195,
   });
-  doc.y = infoY + 52;
+  doc.y = infoY + 66;
 
   // Betreff.
   doc.fontSize(10.5).font("Helvetica-Bold");
