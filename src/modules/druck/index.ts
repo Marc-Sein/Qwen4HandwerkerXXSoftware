@@ -374,8 +374,10 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   doc.font("Helvetica").fontSize(11.5);
   doc.text(String(kunde.strasse ?? ""), feldX, infoY + 31, { width: 150 * mm });
   doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 46, { width: 150 * mm });
-  doc.fontSize(9.5).font("Helvetica");
+  doc.fontSize(9.5).font("Helvetica-Bold");
+  doc.text("Bei Überweisung angeben:", infoX, infoY - 14, { width: 195 });
   doc.text(`Rechnungsnr.: ${nummerText}`, infoX, infoY, { width: 195 });
+  doc.font("Helvetica");
   doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, infoX, infoY + 14, { width: 195 });
   if (String(rechnung.leistung_datum ?? "").trim()) {
     doc.text(`Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum))}`, infoX, infoY + 28, { width: 195 });
