@@ -34,6 +34,110 @@ function registerSchriften(doc: PDFKit.PDFDocument): void {
   if (existsSync(SCHRIFT_FETT)) doc.registerFont("Helvetica-Bold", SCHRIFT_FETT);
 }
 
+/** Logo + Markenfarbe von tp-lauder.de (Technik-Profi), Nutzer-Wunsch
+ *  29.12.2026: Briefkoepfe aller Dokumente auf die Firma zuschneiden.
+ *  Fehlt die Datei, bleibt der Kopf sauber ohne Bild. */
+const LOGO_PFAD = fileURLToPath(new URL("../../../public/logo-tp.png", import.meta.url));
+const AKZENT = "#FFC400";
+
+/** Logo-Pfad: bevorzugt der in den Firmendaten gepflegte logo_ref
+ *  (relativ zur oeffentlichen Ablage oder absoluter Pfad); Faellt zur
+ *  Standard-Datei public/logo-tp.png zurueck. */
+function logoPfadAusFirma(firma: Snapshot): string | null {
+  const ref = String(firma.logo_ref ?? "").trim();
+  if (ref) {
+    const kandidaten = [
+      ref,
+      fileURLToPath(new URL(`../../../public/${ref.replace(/^\/+/, "")}`, import.meta.url)),
+    ];
+    for (const k of kandidaten) {
+      if (existsSync(k)) return k;
+    }
+  }
+  return existsSync(LOGO_PFAD) ? LOGO_PFAD : null;
+}
+
+/**
+ * Moderner Briefkopf fuer alle Dokumente: Logo links, Firmendaten rechts,
+ * gelbe Akzentlinie, Dokumenttitel links, Meta-Daten rechtsbuendig. Setzt
+ * doc.y unterhalb des Kopfes — der Body danach continued normal.
+ */
+function zeichneBriefkopf(
+  doc: InstanceType<typeof PDFDocument>,
+  firma: Snapshot,
+  titel: string,
+  metaZeilen: string[] = [],
+): void {
+  const mm = 2.83465;
+  const RAND = 50;
+  const BREITE = 595.28 - 2 * RAND;
+  const y = 34;
+  const logo = logoPfadAusFirma(firma);
+  if (logo) {
+    try {
+      doc.image(logo, RAND, y, { fit: [46 * mm, 15 * mm] });
+    } catch {
+      // Bild unlesbar — der Kopf bleibt ohne Logo, das Dokument druckbar.
+    }
+  }
+  const textX = logo ? RAND + 52 * mm : RAND;
+  const textBreite = BREITE - (logo ? 52 * mm : 0);
+  doc.fillColor("#111111");
+  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), textX, y, {
+    width: textBreite,
+    align: "right",
+  });
+  doc.fontSize(8.5).font("Helvetica").fillColor("#555555");
+  const kontakt = [
+    String(firma.strasse ?? ""),
+    `${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(),
+    String(firma.telefon ?? ""),
+    String(firma.email ?? ""),
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+  if (kontakt) doc.text(kontakt, textX, doc.y + 3, { width: textBreite, align: "right" });
+  const ruleY = Math.max(doc.y, y + 16 * mm) + 5;
+  doc.rect(RAND, ruleY, BREITE, 1.6).fill(AKZENT);
+  doc.y = ruleY + 16;
+  doc.fontSize(13).font("Helvetica-Bold").fillColor("#111111");
+  doc.text(titel, RAND, doc.y, { width: 260 });
+  if (metaZeilen.length > 0) {
+    doc.fontSize(8.5).font("Helvetica").fillColor("#555555");
+    doc.text(metaZeilen.join("\n"), RAND, doc.y, { width: BREITE, align: "right" });
+  }
+  doc.y += 22;
+}
+
+/** Fuszeile: Akzentlinie + zentrierte Firmen-/Kontaktzeile + uebergebene
+ *  Zeilen (Bankverbindung, USt-IdNr, Erstelldatum). */
+function zeichneFusszeile(
+  doc: InstanceType<typeof PDFDocument>,
+  firma: Snapshot,
+  zeilen: string[],
+): void {
+  const mm = 2.83465;
+  const RAND = 50;
+  const BREITE = 595.28 - 2 * RAND;
+  doc.strokeColor(AKZENT).lineWidth(1);
+  doc.moveTo(RAND, 252 * mm).lineTo(RAND + BREITE, 252 * mm).stroke();
+  doc.strokeColor("#000000");
+  const kontakt = [
+    String(firma.name ?? ""),
+    String(firma.strasse ?? ""),
+    `${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(),
+    String(firma.telefon ?? ""),
+    String(firma.email ?? ""),
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+  doc.fontSize(7.5).font("Helvetica").fillColor("#666666");
+  doc.text(kontakt, RAND, 256 * mm, { width: BREITE, align: "center" });
+  if (zeilen.length > 0) {
+    doc.text(zeilen.join("\n"), RAND, 265 * mm, { width: BREITE, align: "center" });
+  }
+}
+
 /** Ein zu druckendes Dokument (Roh-PDF-Lieferung durch das Aufruf-Modul). */
 export type DruckDokument =
   | { art: "MAHNUNG"; mahnungId: number; dateiname: string; pdf: () => Promise<Buffer> }
@@ -178,55 +282,37 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
     doc.on("error", reject);
   });
 
-  // ---- DIN 5008 Form B: Briefkopf, Anschriftfeld (Fensterumschlag),
-  //      Informationsblock — Maße in mm, wie in der Norm ----
+  // ---- Moderner Briefkopf (Logo + Firmendaten + Akzentlinie), Nutzer-
+  //      Wunsch 29.12.2026; Anschriftfeld (Fensterumschlag) darunter ----
   const mm = 2.83465;
   const SEITE_BREITE = 595.28;
-
-  // Briefkopf: Firma und Firmenadresse mittig über der Seite
-  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), 0, 18 * mm, {
-    width: SEITE_BREITE,
-    align: "center",
-  });
-  doc.fontSize(9).font("Helvetica");
-  doc.text(String(firma.strasse ?? ""), 0, doc.y + 2, { width: SEITE_BREITE, align: "center" });
-  doc.text(`${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(), 0, doc.y + 1, {
-    width: SEITE_BREITE,
-    align: "center",
-  });
-  const kontakt = [String(firma.telefon ?? ""), String(firma.email ?? "")].filter(Boolean).join(" · ");
-  if (kontakt) doc.text(kontakt, 0, doc.y + 1, { width: SEITE_BREITE, align: "center" });
+  const nummerText = String(rechnung.nummer ?? `ENTWURF-${rechnung.id}`);
+  zeichneBriefkopf(
+    doc,
+    firma,
+    "Rechnung",
+    [
+      `Rechnungsnr.: ${nummerText}`,
+      `Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`,
+      `Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum ?? rechnung.datum))}`,
+      ...(kunde.nummer ? [`Kundennummer: ${String(kunde.nummer)}`] : []),
+    ].filter((z) => z.length > 0),
+  );
 
   // Anschriftfeld (Fenster): nur der Empfänger — Name, Straße, PLZ/Ort
   const feldX = 20 * mm;
-  const feldY = 45 * mm;
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
   doc.font("Helvetica-Bold").fontSize(10);
-  doc.text(kundeName, feldX, feldY, { width: 85 * mm });
+  doc.text(kundeName, feldX, doc.y, { width: 85 * mm });
   doc.font("Helvetica").fontSize(9.5);
   doc.text(String(kunde.strasse ?? ""), feldX, doc.y + 1.5, { width: 85 * mm });
   doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, doc.y + 1, { width: 85 * mm });
-
-  // Informationsblock rechts, auf gleicher Höhe wie das Anschriftfeld
-  const infoX = 125 * mm;
-  doc.fontSize(9).font("Helvetica");
-  const infoZeilen = [
-    `Rechnungsnr.: ${String(rechnung.nummer ?? `ENTWURF-${rechnung.id}`)}`,
-    `Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`,
-    `Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum ?? rechnung.datum))}`,
-    kunde.nummer ? `Kundennummer: ${String(kunde.nummer)}` : "",
-  ].filter((z) => z.length > 0);
-  doc.text(infoZeilen.join("\n"), infoX, feldY, {
-    width: SEITE_BREITE - 20 * mm - infoX,
-    align: "left",
-  });
+  doc.y += 30;
 
   // Betreff unter dem Anschriftfeld
-  const nummerText = String(rechnung.nummer ?? `ENTWURF-${rechnung.id}`);
   const betreff = posten[0]?.beschreibung
     ? `Rechnung Nr. ${nummerText} — ${String(posten[0].beschreibung).slice(0, 90)}`
     : `Rechnung Nr. ${nummerText}`;
-  doc.y = 100 * mm;
   doc.fontSize(10.5).font("Helvetica-Bold");
   doc.text(betreff, 25 * mm, doc.y, { width: SEITE_BREITE - 45 * mm });
   doc.y += 10;
@@ -296,20 +382,11 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   }
   doc.strokeColor("#000000").lineWidth(1);
 
-  // ---- Bankverbindung & Fuß: immer am unteren Rand der Seite ----
-  doc.fontSize(9).font("Helvetica").fillColor("#000000");
-  doc.text(
-    `Bankverbindung: ${String(firma.bank ?? "")} — Steuer-Nr.: ${String(firma.steuer_nr ?? firma.ust_id ?? "")}`,
-    0,
-    268 * mm,
-    { width: SEITE_BREITE, align: "center" },
-  );
-  doc.fontSize(8).fillColor("#666666").text(
-    `${String(firma.name ?? "")} — erstellt mit HandwerksPro am ${isoZuDe(nowIso().slice(0, 10))}`,
-    0,
-    275 * mm,
-    { width: SEITE_BREITE, align: "center" },
-  );
+  // ---- Bankverbindung & Fuß in der modernen Fuszeile ----
+  zeichneFusszeile(doc, firma, [
+    `Bankverbindung: ${String(firma.bank ?? "")}  —  Steuer-Nr.: ${String(firma.steuer_nr ?? firma.ust_id ?? "")}`,
+    `Rechnung erstellt mit HandwerksPro am ${isoZuDe(nowIso().slice(0, 10))}`,
+  ]);
   doc.end();
   return fertig;
 }
@@ -335,30 +412,30 @@ export async function baueMahnungPdf(db: Db, mahnungId: number): Promise<Buffer 
     doc.on("error", reject);
   });
 
-  doc.fontSize(12).font("Helvetica-Bold").text(String(firma.name ?? ""));
-  doc.fontSize(9).font("Helvetica");
-  adresseBlock(doc, [String(firma.strasse ?? ""), `${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim()]);
-  doc.moveDown(2);
+  // Moderner Briefkopf mit Mahnungs-Daten (Nutzer-Wunsch 29.12.2026).
+  zeichneBriefkopf(
+    doc,
+    firma,
+    `Mahnung Stufe ${String(mahnung.stufe)}`,
+    [
+      `Datum: ${isoZuDe(String(mahnung.datum))}`,
+      `Zahlbar bis: ${isoZuDe(String(mahnung.frist_ab))}`,
+      `Rechnung: ${String(mahnung.nummer ?? "")}`,
+    ],
+  );
 
+  // Empfaenger (DIN 5008 unter dem Briefkopf).
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
   doc.fontSize(10).font("Helvetica-Bold").text(kundeName);
   doc.fontSize(9).font("Helvetica");
   adresseBlock(doc, [String(kunde.strasse ?? ""), `${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim()]);
   doc.moveDown(2);
 
-  doc.fontSize(16).font("Helvetica-Bold").text(`Mahnung Stufe ${String(mahnung.stufe)}`, { align: "right" });
-  doc.moveDown(0.5);
-  doc.fontSize(10).font("Helvetica");
-  doc.text(`Datum: ${isoZuDe(String(mahnung.datum))}`, { align: "right" });
-  doc.text(`Zahlbar bis: ${isoZuDe(String(mahnung.frist_ab))}`, { align: "right" });
-  doc.text(`Rechnung: ${String(mahnung.nummer ?? "")}`, { align: "right" });
-  doc.moveDown(2);
-
   doc.fontSize(10).font("Helvetica").text(String(mahnung.text), { align: "left", lineGap: 2 });
   doc.moveDown(2);
-  doc.fontSize(8).fillColor("#666666").text(
-    `${String(firma.name ?? "")} — Mahnung erstellt mit HandwerksPro am ${isoZuDe(String(mahnung.datum))}`,
-  );
+  zeichneFusszeile(doc, firma, [
+    `Mahnung erstellt mit HandwerksPro am ${isoZuDe(String(mahnung.datum))}`,
+  ]);
   doc.end();
   return fertig;
 }
@@ -398,44 +475,30 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   const mm = 2.83465;
   const SEITE_BREITE = 595.28;
 
-  // Briefkopf (wie Rechnung): Firma mittig.
-  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), 0, 18 * mm, {
-    width: SEITE_BREITE,
-    align: "center",
-  });
-  doc.fontSize(9).font("Helvetica");
-  doc.text(String(firma.strasse ?? ""), 0, doc.y + 2, { width: SEITE_BREITE, align: "center" });
-  doc.text(`${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(), 0, doc.y + 1, {
-    width: SEITE_BREITE,
-    align: "center",
-  });
+  // Moderner Briefkopf mit Gutschrift-Bezug (Nutzer-Wunsch 29.12.2026).
+  zeichneBriefkopf(
+    doc,
+    firma,
+    "Gutschrift",
+    [
+      `Gutschrift-Nr.: ${String(gutschrift.nummer ?? `ENTWURF-${gutschrift.id}`)}`,
+      `Gutschrift-Datum: ${isoZuDe(String(gutschrift.datum))}`,
+      `Ursprungsrechnung: ${String(gutschrift.ursprungs_nummer ?? "")} vom ${isoZuDe(String(gutschrift.ursprungs_datum ?? ""))}`,
+      `Art: ${String(gutschrift.art === "VOLL" ? "Voll-Gutschrift (Storno)" : "Teil-Gutschrift")}`,
+    ],
+  );
 
-  // Anschriftfeld (Empfänger).
+  // Anschriftfeld (Empfänger) unter dem Briefkopf.
   const feldX = 20 * mm;
-  const feldY = 45 * mm;
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
   doc.font("Helvetica-Bold").fontSize(10);
-  doc.text(kundeName, feldX, feldY, { width: 85 * mm });
+  doc.text(kundeName, feldX, doc.y, { width: 85 * mm });
   doc.font("Helvetica").fontSize(9.5);
   doc.text(String(kunde.strasse ?? ""), feldX, doc.y + 1.5, { width: 85 * mm });
   doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, doc.y + 1, { width: 85 * mm });
-
-  // Informationsblock rechts: Gutschrift-Bezug.
-  const infoX = 125 * mm;
-  doc.fontSize(9).font("Helvetica");
-  const infoZeilen = [
-    `Gutschrift-Nr.: ${String(gutschrift.nummer ?? `ENTWURF-${gutschrift.id}`)}`,
-    `Gutschrift-Datum: ${isoZuDe(String(gutschrift.datum))}`,
-    `Ursprungsrechnung: ${String(gutschrift.ursprungs_nummer ?? "")} vom ${isoZuDe(String(gutschrift.ursprungs_datum ?? ""))}`,
-    `Art: ${String(gutschrift.art === "VOLL" ? "Voll-Gutschrift (Storno)" : "Teil-Gutschrift")}`,
-  ];
-  doc.text(infoZeilen.join("\n"), infoX, feldY, {
-    width: SEITE_BREITE - 20 * mm - infoX,
-    align: "left",
-  });
+  doc.y += 30;
 
   // Betreff.
-  doc.y = 100 * mm;
   doc.fontSize(10.5).font("Helvetica-Bold");
   doc.text(
     `Gutschrift zu Rechnung ${String(gutschrift.ursprungs_nummer ?? "")}`,
@@ -500,19 +563,11 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   }
 
   // Bankverbindung & Fuß am unteren Rand.
-  doc.fontSize(9).font("Helvetica").fillColor("#000000");
-  doc.text(
-    `Bankverbindung: ${String(firma.bank ?? "")} — Steuer-Nr.: ${String(firma.steuer_nr ?? firma.ust_id ?? "")}`,
-    0,
-    268 * mm,
-    { width: SEITE_BREITE, align: "center" },
-  );
-  doc.fontSize(8).fillColor("#666666").text(
-    `${String(firma.name ?? "")} — Gutschrift erstellt mit HandwerksPro am ${isoZuDe(nowIso().slice(0, 10))}`,
-    0,
-    275 * mm,
-    { width: SEITE_BREITE, align: "center" },
-  );
+  // Bankverbindung & Erstelldatum in der modernen Fuszeile.
+  zeichneFusszeile(doc, firma, [
+    `Bankverbindung: ${String(firma.bank ?? "")}  —  Steuer-Nr.: ${String(firma.steuer_nr ?? firma.ust_id ?? "")}`,
+    `Gutschrift erstellt mit HandwerksPro am ${isoZuDe(nowIso().slice(0, 10))}`,
+  ]);
   doc.end();
   return fertig;
 }
@@ -571,38 +626,22 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   const mm = 2.83465;
   const SEITE_BREITE = 595.28;
 
-  // Firmenkopf (wie Rechnung): Name + Adresse mittig.
-  doc.fontSize(14).font("Helvetica-Bold").text(String(firma.name ?? ""), 0, 18 * mm, {
-    width: SEITE_BREITE,
-    align: "center",
-  });
-  doc.fontSize(9).font("Helvetica");
-  doc.text(String(firma.strasse ?? ""), 0, doc.y + 2, { width: SEITE_BREITE, align: "center" });
-  doc.text(`${String(firma.plz ?? "")} ${String(firma.ort ?? "")}`.trim(), 0, doc.y + 1, {
-    width: SEITE_BREITE,
-    align: "center",
-  });
-  const kontakt = [String(firma.telefon ?? ""), String(firma.email ?? "")].filter(Boolean).join(" · ");
-  if (kontakt) doc.text(kontakt, 0, doc.y + 1, { width: SEITE_BREITE, align: "center" });
-
-  // Titel + Beleg-Daten.
-  doc.y = 70 * mm;
-  doc.fontSize(12).font("Helvetica-Bold");
-  doc.text("Kassenbeleg", 0, doc.y, { width: SEITE_BREITE, align: "center" });
-  doc.y += 6;
-  doc.fontSize(9).font("Helvetica");
+  // Titel + Beleg-Daten im modernen Briefkopf (Nutzer-Wunsch 29.12.2026).
   const zeit = String(vorgang.finalisiert_am ?? vorgang.erstellt_am ?? "");
   const datumUhr = zeit ? `${isoZuDe(zeit.slice(0, 10))} ${zeit.slice(11, 16)} Uhr` : "";
   const kundeName = [String(vorgang.kunde_vorname ?? ""), String(vorgang.kunde_nachname ?? "")]
     .filter(Boolean)
     .join(" ");
-  const meta = [
-    `Beleg-Nr.: ${String(vorgang.uuid).slice(0, 8)}`,
-    datumUhr ? `Datum: ${datumUhr}` : "",
-    kundeName ? `Kunde: ${kundeName}` : "",
-  ].filter(Boolean);
-  doc.text(meta.join("\n"), 0, doc.y, { width: SEITE_BREITE, align: "center" });
-  doc.moveDown(1);
+  zeichneBriefkopf(
+    doc,
+    firma,
+    "Kassenbeleg",
+    [
+      `Beleg-Nr.: ${String(vorgang.uuid).slice(0, 8)}`,
+      datumUhr ? `Datum: ${datumUhr}` : "",
+      kundeName ? `Kunde: ${kundeName}` : "",
+    ].filter(Boolean),
+  );
 
   // Positionen.
   doc.fontSize(9).font("Helvetica-Bold");
@@ -698,12 +737,7 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   doc.text(tseZeilen.join("\n"), 0, doc.y, { width: SEITE_BREITE, align: "center" });
 
   // Fuszeile.
-  doc.fontSize(8).fillColor("#666666").text(
-    `${String(firma.name ?? "")} — Kassenbeleg mit HandwerksPro`,
-    0,
-    268 * mm,
-    { width: SEITE_BREITE, align: "center" },
-  );
+  zeichneFusszeile(doc, firma, ["Kassenbeleg mit HandwerksPro"]);
   doc.end();
   return fertig;
 }

@@ -343,9 +343,11 @@ function Shell({
       {/* Sidebar (Desktop) */}
       <aside className="kein-druck vibrant sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-white/8 md:flex">
         <div className="flex items-center gap-2 px-4 pb-2.5 pt-3 text-[15px] font-semibold tracking-tight">
-          <span className="glanz flex h-7 w-7 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
-            <HardHat size={14} />
-          </span>
+          <img
+            src="/logo-tp.png"
+            alt="Technik-Profi Marc Lauder"
+            className="h-7 w-auto max-w-[120px] object-contain"
+          />
           HandwerksPro
         </div>
         <nav className="flex-1 overflow-y-auto px-3" aria-label="Hauptnavigation">
