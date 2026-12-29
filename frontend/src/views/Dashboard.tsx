@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
-import { begruessung, datum, datumLang, money, zeit, ueberfaelligText } from "../format";
+import { datum, money, zeit, ueberfaelligText } from "../format";
 import { ampelLabel } from "../labels";
 import { AmpelDot, Karte, Leerzustand, Skeleton, useToast } from "../ui";
 import type { AnsichtProps, Termin } from "./types";
@@ -84,13 +84,6 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h2 className="text-[22px] font-semibold tracking-tight">
-          {begruessung(new Date())}, {benutzer.name}.
-        </h2>
-        <p className="text-[13px] text-muted">{datumLang(new Date())}</p>
-      </div>
-
       {/* Heute */}
       <Karte
         titel={
