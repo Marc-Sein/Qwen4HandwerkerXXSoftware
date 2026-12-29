@@ -791,7 +791,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                       <td className="px-2 py-1 text-[13px] tabular-nums text-muted">
                         {p.modus === "ausgabe" ? "—" : `${p.ustSatz}%`}
                       </td>
-                      <td className="px-2 py-1 text-right font-semibold tabular-nums">
+                      <td className="px-2 py-1 text-right text-[15px] font-semibold tabular-nums">
                         {p.modus === "ausgabe" ? (
                           <span className="text-amber">-{money(p.einzelpreis)}</span>
                         ) : (
@@ -821,12 +821,15 @@ export default function KasseView({ admin }: AnsichtProps) {
               Freie Position
             </Button>
             <div className="flex-1" />
-            <div className="text-right">
-              <div className="text-[11px] text-muted">
-                Netto {money(netto)} · USt {money(ust)}
-                {ausgabenSumme > 0 ? ` · Ausgaben -${money(ausgabenSumme)}` : ""}
+            {/* Grosses TOTALE direkt unter der Summe-Spalte; links daneben
+                Netto und USt etwas kleiner (Nutzer-Wunsch 29.12.2026). */}
+            <div className="flex items-end gap-4">
+              <div className="text-right text-[13px] leading-5 text-muted">
+                <div>Netto {money(netto)}</div>
+                <div>USt {money(ust)}</div>
+                {ausgabenSumme > 0 ? <div>Ausgaben -{money(ausgabenSumme)}</div> : null}
               </div>
-              <div className="text-[20px] font-semibold tabular-nums">{money(brutto)}</div>
+              <div className="text-[28px] font-semibold leading-8 tabular-nums">{money(brutto)}</div>
             </div>
           </div>
 
