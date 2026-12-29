@@ -5,7 +5,6 @@ import {
   Landmark,
   Plus,
   ReceiptText,
-  Search,
   ShoppingCart,
   X,
 } from "lucide-react";
@@ -37,6 +36,13 @@ interface Position {
   menge: number;
   einzelpreis: number;
   ustSatz: number;
+}
+
+/** Leere Position: Zeile 1 steht immer bereit — das Bezeichnungs-Feld ist
+ *  gleichzeitig Suche (Vorschläge zum Anklicken) und Eingabe (Freitext),
+ *  Nutzer-Wunsch 29.12.2026. */
+function leerPosition(): Position {
+  return { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz: 19 };
 }
 
 interface TseStatus {
@@ -87,15 +93,17 @@ const ZAHLUNGSART_OPTIONEN = [
 export default function KasseView({ admin }: AnsichtProps) {
   const toast = useToast();
 
-  const [positionen, setPositionen] = useState<Position[]>([]);
+  const [positionen, setPositionen] = useState<Position[]>([leerPosition()]);
   const [zahlungsart, setZahlungsart] = useState("BAR");
   const [kundeId, setKundeId] = useState<number | null>(null);
   const [kunden, setKunden] = useState<KundeOpt[]>([]);
   const [rechnungen, setRechnungen] = useState<RechnungOpt[]>([]);
   const [rechnungId, setRechnungId] = useState<number | null>(null);
 
-  const [artikelSuche, setArtikelSuche] = useState("");
-  const [artikelTreffer, setArtikelTreffer] = useState<Artikel[]>([]);
+  // Combo im Bezeichnungs-Feld: Tippen zeigt Artikel-Vorschläge zum Anklicken.
+  const [comboZeile, setComboZeile] = useState(0);
+  const [comboOffen, setComboOffen] = useState(false);
+  const [comboTreffer, setComboTreffer] = useState<Artikel[]>([]);
 
   const [tse, setTse] = useState<TseStatus | null>(null);
   const [kassensturz, setKassensturz] = useState<KassensturzStatus | null>(null);
@@ -131,28 +139,30 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   useEffect(laden, [laden]);
 
-  // Artikelsuche (entprellt).
+  // Vorschläge beim Tippen in das Bezeichnungs-Feld (entprellt).
+  const tippeText = positionen[comboZeile]?.bezeichnung ?? "";
   useEffect(() => {
-    const begriff = artikelSuche.trim();
+    if (!comboOffen) return;
+    const begriff = tippeText.trim();
     if (begriff.length < 2) {
-      setArtikelTreffer([]);
+      setComboTreffer([]);
       return;
     }
     let lebt = true;
     const t = window.setTimeout(() => {
       api<Artikel[]>(`/api/lager/artikel?suche=${encodeURIComponent(begriff)}`)
         .then((a) => {
-          if (lebt) setArtikelTreffer(a);
+          if (lebt) setComboTreffer(a);
         })
         .catch(() => {
-          if (lebt) setArtikelTreffer([]);
+          if (lebt) setComboTreffer([]);
         });
     }, 250);
     return () => {
       lebt = false;
       window.clearTimeout(t);
     };
-  }, [artikelSuche]);
+  }, [tippeText, comboOffen]);
 
   // Offene Rechnungen des gewaehlten Kunden (Rechnungszahlung an der Kasse,
   // Plan 1.5). Bei Kundenwechsel wird die Rechnungsauswahl zurueckgesetzt.
@@ -189,19 +199,22 @@ export default function KasseView({ admin }: AnsichtProps) {
   const ust = positionen.reduce((s, p) => s + p.menge * p.einzelpreis * (p.ustSatz / 100), 0);
   const brutto = netto + ust;
 
-  function artikelHinzufuegen(a: Artikel) {
-    setPositionen((ps) => [
-      ...ps,
-      {
-        artikel_id: a.id,
-        bezeichnung: a.bezeichnung,
-        menge: 1,
-        einzelpreis: a.verkaufspreis,
-        ustSatz: a.ust_satz,
-      },
-    ]);
-    setArtikelSuche("");
-    setArtikelTreffer([]);
+  function vorschlagWaehle(a: Artikel) {
+    setPositionen((ps) =>
+      ps.map((p, idx) =>
+        idx === comboZeile
+          ? {
+              artikel_id: a.id,
+              bezeichnung: a.bezeichnung,
+              menge: p.menge > 0 ? p.menge : 1,
+              einzelpreis: a.verkaufspreis,
+              ustSatz: a.ust_satz,
+            }
+          : p,
+      ),
+    );
+    setComboOffen(false);
+    setComboTreffer([]);
   }
 
   function positionFrei() {
@@ -216,15 +229,20 @@ export default function KasseView({ admin }: AnsichtProps) {
   }
 
   function positionEntfernen(i: number) {
-    setPositionen((ps) => ps.filter((_, idx) => idx !== i));
+    setPositionen((ps) => {
+      const naechste = ps.filter((_, idx) => idx !== i);
+      return naechste.length > 0 ? naechste : [leerPosition()];
+    });
+    setComboOffen(false);
   }
 
   async function abschliessen() {
-    if (positionen.length === 0) {
+    const echt = positionen.filter((p) => p.bezeichnung.trim() !== "" || p.menge > 0);
+    if (echt.length === 0) {
       toast("Bitte mindestens eine Position erfassen.", true);
       return;
     }
-    if (positionen.some((p) => !p.bezeichnung.trim())) {
+    if (echt.some((p) => !p.bezeichnung.trim())) {
       toast("Jede Position braucht eine Bezeichnung.", true);
       return;
     }
@@ -233,7 +251,7 @@ export default function KasseView({ admin }: AnsichtProps) {
       const anlage = await api<{ id: number }>("/api/kasse/vorgang", "POST", {
         kunde_id: kundeId ?? undefined,
         rechnung_id: rechnungId ?? undefined,
-        positionen: positionen.map((p) => ({
+        positionen: echt.map((p) => ({
           artikel_id: p.artikel_id ?? undefined,
           bezeichnung: p.bezeichnung,
           menge: p.menge,
@@ -251,7 +269,8 @@ export default function KasseView({ admin }: AnsichtProps) {
         `Verkauf #${anlage.id} abgeschlossen — TSE-Transaktion ${sluss.transaktionsnummer}.`,
         false,
       );
-      setPositionen([]);
+      setPositionen([leerPosition()]);
+      setComboOffen(false);
       setKundeId(null);
       setRechnungId(null);
       setZahlungsart("BAR");
@@ -350,39 +369,9 @@ export default function KasseView({ admin }: AnsichtProps) {
             </span>
           }
         >
-          {/* Artikelsuche */}
-          <div className="relative">
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input
-              className={cx(eingabeKlasse, "pl-9")}
-              placeholder="Artikel suchen (SKU oder Bezeichnung) …"
-              value={artikelSuche}
-              onChange={(e) => setArtikelSuche(e.target.value)}
-            />
-            {artikelTreffer.length > 0 && (
-              <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-white/10 bg-surface shadow-pop">
-                {artikelTreffer.map((a) => (
-                  <button
-                    key={a.id}
-                    onClick={() => artikelHinzufuegen(a)}
-                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-soft"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px] text-ink">{a.bezeichnung}</span>
-                      <span className="block text-[11.5px] text-muted">{a.sku}</span>
-                    </span>
-                    <span className="flex-none text-[13px] font-semibold tabular-nums">
-                      {money(a.verkaufspreis)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Positionen */}
+          {/* Positionen — Bezeichnung = Suche + Eingabe in einem Feld */}
           {positionen.length > 0 && (
-            <div className="mt-3 overflow-hidden rounded-xl border border-white/8">
+            <div className="overflow-hidden rounded-xl border border-white/8">
               <table className="w-full text-[13px]">
                 <thead>
                   <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
@@ -398,12 +387,39 @@ export default function KasseView({ admin }: AnsichtProps) {
                   {positionen.map((p, i) => (
                     <tr key={i} className="border-b border-white/5 last:border-0">
                       <td className="px-2 py-1">
-                        <input
-                          className={cx(eingabeKlasse, "px-2 py-1 text-[13px]")}
-                          value={p.bezeichnung}
-                          placeholder="Bezeichnung"
-                          onChange={(e) => positionAendern(i, "bezeichnung", e.target.value)}
-                        />
+                        <div className="relative">
+                          <input
+                            className={cx(eingabeKlasse, "px-2 py-1 text-[13px]")}
+                            value={p.bezeichnung}
+                            placeholder="Bezeichnung — tippen für Vorschläge"
+                            onFocus={() => setComboZeile(i)}
+                            onChange={(e) => {
+                              positionAendern(i, "bezeichnung", e.target.value);
+                              setComboZeile(i);
+                              setComboOffen(true);
+                            }}
+                            onBlur={() => window.setTimeout(() => setComboOffen(false), 150)}
+                          />
+                          {comboOffen && comboZeile === i && comboTreffer.length > 0 && (
+                            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-white/10 bg-surface shadow-pop">
+                              {comboTreffer.map((a) => (
+                                <button
+                                  key={a.id}
+                                  onClick={() => vorschlagWaehle(a)}
+                                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-soft"
+                                >
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-[13px] text-ink">{a.bezeichnung}</span>
+                                    <span className="block text-[11.5px] text-muted">{a.sku}</span>
+                                  </span>
+                                  <span className="flex-none text-[13px] font-semibold tabular-nums">
+                                    {money(a.verkaufspreis)}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="px-2 py-1">
                         <input
