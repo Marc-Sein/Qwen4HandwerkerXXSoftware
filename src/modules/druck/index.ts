@@ -452,16 +452,23 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   doc.font("Helvetica").fontSize(11.5);
   doc.text(String(kunde.strasse ?? ""), feldX, infoY + 31, { width: 150 * mm });
   doc.text(`${String(kunde.plz ?? "")} ${String(kunde.ort ?? "")}`.trim(), feldX, infoY + 46, { width: 150 * mm });
-  doc.fontSize(9.5).font("Helvetica-Bold");
-  doc.text("Verwendungszweck:", infoX, infoY - 14, { width: 195 });
-  doc.text(`Rechnungsnr.: ${nummerText}`, infoX, infoY, { width: 195 });
-  doc.font("Helvetica");
-  doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, infoX, infoY + 14, { width: 195 });
+  // Info-Block rechtsbuendig: alle Zeilen am rechten Rand wie das Datum
+  // auf dem Kassenbeleg; Rechnungsdatum zuerst; das Wort "Rechnungsnr."
+  // heisst jetzt "Verwendungszweck:" (Nutzer-Wunsch 29.12.2026).
+  doc.fontSize(9).font("Helvetica");
+  doc.text(`Rechnungsdatum: ${isoZuDe(String(rechnung.datum))}`, infoX, infoY - 14, {
+    width: 195,
+    align: "right",
+  });
+  doc.text(`Verwendungszweck: ${nummerText}`, infoX, infoY, { width: 195, align: "right" });
   if (String(rechnung.leistung_datum ?? "").trim()) {
-    doc.text(`Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum))}`, infoX, infoY + 28, { width: 195 });
+    doc.text(`Leistungsdatum: ${isoZuDe(String(rechnung.leistung_datum))}`, infoX, infoY + 14, {
+      width: 195,
+      align: "right",
+    });
   }
   if (kunde.nummer) {
-    doc.text(`Kundennummer: ${String(kunde.nummer)}`, infoX, infoY + 42, { width: 195 });
+    doc.text(`Kundennummer: ${String(kunde.nummer)}`, infoX, infoY + 28, { width: 195, align: "right" });
   }
   // Rechnungsteil um drei Zeilen nach oben geschoben (Nutzer-Wunsch
   // 29.12.2026); der Abstand Betreff-zu-Anrede unten ebenfalls drei Zeilen.
