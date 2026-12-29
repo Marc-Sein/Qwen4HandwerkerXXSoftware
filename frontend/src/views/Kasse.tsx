@@ -1420,12 +1420,12 @@ export default function KasseView({ admin }: AnsichtProps) {
                  29.12.2026 + Berater-Empfehlung). */
               <div
                 ref={bonBoxRef}
-                className="flex h-[70vh] w-full items-center justify-center overflow-hidden rounded-xl bg-surface-soft"
+                className="flex h-[70vh] w-full items-center justify-center overflow-hidden rounded-xl bg-white"
               >
-                <canvas ref={bonCanvasRef} className="rounded-xl bg-white shadow-lg" />
+                <canvas ref={bonCanvasRef} />
               </div>
             ) : (
-              <div className="flex h-[70vh] items-center justify-center rounded-xl border border-white/10 bg-surface-soft text-[13px] text-muted">
+              <div className="flex h-[70vh] items-center justify-center rounded-xl bg-white text-[13px] text-muted">
                 Kassenbeleg wird geladen ...
               </div>
             )}
