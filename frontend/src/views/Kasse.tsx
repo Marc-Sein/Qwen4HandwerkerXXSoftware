@@ -6,18 +6,31 @@
  *  (Suche ueber alle Kunden). Kassensturz bleibt eigener Dialog. */
 import { useCallback, useEffect, useState } from "react";
 import {
+  BarChart3,
   Banknote,
+  CalendarDays,
   CreditCard,
+  Download,
   Landmark,
   Plus,
   ReceiptText,
+  Search,
   ShoppingCart,
   Undo2,
   X,
 } from "lucide-react";
-import { api } from "../api";
+import { api, ladeBase64 } from "../api";
 import { datum, money } from "../format";
-import { Button, Dialog, Karte, cx, eingabeKlasse, useToast } from "../ui";
+import {
+  Button,
+  Dialog,
+  DruckauswahlDialog,
+  Feld,
+  Karte,
+  cx,
+  eingabeKlasse,
+  useToast,
+} from "../ui";
 import type { AnsichtProps } from "./types";
 
 interface Artikel {
@@ -114,6 +127,26 @@ interface KassensturzStatus {
   }>;
 }
 
+interface DsfinvBestand {
+  von: string;
+  bis: string;
+  anzahlVorgaenge: number;
+  summeBrutto: number;
+  anzahlTseAbgeschlossen: number;
+  anzahlAusfall: number;
+  anzahlStorniert: number;
+  tseVollstaendig: boolean;
+}
+
+/** "2026-12" → "Dezember 2026" — für Titel und Betreffzeilen. */
+function monatLabel(monat: string): string {
+  const [jahr, m] = monat.split("-").map(Number);
+  if (!jahr || !m || m < 1 || m > 12) return monat;
+  return new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" }).format(
+    new Date(jahr, m - 1, 1),
+  );
+}
+
 /** Zahlungsart wird im Abschluss-Popup gewaehlt (Bar/EC, Nutzer-Wunsch
  *  29.12.2026) — keine Vorauswahl mehr in der Maske. */
 
@@ -142,6 +175,19 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [lade, setLade] = useState(false);
   // USt-Standard aus den Einstellungen (Schluessel "ust_satz", Default 19).
   const [ustStandard, setUstStandard] = useState(19);
+
+  // Monatsende (frueher im Kassenbuch) — Kassenbuch-PDF per E-Mail/Drucker.
+  const [steuerberaterEmail, setSteuerberaterEmail] = useState("");
+  const [monatsOffen, setMonatsOffen] = useState(false);
+  const [monat, setMonat] = useState(() => new Date().toISOString().slice(0, 7));
+  const [versandLade, setVersandLade] = useState(false);
+
+  // DSFinV-K-Export (frueher im Kassenbuch) — Monatsabschluss / Finanzamt.
+  const [dsfinvOffen, setDsfinvOffen] = useState(false);
+  const [dsfinvVon, setDsfinvVon] = useState("");
+  const [dsfinvBis, setDsfinvBis] = useState("");
+  const [dsfinvBestand, setDsfinvBestand] = useState<DsfinvBestand | null>(null);
+  const [dsfinvBestandLade, setDsfinvBestandLade] = useState(false);
 
   const laden = useCallback(() => {
     Promise.all([
@@ -174,6 +220,7 @@ export default function KasseView({ admin }: AnsichtProps) {
         const roh = Number(einst?.ust_satz);
         const satz = [19, 7, 5, 0].includes(roh) ? roh : 19;
         setUstStandard(satz);
+        setSteuerberaterEmail(String(einst?.steuerberater_email ?? "").trim());
         // Unveraenderte (leere) Zeilen auf den USt-Standard bringen.
         setPositionen((ps) =>
           ps.map((p) =>
@@ -407,6 +454,92 @@ export default function KasseView({ admin }: AnsichtProps) {
     }
   }
 
+  /** Monatsende: Kassenbuch per E-Mail als PDF an den Steuerberater (mit Anhang). */
+  async function monatsendePerEmail() {
+    if (!steuerberaterEmail) {
+      toast("Keine Steuerberater-E-Mail konfiguriert (Einstellungen → E-Mail).", true);
+      return;
+    }
+    setVersandLade(true);
+    try {
+      const base64 = await ladeBase64(`/api/kassenbuch/pdf?monat=${monat}`);
+      const betreff = `Kassenbuch ${monatLabel(monat)}`;
+      const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
+        an: steuerberaterEmail,
+        betreff,
+        body: "Kassenbuch im Anhang.",
+      });
+      await api(`/api/email/sendungen/${s.id}/senden`, "POST", {
+        anhaenge: [{ dateiname: `Kassenbuch_${monat}.pdf`, base64 }],
+      });
+      toast(`Kassenbuch ${monatLabel(monat)} per E-Mail an ${steuerberaterEmail} gesendet.`);
+      setMonatsOffen(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Versand fehlgeschlagen.", true);
+    } finally {
+      setVersandLade(false);
+    }
+  }
+
+  /** Monatsende: Kassenbuch als Papier an den Drucker übergeben. */
+  async function monatsendePapier() {
+    setVersandLade(true);
+    try {
+      const r = await api<{ ok: boolean; meldung: string }>(
+        `/api/kassenbuch/drucken?monat=${monat}`,
+        "POST",
+        {},
+      );
+      toast(r.ok ? `An Drucker übergeben: ${r.meldung}` : `Drucken fehlgeschlagen: ${r.meldung}`, !r.ok);
+      setMonatsOffen(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Drucken fehlgeschlagen.", true);
+    } finally {
+      setVersandLade(false);
+    }
+  }
+
+  function dsfinvMonatszeitraum(): { von: string; bis: string } {
+    const jetzt = new Date();
+    const von = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-01`;
+    const bis = jetzt.toISOString().slice(0, 10);
+    return { von, bis };
+  }
+
+  function oeffneDsfinvDialog() {
+    const { von, bis } = dsfinvMonatszeitraum();
+    setDsfinvVon(von);
+    setDsfinvBis(bis);
+    setDsfinvBestand(null);
+    setDsfinvOffen(true);
+  }
+
+  async function pruefeDsfinvBestand() {
+    if (!dsfinvVon || !dsfinvBis) {
+      toast("Bitte Zeitraum waehlen.", true);
+      return;
+    }
+    setDsfinvBestandLade(true);
+    try {
+      const b = await api<DsfinvBestand>(
+        `/api/kasse/dsfinvk/bestand?von=${encodeURIComponent(dsfinvVon)}&bis=${encodeURIComponent(dsfinvBis)}`,
+      );
+      setDsfinvBestand(b);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Datenbestand-Pruefung fehlgeschlagen.", true);
+    } finally {
+      setDsfinvBestandLade(false);
+    }
+  }
+
+  function exportiereDsfinv() {
+    const von = dsfinvVon || dsfinvMonatszeitraum().von;
+    const bis = dsfinvBis || dsfinvMonatszeitraum().bis;
+    window.open(`/api/kasse/dsfinvk?von=${von}&bis=${bis}`, "_blank");
+    toast(`DSFinV-K-Export ${von} bis ${bis} gestartet — im Audit-Log protokolliert.`, false);
+    setDsfinvOffen(false);
+  }
+
   const tseOffen = tse && (!tse.erreichbar || !tse.zertifiziert);
   const rueckerstattung = brutto < -0.005;
 
@@ -421,6 +554,16 @@ export default function KasseView({ admin }: AnsichtProps) {
         {admin && (
           <Button icon={Landmark} onClick={() => setKassensturzOffen(true)} variante="sekundaer">
             Kassensturz
+          </Button>
+        )}
+        {admin && (
+          <Button icon={CalendarDays} onClick={() => setMonatsOffen(true)}>
+            Monatsende
+          </Button>
+        )}
+        {admin && (
+          <Button icon={BarChart3} onClick={oeffneDsfinvDialog} variante="sekundaer">
+            DSFinV-K-Export
           </Button>
         )}
       </div>
@@ -784,6 +927,102 @@ export default function KasseView({ admin }: AnsichtProps) {
             )}
           </>
         )}
+      </Dialog>
+
+      {/* Monatsende: Kassenbuch als PDF an den Steuerberater oder als Papier an den Drucker
+          (Knopf neben Kassensturz; Logik aus dem Kassenbuch hierher gezogen). */}
+      <DruckauswahlDialog
+        offen={monatsOffen}
+        onSchliessen={() => setMonatsOffen(false)}
+        titel={`Kassenbuch ${monatLabel(monat)}`}
+        text={
+          <div className="flex flex-col gap-3">
+            <p>
+              Kassenbuch für diesen Monat — per E-Mail an{" "}
+              {steuerberaterEmail || "(keine Steuerberater-E-Mail konfiguriert)"} senden oder als
+              Papier an den Drucker übergeben.
+            </p>
+            <label className="flex flex-col gap-1 text-[12px] text-muted">
+              Monat
+              <input
+                type="month"
+                value={monat}
+                onChange={(e) => setMonat(e.target.value)}
+                className="rounded-xl border border-white/10 bg-surface-soft px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+              />
+            </label>
+          </div>
+        }
+        lade={versandLade}
+        onPdfEmail={monatsendePerEmail}
+        onPapier={monatsendePapier}
+      />
+
+      {/* ---- DSFinV-K Exportdialog — Knopf neben Kassensturz (aus dem Kassenbuch hierher) ---- */}
+      <Dialog offen={dsfinvOffen} onSchliessen={() => setDsfinvOffen(false)} titel="DSFinV-K-Export">
+        <p className="text-[13px] text-muted">
+          Zeitraum waehlen, Datenbestand pruefen und als XLSX exportieren.
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Feld label="Von">
+            <input
+              type="date"
+              className={eingabeKlasse}
+              value={dsfinvVon}
+              onChange={(e) => setDsfinvVon(e.target.value)}
+            />
+          </Feld>
+          <Feld label="Bis">
+            <input
+              type="date"
+              className={eingabeKlasse}
+              value={dsfinvBis}
+              onChange={(e) => setDsfinvBis(e.target.value)}
+            />
+          </Feld>
+        </div>
+        <div className="mt-3">
+          <Button icon={Search} onClick={pruefeDsfinvBestand} variante="sekundaer" lade={dsfinvBestandLade}>
+            Datenbestand pruefen
+          </Button>
+        </div>
+        {dsfinvBestand && (
+          <div className="mt-4 rounded-xl border border-white/8 bg-surface-soft p-3">
+            <p className="text-[13px] font-semibold text-ink">Datenbestand</p>
+            <dl className="mt-2 grid grid-cols-2 gap-2 text-[13px]">
+              <div>
+                <dt className="text-[11px] text-muted">Vorgaenge</dt>
+                <dd className="text-ink tabular-nums">{dsfinvBestand.anzahlVorgaenge}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">Summe</dt>
+                <dd className="text-ink tabular-nums">{money(dsfinvBestand.summeBrutto)}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">TSE</dt>
+                <dd className="text-ink">
+                  {dsfinvBestand.tseVollstaendig
+                    ? "vollstaendig signiert"
+                    : `${dsfinvBestand.anzahlTseAbgeschlossen}/${dsfinvBestand.anzahlVorgaenge} signiert`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">Ausfall / Storno</dt>
+                <dd className="text-ink tabular-nums">
+                  {dsfinvBestand.anzahlAusfall} / {dsfinvBestand.anzahlStorniert}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variante="sekundaer" onClick={() => setDsfinvOffen(false)}>
+            Abbrechen
+          </Button>
+          <Button icon={Download} onClick={exportiereDsfinv} variante="primaer">
+            Exportieren
+          </Button>
+        </div>
       </Dialog>
     </div>
   );
