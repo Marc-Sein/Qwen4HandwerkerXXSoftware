@@ -279,6 +279,7 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
   const MIME: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".json": "application/manifest+json; charset=utf-8",
     ".webmanifest": "application/manifest+json; charset=utf-8",
@@ -302,7 +303,7 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
         // sofort greifen; alles andere 5 Minuten cachen.
         .header(
           "cache-control",
-          ext === ".html" || ext === ".js" || ext === ".css"
+          ext === ".html" || ext === ".js" || ext === ".css" || ext === ".mjs"
             ? "no-cache"
             : "public, max-age=300",
         )
