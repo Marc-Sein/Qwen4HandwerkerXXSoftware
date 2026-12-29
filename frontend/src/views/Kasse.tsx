@@ -772,12 +772,11 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
           </div>
 
-          {/* Abschluss: Kassieren-Button MITTIG (Nutzer-Wunsch 29.12.2026) —
+          {/* Abschluss: Kassieren-Button exakt MITTIG (Nutzer-Wunsch 29.12.2026) —
               Geldschein-Symbol gross ganz links im Button, Bitcoin-Muenze
               (mit Kreismantel) groesser ganz rechts, Text groesser.
-              TSE-Status ganz rechts als zwei eckige Farb-Balken. */}
-          <div className="mt-3 flex items-center gap-3">
-            <div className="flex-1" />
+              TSE-Status rechts fest verankert als zwei eckige Farb-Balken. */}
+          <div className="relative mt-3 flex items-center justify-center">
             <Button
               onClick={abschlussOeffnen}
               lade={lade}
@@ -796,9 +795,8 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </span>
               </span>
             </Button>
-            <div className="flex-1" />
             {tse && (
-              <div className="flex items-center gap-2">
+              <div className="absolute right-0 flex items-center gap-2">
                 <span className="text-[12px] text-muted">TSE:</span>
                 {/* Zwei eckige Balken direkt nebeneinander: links Erreichbarkeit,
                     rechts Zertifizierung (Nutzer-Wunsch 29.12.2026). */}
