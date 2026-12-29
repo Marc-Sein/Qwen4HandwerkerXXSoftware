@@ -91,7 +91,7 @@ Visitenkarte. Einsatzbilder:
 
 Schritte (Geraet zuerst, weil es der Hauptweg ist):
 
-- [ ] **4.1 Research Geraet-Schnittstelle:** Wie bekommt das Honor-Geraet
+- [x] **4.1 Research Geraet-Schnittstelle:** Wie bekommt das Honor-Geraet
   Audio/Transkript aus dem Buero? Moegliche Wege: Sync-App auf PC mit
   Export-Ordner, Share/API, oder nur Audio-Export. Ergebnis: ein
   Adapter-Vertrag (Format, Uebertragungsweg, Zeitstempel, Geraet-ID).
