@@ -40,16 +40,17 @@ interface Position {
 
 /** Leere Position: Zeilen stehen immer bereit — das Bezeichnungs-Feld ist
  *  gleichzeitig Suche (Vorschläge zum Anklicken) und Eingabe (Freitext),
- *  Nutzer-Wunsch 29.12.2026. */
-function leerPosition(): Position {
-  return { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz: 19 };
+ *  Nutzer-Wunsch 29.12.2026. USt-Satz kommt aus den Einstellungen
+ *  (Standard, Nutzer-Wunsch 29.12.2026) — kein Dropdown pro Zeile. */
+function leerPosition(ustSatz = 19): Position {
+  return { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz };
 }
 
 /** Startzustand: drei leere Zeilen, damit direkt drei Artikel eingetragen
  *  werden koennen (Nutzer-Wunsch 29.12.2026). */
 const LEERE_ZEILEN = 3;
-function leerZeilen(): Position[] {
-  return Array.from({ length: LEERE_ZEILEN }, () => leerPosition());
+function leerZeilen(ustSatz = 19): Position[] {
+  return Array.from({ length: LEERE_ZEILEN }, () => leerPosition(ustSatz));
 }
 
 /** Nur wirklich erfasste Zeilen zaehlen: leere Entwuerfe haben weder Text
@@ -118,6 +119,10 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [kassensturzOffen, setKassensturzOffen] = useState(false);
   const [gezaehlt, setGezaehlt] = useState("");
   const [lade, setLade] = useState(false);
+  // USt-Standard aus den Einstellungen (Schluessel "ust_satz", Default 19):
+  // neue Zeilen tragen ihn automatisch — keine Auswahl pro Verkauf (Nutzer-
+  // Wunsch 29.12.2026: "ich habe nur 19%").
+  const [ustStandard, setUstStandard] = useState(19);
 
   // Eintrags-Maske (aus dem Kassenbuch mergen): Einnahmen/Ausgaben direkt an der Kasse.
   const [eintragDatum, setEintragDatum] = useState(() => new Date().toISOString().slice(0, 10));
@@ -131,8 +136,9 @@ export default function KasseView({ admin }: AnsichtProps) {
       api<TseStatus>("/api/kasse/tse/status"),
       api<Array<Record<string, unknown>>>("/api/kunden"),
       api<KassensturzStatus>("/api/kasse/kassensturz"),
+      api<Record<string, string>>("/api/einstellungen"),
     ])
-      .then(([t, k, ks]) => {
+      .then(([t, k, ks, einst]) => {
         setTse(t);
         setKassensturz(ks);
         setKunden(
@@ -140,6 +146,15 @@ export default function KasseView({ admin }: AnsichtProps) {
             id: Number(x.id),
             name: `${String(x.vorname ?? "")} ${String(x.nachname ?? "")}`.trim(),
           })),
+        );
+        const roh = Number(einst?.ust_satz);
+        const satz = [19, 7, 5, 0].includes(roh) ? roh : 19;
+        setUstStandard(satz);
+        // Unveraenderte (leere) Zeilen auf den USt-Standard bringen.
+        setPositionen((ps) =>
+          ps.map((p) =>
+            p.bezeichnung.trim() === "" && p.einzelpreis === 0 ? { ...p, ustSatz: satz } : p,
+          ),
         );
       })
       .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
@@ -233,7 +248,7 @@ export default function KasseView({ admin }: AnsichtProps) {
   function positionFrei() {
     setPositionen((ps) => [
       ...ps,
-      { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz: 19 },
+      { artikel_id: null, bezeichnung: "", menge: 1, einzelpreis: 0, ustSatz: ustStandard },
     ]);
   }
 
@@ -293,7 +308,7 @@ export default function KasseView({ admin }: AnsichtProps) {
         false,
       );
       setAbschlussOffen(false);
-      setPositionen(leerZeilen());
+      setPositionen(leerZeilen(ustStandard));
       setComboOffen(false);
       setKundeId(null);
       setRechnungId(null);
@@ -464,17 +479,8 @@ export default function KasseView({ admin }: AnsichtProps) {
                           onChange={(e) => positionAendern(i, "einzelpreis", Number(e.target.value))}
                         />
                       </td>
-                      <td className="px-2 py-1">
-                        <select
-                          className={cx(eingabeKlasse, "px-2 py-1 text-[13px]")}
-                          value={p.ustSatz}
-                          onChange={(e) => positionAendern(i, "ustSatz", Number(e.target.value))}
-                        >
-                          <option value={19}>19%</option>
-                          <option value={7}>7%</option>
-                          <option value={5}>5%</option>
-                          <option value={0}>0%</option>
-                        </select>
+                      <td className="px-2 py-1 text-[13px] tabular-nums text-muted">
+                        {p.ustSatz}%
                       </td>
                       <td className="px-2 py-1 text-right font-semibold tabular-nums">
                         {money(p.menge * p.einzelpreis)}

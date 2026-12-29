@@ -258,12 +258,12 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             praefix_rechnung: "Rechnungs-Präfix",
             praefix_angebot: "Angebots-Präfix",
             stundensatz: "Stundensatz (€)",
-            ust_satz: "USt-Satz (%)",
+            ust_satz: "USt-Satz (%) — Standard für Rechnungen und Kasse",
             faelligkeit_tage: "Zahlungsziel (Tagen)",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Der Stundensatz wird gebraucht, wenn gebuchte Zeiten aus der Zeiterfassung in Rechnung bzw. Angebot übernommen werden."
+          hinweis="Der Stundensatz wird gebraucht, wenn gebuchte Zeiten aus der Zeiterfassung in Rechnung bzw. Angebot übernommen werden. Der USt-Satz ist der Standard fuer neue Kassen-Zeilen (19/7/5/0)."
         />
       </Abschnitt>
 
