@@ -403,14 +403,14 @@ function Shell({
                   aria-label={sidebarKlein ? e.titel : undefined}
                   title={sidebarKlein ? e.titel : undefined}
                   className={cx(
-                    "mb-0 flex items-center rounded-full px-2.5 py-1 text-[21px] font-medium os-spring",
+                    "mb-0 flex items-center rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
                     sidebarKlein ? "justify-center" : "gap-2",
                     route.name === e.name
                       ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                       : "text-ink-soft hover:bg-surface-soft",
                   )}
                 >
-                  <e.icon size={24} />
+                  <e.icon size={19} />
                   {!sidebarKlein && <span className="truncate">{e.titel}</span>}
                 </a>
               ))}
@@ -432,14 +432,14 @@ function Shell({
             aria-label={sidebarKlein ? KI_EINTRAG.titel : undefined}
             title={sidebarKlein ? KI_EINTRAG.titel : undefined}
             className={cx(
-              "flex items-center rounded-full px-2.5 py-1 text-[21px] font-medium os-spring",
+              "flex items-center rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
               sidebarKlein ? "justify-center" : "gap-2",
               route.name === KI_EINTRAG.name
                 ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                 : "text-ink-soft hover:bg-surface-soft",
             )}
           >
-            <KI_EINTRAG.icon size={24} />
+            <KI_EINTRAG.icon size={19} />
             {!sidebarKlein && KI_EINTRAG.titel}
           </a>
         </div>
@@ -565,13 +565,13 @@ function Shell({
                       href={`#${e.name}`}
                       onClick={() => setMenueOffen(false)}
                       className={cx(
-                        "mb-0 flex items-center gap-2 rounded-full px-2.5 py-1 text-[21px] font-medium os-spring",
+                        "mb-0 flex items-center gap-2 rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
                         route.name === e.name
                           ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                           : "text-ink-soft hover:bg-surface-soft",
                       )}
                     >
-                      <e.icon size={24} />
+                      <e.icon size={19} />
                       {e.titel}
                     </a>
                   ))}
@@ -585,13 +585,13 @@ function Shell({
                   href={`#${KI_EINTRAG.name}`}
                   onClick={() => setMenueOffen(false)}
                   className={cx(
-                    "flex items-center gap-2 rounded-full px-2.5 py-1 text-[21px] font-medium os-spring",
+                    "flex items-center gap-2 rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
                     route.name === KI_EINTRAG.name
                       ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                       : "text-ink-soft hover:bg-surface-soft",
                   )}
                 >
-                  <KI_EINTRAG.icon size={24} />
+                  <KI_EINTRAG.icon size={19} />
                   {KI_EINTRAG.titel}
                 </a>
               </div>
