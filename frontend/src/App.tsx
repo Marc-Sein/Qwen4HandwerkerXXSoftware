@@ -516,7 +516,7 @@ function Shell({
             intern (Kopf/Seitenleiste bleiben fix), mobil bleibt es wie
             bisher auf Seitenebene. */}
         <main className="flex min-h-0 flex-1 flex-col px-3 pb-24 pt-4 md:px-5 md:pb-8 md:overflow-y-auto">
-          <p className="mb-3 max-w-[70ch] text-[13px] text-muted">{BESCHREIBUNG[route.name] ?? ""}</p>
+          <p className="mb-3 text-[13px] text-muted">{BESCHREIBUNG[route.name] ?? ""}</p>
           <Ansichten route={route} benutzer={benutzer} admin={admin} />
         </main>
 
