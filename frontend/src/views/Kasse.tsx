@@ -1357,18 +1357,21 @@ export default function KasseView({ admin }: AnsichtProps) {
           setBonMailAn("");
         }}
         titel="Kassenbon"
-        breite="sm:max-w-xl"
+        breite="sm:max-w-3xl"
       >
         {bonVorgang !== null && (
           <div className="flex flex-col gap-3">
             {bonPdfUrl ? (
+              /* Viewer-Chrome (Werkzeugleiste + Miniatur-Spalte) abschalten und
+                 die Seite auf Breite zoomen — nur EIN lesbares Blatt, das der
+                 Kunde abfotografieren kann (Nutzer-Wunsch 29.12.2026). */
               <iframe
                 title="Kassenbeleg"
-                src={bonPdfUrl}
-                className="h-[62vh] w-full rounded-xl border border-white/10 bg-white"
+                src={`${bonPdfUrl}#toolbar=0&navpanes=0&zoom=page-width`}
+                className="h-[70vh] w-full rounded-xl border border-white/10 bg-white"
               />
             ) : (
-              <div className="flex h-[62vh] items-center justify-center rounded-xl border border-white/10 bg-surface-soft text-[13px] text-muted">
+              <div className="flex h-[70vh] items-center justify-center rounded-xl border border-white/10 bg-surface-soft text-[13px] text-muted">
                 Kassenbeleg wird geladen ...
               </div>
             )}
