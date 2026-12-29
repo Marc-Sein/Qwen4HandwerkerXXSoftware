@@ -52,6 +52,12 @@ function leerZeilen(): Position[] {
   return Array.from({ length: LEERE_ZEILEN }, () => leerPosition());
 }
 
+/** Nur wirklich erfasste Zeilen zaehlen: leere Entwuerfe haben weder Text
+ *  noch Preis (Menge steht auf 1 als Default und waere sonst ein Falsch-Positiv). */
+function echtPositionen(positionen: Position[]): Position[] {
+  return positionen.filter((p) => p.bezeichnung.trim() !== "" || p.einzelpreis > 0);
+}
+
 interface TseStatus {
   anbieter: string;
   zertifiziert: boolean;
@@ -240,7 +246,7 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   /** Pruefung und oeffnet das Abschluss-Popup (Uebersicht + Bar/EC). */
   function abschlussOeffnen() {
-    const echt = positionen.filter((p) => p.bezeichnung.trim() !== "" || p.menge > 0);
+    const echt = echtPositionen(positionen);
     if (echt.length === 0) {
       toast("Bitte mindestens eine Position erfassen.", true);
       return;
@@ -255,7 +261,7 @@ export default function KasseView({ admin }: AnsichtProps) {
   /** Abschluss aus dem Popup: Zahlungsart (Bar/EC) wird hier gewaehlt, dann
    *  Vorgang anlegen und signieren (Nutzer-Fluss 29.12.2026). */
   async function finalize(art: "BAR" | "EC") {
-    const echt = positionen.filter((p) => p.bezeichnung.trim() !== "" || p.menge > 0);
+    const echt = echtPositionen(positionen);
     setLade(true);
     try {
       const anlage = await api<{ id: number }>("/api/kasse/vorgang", "POST", {
@@ -552,7 +558,7 @@ export default function KasseView({ admin }: AnsichtProps) {
         titel="Verkauf prüfen — Zahlungsart waehlen"
       >
         {(() => {
-          const echt = positionen.filter((p) => p.bezeichnung.trim() !== "" || p.menge > 0);
+          const echt = echtPositionen(positionen);
           return (
             <>
               <div className="overflow-hidden rounded-xl border border-white/8">
