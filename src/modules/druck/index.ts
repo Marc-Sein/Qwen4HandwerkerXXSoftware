@@ -481,11 +481,13 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
     doc.fontSize(10).font("Helvetica");
     // Anrede ("Sehr geehrte Damen und Herren,") bleibt raus — auf
     // Rechnungen steht sie nicht (Nutzer-Wunsch 29.12.2026).
-    const einzeiler = briefAbsaetze(briefHtml)
+    const einzeilerRaw = briefAbsaetze(briefHtml)
       .filter((a) => !/^(sehr geehrte[rf]?|sehr geehrter|guten tag|hallo|servus)[\s,:]/i.test(a.trim()))
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
+    // Erster Buchstabe gross, weil die Anrede entfaellt (Nutzer-Wunsch).
+    const einzeiler = einzeilerRaw.charAt(0).toUpperCase() + einzeilerRaw.slice(1);
     doc.text(einzeiler, { width: 495 });
     doc.y += 12;
   }
