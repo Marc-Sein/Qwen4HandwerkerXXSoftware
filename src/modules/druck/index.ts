@@ -205,7 +205,8 @@ function zeichneStern(
     const winkel = -Math.PI / 2 + (i * Math.PI) / 5;
     punkte.push([cx + r * Math.cos(winkel), cy + r * Math.sin(winkel)]);
   }
-  doc.moveTo(punkte[0][0], punkte[0][1]);
+  const erster = punkte[0] ?? [cx, cy]!;
+  doc.moveTo(erster[0], erster[1]);
   for (const [x, y] of punkte.slice(1)) doc.lineTo(x, y);
   doc.closePath();
   doc.fill();
