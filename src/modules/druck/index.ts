@@ -796,8 +796,9 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   const spalten = { text: 50, menge: 320, preis: 380, summe: 460 };
   const kopfY = doc.y;
   doc.text("Artikel", spalten.text, kopfY);
-  doc.text("Menge", spalten.menge, kopfY, { width: 50, align: "right" });
-  doc.text("Einzelpreis", spalten.preis, kopfY, { width: 70, align: "right" });
+  // Menge und Einzelpreis mittig in der Spalte (Nutzer-Wunsch 29.12.2026).
+  doc.text("Menge", spalten.menge, kopfY, { width: 50, align: "center" });
+  doc.text("Einzelpreis", spalten.preis, kopfY, { width: 70, align: "center" });
   doc.text("Summe", spalten.summe, kopfY, { width: 80, align: "right" });
   doc.moveTo(spalten.text, kopfY + 12).lineTo(spalten.summe + 80, kopfY + 12).stroke();
   doc.font("Helvetica");
@@ -806,8 +807,8 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
     const summe = p.menge * p.einzelpreis * (1 + p.ust_satz / 100);
     const y = doc.y;
     doc.text(String(p.bezeichnung), spalten.text, y, { width: 260 });
-    doc.text(deZahl(p.menge), spalten.menge, y, { width: 50, align: "right" });
-    doc.text(deZahl(p.einzelpreis * (1 + p.ust_satz / 100)), spalten.preis, y, { width: 70, align: "right" });
+    doc.text(deZahl(p.menge), spalten.menge, y, { width: 50, align: "center" });
+    doc.text(deZahl(p.einzelpreis * (1 + p.ust_satz / 100)), spalten.preis, y, { width: 70, align: "center" });
     doc.text(deZahl(summe), spalten.summe, y, { width: 80, align: "right" });
     doc.y = y + 14;
   }
