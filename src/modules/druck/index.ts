@@ -435,10 +435,10 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   }
   doc.strokeColor("#000000").lineWidth(1);
 
-  // ---- Bankverbindung & Fuß in der modernen Fuszeile ----
+  // ---- Bankverbindung & Fuszeile: Zahlungsformel statt Creation-Zeile ----
   zeichneFusszeile(doc, firma, [
     `Bankverbindung: ${String(firma.bank ?? "")}  —  Steuer-Nr.: ${String(firma.steuer_nr ?? firma.ust_id ?? "")}`,
-    `Rechnung erstellt mit HandwerksPro am ${isoZuDe(nowIso().slice(0, 10))}`,
+    "Der Rechnungsbetrag ist sofort ohne Abzug zur Zahlung fällig.",
   ]);
   doc.end();
   return fertig;
