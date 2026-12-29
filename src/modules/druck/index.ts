@@ -875,12 +875,18 @@ export async function baueKassenbelegPdf(db: Db, vorgangId: number): Promise<Buf
   // (Nutzer-Wunsch 29.12.2026).
   zeichneFusszeile(doc, firma, []);
   doc.fontSize(8).font("Helvetica-Bold").fillColor("#000000");
-  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, 264 * mm, {
+  doc.text("Technische Sicherheitseinrichtung (KassenSichV)", 0, 259 * mm, {
     width: SEITE_BREITE,
     align: "center",
   });
+  // Enge Zeilenabstaende (lineGap), damit alle 6 Zeilen unter die 50pt-
+  // Unterkante (791.9pt) passen und keine zweite Seite entsteht.
   doc.font("Helvetica").fillColor("#333333");
-  doc.text(tseZeilen.join("\n"), 0, 269 * mm, { width: SEITE_BREITE, align: "center" });
+  doc.text(tseZeilen.join("\n"), 0, 263 * mm, {
+    width: SEITE_BREITE,
+    align: "center",
+    lineGap: -1,
+  });
   doc.end();
   return fertig;
 }
