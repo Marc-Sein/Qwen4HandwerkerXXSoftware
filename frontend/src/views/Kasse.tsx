@@ -723,8 +723,19 @@ export default function KasseView({ admin }: AnsichtProps) {
       {admin && (
         <Karte
           titel={
-            <span className="flex items-center gap-2">
-              <ShoppingCart size={15} className="text-accent" /> Kasse — Verkauf · Ruecknahme · Ausgabe
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              <span className="font-semibold">Kasse —</span>
+              <span className="inline-flex items-center gap-1">
+                <ShoppingCart size={14} className="text-accent" /> Verkauf
+              </span>
+              <span className="text-muted">·</span>
+              <span className="inline-flex items-center gap-1">
+                <Undo2 size={14} className="text-danger" /> Ruecknahme
+              </span>
+              <span className="text-muted">·</span>
+              <span className="inline-flex items-center gap-1">
+                <Banknote size={14} className="text-amber" /> Ausgabe
+              </span>
             </span>
           }
         >
@@ -938,7 +949,8 @@ export default function KasseView({ admin }: AnsichtProps) {
           {/* Abschluss: Kassieren-Button exakt MITTIG (Nutzer-Wunsch 29.12.2026) —
               Geldschein-Symbol gross ganz links im Button, Bitcoin-Muenze
               (mit Kreismantel) groesser ganz rechts, Text groesser.
-              TSE-Status rechts fest verankert als zwei eckige Farb-Balken. */}
+              TSE-Status links fest verankert als zwei eckige Farb-Balken
+              (Nutzer-Wunsch 29.12.2026: ganz nach links). */}
           <div className="relative mt-3 flex items-center justify-center">
             <Button
               onClick={abschlussOeffnen}
@@ -961,7 +973,7 @@ export default function KasseView({ admin }: AnsichtProps) {
               </span>
             </Button>
             {tse && (
-              <div className="absolute right-0 flex items-center gap-2">
+              <div className="absolute left-0 flex items-center gap-2">
                 <span className="text-[12px] text-muted">TSE:</span>
                 {/* Zwei eckige Balken direkt nebeneinander: links Erreichbarkeit,
                     rechts Zertifizierung (Nutzer-Wunsch 29.12.2026). */}
