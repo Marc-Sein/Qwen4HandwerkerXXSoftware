@@ -17,6 +17,7 @@ import { name as migrationName, sql as migrationSql } from "./migrations/0001_ku
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kunden_bemerkungen_vip.js";
 import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_kunden_nummer.js";
 import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_kunden_vuid.js";
+import { name as migration0005Name, sql as migration0005Sql } from "./migrations/0005_kunden_geo.js";
 
 const KundeBasisSchema = z.object({
   anrede: z.string().max(20).optional(),
@@ -218,6 +219,47 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
     return kunde;
   });
 
+  // ---- Geo: Adresse ueber OpenStreetMap-Nominatim (keylos) in lat/lon
+  //      uebersetzen und als Cache speichern (AUSBAU-PLAN Phase 3). ----
+  app.post<{ Params: { id: string } }>("/api/kunden/:id/geo", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungueltige ID" });
+    }
+    const kunde = await db.one<Record<string, string | number | null>>(
+      `SELECT strasse, hsnummer, plz, ort, lat, lon FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!kunde) return reply.code(404).send({ fehler: "Kunde nicht gefunden" });
+    const adresse = [
+      String(kunde.strasse ?? "").trim(),
+      String(kunde.hsnummer ?? "").trim(),
+      `${String(kunde.plz ?? "").trim()} ${String(kunde.ort ?? "").trim()}`,
+    ].filter(Boolean).join(", ");
+    if (!adresse) return reply.code(400).send({ fehler: "Kunde hat keine Adresse zum Geocodieren." });
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(adresse)}`;
+      const antwort = await fetch(url, {
+        headers: { "user-agent": "HandwerksPro/0.22 (self-hosted)" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!antwort.ok) return reply.code(502).send({ fehler: `Nominatim: HTTP ${antwort.status}` });
+      const treffer = (await antwort.json()) as Array<{ lat: string; lon: string }>;
+      const t = treffer[0];
+      if (!t) return reply.code(404).send({ fehler: "Adresse nicht gefunden (Nominatim)." });
+      const lat = Number(t.lat);
+      const lon = Number(t.lon);
+      await db.run(
+        `UPDATE kunde SET lat = ${placeholderAt(db.dialect, 1)}, lon = ${placeholderAt(db.dialect, 2)} WHERE id = ${placeholderAt(db.dialect, 3)}`,
+        [lat, lon, id],
+      );
+      return { id, lat, lon, meldung: "Koordinaten geocodiert und gespeichert." };
+    } catch (err) {
+      const meldung = err instanceof Error ? err.message : "unbekannt";
+      return reply.code(502).send({ fehler: `Geocoding fehlgeschlagen: ${meldung}` });
+    }
+  });
+
   // ---- Vorgänge eines Kunden: alle Rechnungen + Mahnungen (für die
   //      Kunden-Vollansicht "Rechnungen angucken") ----
   app.get<{ Params: { id: string } }>("/api/kunden/:id/vorgaenge", async (req, reply) => {
@@ -370,6 +412,7 @@ export const kundenModul: HandwerkerModul = {
     { name: migration0002Name, sql: migration0002Sql },
     { name: migration0003Name, sql: migration0003Sql },
     { name: migration0004Name, sql: migration0004Sql },
+    { name: migration0005Name, sql: migration0005Sql },
   ],
   register: registerKundenModul,
 };

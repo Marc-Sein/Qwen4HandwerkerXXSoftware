@@ -61,6 +61,8 @@ interface DashboardDaten {
 export default function Dashboard({ benutzer, admin }: AnsichtProps) {
   const [daten, setDaten] = useState<DashboardDaten | null>(null);
   const [heuteTermine, setHeuteTermine] = useState<Termin[]>([]);
+  // AUSBAU-PLAN Phase 1: unerledigte Notizen mit Datum heute/vergangen.
+  const [faelligeNotizen, setFaelligeNotizen] = useState<Array<{ id: number; text: string; datum: string | null }>>([]);
   const toast = useToast();
 
   const laden = () => {
@@ -69,10 +71,14 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
     Promise.all([
       api<DashboardDaten>("/api/dashboard"),
       api<Termin[]>(`/api/termine?von=${heute}&bis=${morgen}`),
+      api<Array<{ id: number; text: string; datum: string | null }>>("/api/notizen?erledigt=0").catch(() => []),
     ])
-      .then(([d, t]) => {
+      .then(([d, t, n]) => {
         setDaten(d);
         setHeuteTermine(t.filter((x) => String(x.beginn).slice(0, 10) === heute));
+        setFaelligeNotizen(
+          (Array.isArray(n) ? n : []).filter((x) => !!x.datum && String(x.datum) <= heute),
+        );
       })
       .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
   };
@@ -102,9 +108,26 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
       >
         {!daten ? (
           <Skeleton anzahl={1} hoehe="h-20" />
-        ) : heuteTermine.length === 0 ? (
+        ) : heuteTermine.length === 0 && faelligeNotizen.length === 0 ? (
           <Leerzustand icon={CalendarDays} titel="Heute ist frei" text="Keine Termine angesetzt." />
         ) : (
+          <div className="flex flex-col gap-2">
+            {faelligeNotizen.length > 0 && (
+              <div className="flex flex-col gap-1 rounded-lg border border-line bg-surface-soft px-3 py-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Notizen faellig</span>
+                {faelligeNotizen.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    className="truncate text-left text-[13px] hover:underline"
+                    onClick={() => navigate("notizen")}
+                  >
+                    {n.text}
+                  </button>
+                ))}
+              </div>
+            )}
+            {heuteTermine.length > 0 && (
           <ul className="divide-y divide-line">
             {heuteTermine.map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-2.5">
@@ -138,6 +161,8 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
               </li>
             ))}
           </ul>
+            )}
+          </div>
         )}
       </Karte>
 

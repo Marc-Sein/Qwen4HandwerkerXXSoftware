@@ -7,8 +7,8 @@
  * Maske zum Bearbeiten — "Kunde updaten" speichert, "Rechnung schreiben"
  * öffnet das Rechnungen-Modul mit vorausgewähltem Kunden.
  */
-import { useEffect, useState } from "react";
-import { FileText, Heart, RefreshCw, Save, Search, UserPlus } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { FileText, Heart, MapPin, RefreshCw, Save, Search, UserPlus } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { datum, money } from "../format";
@@ -201,6 +201,37 @@ export default function Kunden({ query }: AnsichtProps) {
   // Rechtssegment: Detail der gewählten Rechnung.
   const [rechnungDetail, setRechnungDetail] = useState<RechnungDetailDaten | null>(null);
   const [rechnungLade, setRechnungLade] = useState(false);
+  // Rechte Haelfte (AUSBAU-PLAN Phase 1/3): Karte + Kunden-Notizen.
+  const [karte, setKarte] = useState<{ lat: number; lon: number } | null>(null);
+  const [kartenLade, setKartenLade] = useState(false);
+  const [notizen, setNotizen] = useState<Array<{ id: number; text: string; datum: string | null; erledigt: number }>>([]);
+
+  useEffect(() => {
+    setKarte(null);
+    if (!auswahl) {
+      setNotizen([]);
+      return;
+    }
+    api<Array<{ id: number; text: string; datum: string | null; erledigt: number }>>(
+      `/api/notizen?kundeId=${auswahl.id}`,
+    )
+      .then(setNotizen)
+      .catch(() => setNotizen([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auswahl?.id]);
+
+  const karteHolen = async () => {
+    if (!auswahl) return;
+    setKartenLade(true);
+    try {
+      const geo = await api<{ lat: number; lon: number }>(`/api/kunden/${auswahl.id}/geo`, "POST");
+      setKarte({ lat: geo.lat, lon: geo.lon });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Geocoding fehlgeschlagen.", true);
+    } finally {
+      setKartenLade(false);
+    }
+  };
 
   // Salden (offene Beträge) einmalig laden — für die Badges in der Liste.
   useEffect(() => {
@@ -452,7 +483,8 @@ export default function Kunden({ query }: AnsichtProps) {
           {SUCHZEILEN.map((zeile, zi) => (
             <div key={zi} className={zeile.some((f) => f.multiline) ? "flex min-h-0 flex-1" : "flex flex-wrap gap-4"}>
               {zeile.map((f) => (
-                <Feld key={f.key} label={f.label} className={f.breite}>
+                <Fragment key={f.key}>
+                <Feld label={f.label} className={f.breite}>
                   {f.optionen ? (
                     <select
                       className={eingabeKlasse}
@@ -484,9 +516,66 @@ export default function Kunden({ query }: AnsichtProps) {
                     />
                   )}
                 </Feld>
+                {/* Karte-Knopf direkt neben dem VIP-Feld (Nutzer-Wunsch
+                    29.12.2026): holt die Adresse als Karte in die rechte
+                    Haelfte. */}
+                {f.key === "vip" && auswahl && (
+                  <Button klein variante="sekundaer" icon={MapPin} lade={kartenLade} onClick={karteHolen}>
+                    Karte
+                  </Button>
+                )}
+                </Fragment>
               ))}
             </div>
           ))}
+        </div>
+
+        {/* Rechte Haelfte (Nutzer-Wunsch 28.12.2026 + AUSBAU-PLAN Phase 3):
+            Karte der Kundenadresse, offene Betraege und Notizen. */}
+        <div className="hidden md:block md:w-1/2">
+          {auswahl ? (
+            <div className="flex h-full flex-col gap-3 rounded-xl border border-line bg-surface-soft p-4">
+              <h3 className="text-[13px] font-semibold tracking-tight">Karte &amp; Kundenbild</h3>
+              {karte ? (
+                <iframe
+                  title={`Karte ${auswahl.nachname}`}
+                  className="h-56 w-full rounded-lg border border-line"
+                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${karte.lon - 0.004}%2C${karte.lat - 0.0025}%2C${karte.lon + 0.004}%2C${karte.lat + 0.0025}&layer=marker&marker=${karte.lat}%2C${karte.lon}`}
+                />
+              ) : (
+                <p className="text-[12.5px] text-muted">
+                  „Karte" druecken: die Adresse wird ueber OpenStreetMap
+                  geocodiert und hier als Karte mit Marker gezeigt.
+                </p>
+              )}
+              {(() => {
+                const saldo = salden.get(auswahl.id);
+                return saldo ? (
+                  <p className="text-[12.5px]">
+                    Offener Betrag: <span className="font-semibold">{money(saldo.offenerBetrag)}</span>
+                    {saldo.ueberfaellig ? <span className="ml-1 text-danger">· ueberfaellig</span> : null}
+                  </p>
+                ) : null;
+              })()}
+              {notizen.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <h4 className="text-[12px] font-semibold text-muted">Notizen</h4>
+                  {notizen.map((n) => (
+                    <p key={n.id} className="text-[12.5px]">
+                      <span className={n.erledigt === 1 ? "line-through opacity-60" : ""}>{n.text}</span>
+                      {n.datum ? <span className="ml-1 text-[11px] text-danger">{datum(n.datum)}</span> : null}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-line bg-surface-soft p-4">
+              <p className="max-w-xs text-center text-[12.5px] text-muted">
+                Kunden waehlen: Karte, offene Betraege und Notizen erscheinen hier.
+              </p>
+            </div>
+          )}
         </div>
       </section>
 

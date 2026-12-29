@@ -1,0 +1,10 @@
+{
+  "name": "kontakte",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Kontakte-Modul (AUSBAU-PLAN Phase 2, Visitenkarten): Gesaeftskontakte-Kartei — Vertreter, Industrie-Ansprechpartner, Transportunternehmen, Kollegen; manuelles Anlegen und Foto per Handy-Kamera; bewusst getrennt vom Kundenstamm. Foto-Upload als Base64, Auslieferung als Bild.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: schreiben/loeschen", "NUR_LESEN: lesen"],
+  "tabellen": ["kontaktkarte"]
+}

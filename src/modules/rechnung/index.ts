@@ -63,6 +63,8 @@ import { name as migrationName, sql as migrationSql } from "./migrations/0001_re
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_rechnung_brief.js";
 import { name as migration0003Name, sql as migration0003Sql } from "./migrations/0003_rechnung_angebot.js";
 import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_rechnung_gutschrift.js";
+import { name as migration0005Name, sql as migration0005Sql } from "./migrations/0005_rechnung_post_art.js";
+import { name as migration0006Name, sql as migration0006Sql } from "./migrations/0006_rechnung_betreff.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -1698,6 +1700,8 @@ export const rechnungModul: HandwerkerModul = {
     { name: migration0002Name, sql: migration0002Sql },
     { name: migration0003Name, sql: migration0003Sql },
     { name: migration0004Name, sql: migration0004Sql },
+    { name: migration0005Name, sql: migration0005Sql },
+    { name: migration0006Name, sql: migration0006Sql },
   ],
   register: registerRechnungModul,
 };

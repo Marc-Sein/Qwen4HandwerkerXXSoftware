@@ -20,6 +20,8 @@ import { dashboardModul } from "./modules/dashboard/index.js";
 import { kassenbuchModul } from "./modules/kassenbuch/index.js";
 import { kasseModul } from "./modules/kasse/index.js";
 import { lagerModul } from "./modules/lager/index.js";
+import { notizenModul } from "./modules/notizen/index.js";
+import { kontakteModul } from "./modules/kontakte/index.js";
 import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
 import { legeBenutzerAn } from "./kernel/auth/service.js";
@@ -42,6 +44,8 @@ const moduleListe: readonly HandwerkerModul[] = [
   kassenbuchModul,
   kasseModul,
   lagerModul,
+  notizenModul,
+  kontakteModul,
 ];
 
 export async function main(): Promise<void> {

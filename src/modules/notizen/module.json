@@ -1,0 +1,10 @@
+{
+  "name": "notizen",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Notizen-Modul (AUSBAU-PLAN Phase 1): Zettel fuer Dinge, die weder im Terminkalender noch in der Rechnung stehen — optional mit Kunde und Datum verknuepft; unerledigte Notizen mit Datum heute/vergangen erscheinen im Dashboard. Erledigen wischt sie weg.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: schreiben/erledigen/loeschen", "NUR_LESEN: lesen"],
+  "tabellen": ["notiz"]
+}

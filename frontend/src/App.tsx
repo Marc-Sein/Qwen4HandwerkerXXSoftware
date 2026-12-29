@@ -5,6 +5,7 @@ import {
   Boxes,
   CalendarDays,
   Coins,
+  Contact,
   FileText,
   HardHat,
   Info,
@@ -19,6 +20,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  StickyNote,
   Users,
   Wallet,
   type LucideIcon,
@@ -41,6 +43,8 @@ import {
 import DashboardView from "./views/Dashboard";
 import KalenderView from "./views/Kalender";
 import KundenView from "./views/Kunden";
+import KontakteView from "./views/Kontakte";
+import NotizenView from "./views/Notizen";
 import LagerView from "./views/Lager";
 import RechnungenView from "./views/Rechnungen";
 import BuchhaltungView from "./views/Buchhaltung";
@@ -57,12 +61,16 @@ type Dichte = "komfortabel" | "kompakt";
 const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: string; icon: LucideIcon }> }> = [
   {
     gruppe: "Planung",
-    eintraege: [{ name: "termine", titel: "Kalender", icon: CalendarDays }],
+    eintraege: [
+      { name: "termine", titel: "Kalender", icon: CalendarDays },
+      { name: "notizen", titel: "Notizen", icon: StickyNote },
+    ],
   },
   {
     gruppe: "Stammdaten",
     eintraege: [
       { name: "kunden", titel: "Kunden", icon: Users },
+      { name: "kontakte", titel: "Kontakte", icon: Contact },
       { name: "rechnungen", titel: "Rechnungen", icon: FileText },
       { name: "kasse", titel: "Kasse", icon: ReceiptText },
     ],
@@ -110,6 +118,10 @@ const BESCHREIBUNG: Record<string, string> = {
   termine: "Kalender mit Terminen — anlegen, bearbeiten, abhaken; farbig markiert für den schnellen Überblick.",
   kunden:
     "Kundenstamm — suchen oder direkt aus der Maske als neuer Kunde anlegen; Zahlungen und offene Posten je Kunde.",
+  notizen:
+    "Notizen — der Zettel fuer Dinge ausserhalb von Kalender und Rechnung; abhaken, faelligkeitsdaten erscheinen im Dashboard.",
+  kontakte:
+    "Kontakte — Geschaeftskontakte-Kartei (Vertreter, Industrie-Ansprechpartner, Transportunternehmer, Kollegen) mit Visitenkarten-Fotos.",
   lager:
     "Artikelkatalog und Bestandsführung — Einkaufspreise, Wareneingang, Warenausgang und Inventur; Bestandsabzug beim Kassen-Verkauf passiert automatisch.",
   email: "E-Mail-Versand — Rechnungsversand, Monatsend-Export an den Steuerberater, Vorlagen und Anhänge.",
@@ -692,6 +704,10 @@ function Ansichten({
       return <KalenderView {...props} />;
     case "kunden":
       return <KundenView {...props} />;
+    case "kontakte":
+      return <KontakteView {...props} />;
+    case "notizen":
+      return <NotizenView {...props} />;
     case "lager":
       return <LagerView {...props} />;
     case "rechnungen":
