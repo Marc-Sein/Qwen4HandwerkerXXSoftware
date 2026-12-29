@@ -126,8 +126,9 @@ function zeichneBriefkopf(
     // Beleg-Nr links und Datum rechts auf derselben Zeile (Nutzer-Wunsch
     // 29.12.2026); weitere Zeilen (z.B. Kunde) linksbuendig darunter.
     if (metaZeilen.length >= 2) {
-      doc.text(metaZeilen[0] ?? "", RAND, doc.y, { width: BREITE / 2, align: "left" });
-      doc.text(metaZeilen[1] ?? "", RAND + BREITE / 2, doc.y, { width: BREITE / 2, align: "right" });
+      const metaY = doc.y;
+      doc.text(metaZeilen[0] ?? "", RAND, metaY, { width: BREITE / 2, align: "left" });
+      doc.text(metaZeilen[1] ?? "", RAND, metaY, { width: BREITE, align: "right" });
       doc.y += 10;
       for (const rest of metaZeilen.slice(2)) {
         doc.text(rest, RAND, doc.y, { width: BREITE, align: "left" });
