@@ -265,7 +265,7 @@ export default function KasseView({ admin }: AnsichtProps) {
               bezeichnung: `Rechnung ${r.nummer} — Barzahlung im Laden`,
               menge: 1,
               einzelpreis: r.brutto,
-              ustSatz: r.netto > 0 ? Math.round((r.ust / r.netto) * 100) / 100 : 0,
+              ustSatz: r.netto > 0 ? Math.round((r.ust / r.netto) * 10000) / 100 : 0,
             }
           : p,
       ),
