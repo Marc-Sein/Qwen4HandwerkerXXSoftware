@@ -1,6 +1,11 @@
-/** Einstellungen — Firmendaten, Druck/NAS, E-Mail, KI, Erinnerung + Hinweise + Design. */
+/**
+ * Einstellungen — Akkordeon-Liste: alle Bereiche sind standardmaessig
+ * eingeklappt und werden per Klick aufgeklappt.
+ * EINE Wahrheit (v1.3.0): alle Werte liegen in der Datenbank, .env ist nur
+ * einmaliger Seed bei der Installation.
+ */
 import { useEffect, useState } from "react";
-import { Check, FileText, RefreshCw, WifiOff } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff, FileText, RefreshCw, WifiOff } from "lucide-react";
 import { api } from "../api";
 import { datum, zeit } from "../format";
 import {
@@ -29,6 +34,8 @@ interface Firma {
   steuer_nr: string;
   ust_id: string;
   bank: string;
+  briefkopf_text: string;
+  logo_ref: string;
   kleinunternehmer?: boolean;
 }
 
@@ -140,20 +147,56 @@ export default function Einstellungen({ admin }: AnsichtProps) {
   };
 
   if (laden || !firma) {
-    return <Skeleton anzahl={3} hoehe="h-32" />;
+    return <Skeleton anzahl={4} hoehe="h-12" />;
   }
 
   const hListe = hinweise ?? [];
 
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid gap-3">
       {/* Firmendaten */}
-      <Abschnitt titel="Firmendaten">
+      <Abschnitt titel="Firmendaten" untertitel="Name, Adresse, Bank, Briefkopf, Kleinunternehmer">
         <FirmaForm firma={firma} admin={admin} laeuft={speichernLaeuft} onSpeichern={speichern} />
       </Abschnitt>
 
+      {/* EVE — Externe VIP Emails (früher Mahnwesen + E-Mail-Teil) */}
+      <Abschnitt titel="EVE — Externe VIP Emails" untertitel="Mahnanwalt, Steuerberater, Buchhaltungs-Whitelist">
+        <BulkForm
+          admin={admin}
+          laeuft={speichernLaeuft}
+          werte={{
+            mahnanwalt_email: { label: "Mahnanwalt E-Mail", typ: "email" },
+            steuerberater_email: { label: "Steuerberater E-Mail", typ: "email" },
+            email_buchhaltung_whitelist: {
+              label: "Buchhaltungs-Whitelist (kommagetrennte Absender-Adressen)",
+              typ: "textflaeche",
+            },
+          }}
+          current={einstellungen}
+          onSpeichern={bulkSpeichern}
+          hinweis="Externe Absender: An den Mahnanwalt geht die Akte bei 'Fall für Anwalt'. Der Steuerberater bekommt den Kassenbuch-Monatsexport. Die Buchhaltungs-Whitelist entscheidet mit: Mails von diesen Absendern landen immer in der Buchhaltung-Kategorie (z. B. Bank, Steuerbüro)."
+        />
+      </Abschnitt>
+
+      {/* Mahnwesen — Fristen & Textvorlagen */}
+      <Abschnitt titel="Mahnwesen — Fristen & Textvorlagen" untertitel="Mahnfrist und Texte der Mahnstufen 1–3">
+        <BulkForm
+          admin={admin}
+          laeuft={speichernLaeuft}
+          werte={{
+            mahnfrist_tage: { label: "Mahnfrist (Tagen)", typ: "zahl", min: 1, max: 365 },
+            mahn_text_stufe_1: { label: "Textvorlage Stufe 1", typ: "textflaeche" },
+            mahn_text_stufe_2: { label: "Textvorlage Stufe 2", typ: "textflaeche" },
+            mahn_text_stufe_3: { label: "Textvorlage Stufe 3", typ: "textflaeche" },
+          }}
+          current={einstellungen}
+          onSpeichern={bulkSpeichern}
+          hinweis="Platzhalter in den Texten: {firma}, {kunde}, {nummer}, {betrag}, {tage}, {frist_ab}. Beim Erzeugen einer Mahnung werden sie gerendert und auf der Mahnung eingefroren (GoBD)."
+        />
+      </Abschnitt>
+
       {/* Darstellung */}
-      <Abschnitt titel="Darstellung">
+      <Abschnitt titel="Darstellung" untertitel="Darstellungsdichte — gilt für dieses Gerät">
         <p className="text-[12.5px] text-muted">Gilt für dieses Gerät.</p>
         <div className="mt-3 flex flex-col gap-3">
           <DichteKontrolle />
@@ -161,66 +204,71 @@ export default function Einstellungen({ admin }: AnsichtProps) {
       </Abschnitt>
 
       {/* Druck & NAS */}
-      <Abschnitt titel="Drucker & NAS">
+      <Abschnitt titel="Drucker & NAS" untertitel="Netzwerkdrucker, Ausgabeordner, CalDAV, Backups">
         <BulkForm
           admin={admin}
           laeuft={speichernLaeuft}
           werte={{
-            druck_ordner: "Ausgabeordner (PDF)",
             drucker_adresse: {
               label: "Netzwerkdrucker (Auswahl)",
+              typ: "auswahl",
               optionen: {
                 "192.168.178.32": "Brother HL-L3210CW",
                 "192.168.178.49": "Epson ET-4850",
                 "": "PDF-Datei (kein Netzwerkdrucker)",
               },
               custom: true,
+              customLabel: "Andere IP-Adresse…",
+              placeholder: "IP oder IP:Port, z. B. 192.168.178.32",
             },
-            drucker_url: "Netzwerkdrucker — PDF-POST an diese URL (leer = PDF-Datei)",
+            drucker_url: {
+              label: "Netzwerkdrucker per URL (Fallback)",
+              placeholder: "leer = PDF-Datei-Ordner",
+            },
+            druck_ordner: "Ausgabeordner (PDF)",
             druck_ziel: "Druckziel-Name",
             rechnung_ordner: "Rechnungsordner (PDF)",
             nas_host: "NAS-Host",
             backup_dir: "Backup-Ordner",
             caldav_url: "CalDAV-URL",
             caldav_user: "CalDAV-Benutzer",
-            caldav_pass: "CalDAV-Passwort",
+            caldav_pass: { label: "CalDAV-Passwort", typ: "passwort" },
             caldav_kalender: "CalDAV-Kalender (Ordnername auf dem NAS)",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Drucker oben auswählen (Brother / Epson / PDF-Datei) — gilt fuer alle Drucke. Kalender-NAS-Sync (CalDAV): Werte direkt hier eintippen — keine .env nötig."
+          hinweis="Alle Drucke laufen über die Drucker-Auswahl oben (Netzwerkdrucker per Raw-TCP oder PDF-Datei). 'Drucker per URL' ist der Fallback und wird nur benutzt, wenn keine Auswahl gesetzt ist — die Auswahl hat Vorrang. Alle Werte liegen in der Datenbank."
         />
       </Abschnitt>
 
       {/* E-Mail */}
-      <Abschnitt titel="E-Mail">
+      <Abschnitt titel="E-Mail" untertitel="IMAP-/SMTP-Zugangsdaten">
         <BulkForm
           admin={admin}
           laeuft={speichernLaeuft}
           werte={{
             email_imap_host: "IMAP-Host",
-            email_imap_user: "IMAP-Benutzer",
-            email_imap_pass: "IMAP-Passwort",
+            email_imap_user: { label: "IMAP-Benutzer", typ: "email" },
+            email_imap_pass: { label: "IMAP-Passwort", typ: "passwort" },
             email_imap_ordner: "IMAP-Ordner (leer = Standard)",
             email_smtp_host: "SMTP-Host",
-            email_smtp_user: "SMTP-Benutzer",
-            email_smtp_pass: "SMTP-Passwort",
-            email_smtp_port: "SMTP-Port (z. B. 465 oder 587)",
+            email_smtp_user: { label: "SMTP-Benutzer", typ: "email" },
+            email_smtp_pass: { label: "SMTP-Passwort", typ: "passwort" },
+            email_smtp_port: { label: "SMTP-Port", typ: "zahl", min: 1, max: 65535 },
             email_smtp_secure: {
-              label: "SMTP-Verschuesselung",
+              label: "SMTP-Verschlüsselung",
+              typ: "auswahl",
               optionen: { "0": "STARTTLS (Port 587)", "1": "SSL/TLS (Port 465)" },
             },
-            steuerberater_email: "Steuerberater E-Mail",
-            email_buchhaltung_whitelist: "Buchhaltungs-Whitelist (kommagetrennte Absender-Adressen)",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Zugangsdaten direkt hier eintippen — keine .env nötig. Die Steuerberater-Adresse bekommt den Kassenbuch-Monatsexport. Die Buchhaltungs-Whitelist entscheidet mit: Mails von diesen Absendern landen immer in der Buchhaltung-Kategorie (z. B. Bank, Steuerbuero)."
+          hinweis="E-Mail-Assistent: echte Mails per IMAP abrufen und klassifizieren. Alle Werte liegen in der Datenbank (EINE Wahrheit). Externe Empfänger (Steuerberater, Mahnanwalt, Buchhaltung) stehen unter 'EVE — Externe VIP Emails'."
         />
       </Abschnitt>
 
       {/* Bank (Direktanbindung) */}
-      <Abschnitt titel="Bank (Direktanbindung)">
+      <Abschnitt titel="Bank (Direktanbindung)" untertitel="FinTS/HBCI im PinTan-Verfahren">
         <BulkForm
           admin={admin}
           laeuft={speichernLaeuft}
@@ -228,16 +276,16 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             bank_url: "FinTS-URL",
             bank_blz: "Bankleitzahl",
             bank_user: "Bank-Benutzer",
-            bank_pin: "Bank-PIN",
+            bank_pin: { label: "Bank-PIN", typ: "passwort" },
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="PinTan-Verfahren. Die FinTS-URL findet man bei der Bank (z. B. Sparkasse/Volksbank); die PIN kann auch als BANK_PIN in .env stehen — wie bei Mail und KI."
+          hinweis="PinTan-Verfahren. Die FinTS-URL findet man bei der Bank (z. B. Oldenburgische Landesbank, Sparkasse, Volksbank). Alle Werte liegen in der Datenbank."
         />
       </Abschnitt>
 
       {/* Kasse & TSE (KassenSichV) */}
-      <Abschnitt titel="Kasse & TSE (KassenSichV)">
+      <Abschnitt titel="Kasse & TSE (KassenSichV)" untertitel="TSE, EC-Terminal, ELSTER-Meldedaten, Kasse-System">
         <div className="mb-3 flex flex-wrap gap-2">
           <Button icon={FileText} onClick={oeffneElsterDialog} variante="sekundaer">
             ELSTER-Meldedaten
@@ -250,57 +298,83 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           admin={admin}
           laeuft={speichernLaeuft}
           werte={{
-            tse_anbieter: "TSE-Anbieter — stub = Entwicklung/Test (nicht zertifiziert), swissbit-middleware = produktiv",
-            tse_middleware_url: "TSE-Middleware-URL (z. B. 127.0.0.1:25252)",
+            tse_anbieter: {
+              label: "TSE-Anbieter",
+              typ: "auswahl",
+              optionen: {
+                stub: "Stub (Entwicklung/Test — nicht zertifiziert)",
+                "swissbit-middleware": "Swissbit-Middleware (produktiv)",
+              },
+            },
+            tse_middleware_url: { label: "TSE-Middleware-URL", placeholder: "z. B. 127.0.0.1:25252" },
             tse_client_id: "TSE-Client-ID = Seriennummer dieser Kasse",
             tse_guid: "TSE-GUID (Middleware-Authentifizierung)",
             kasse_seriennummer: "Kassen-System-Seriennummer (Meldung §146a Abs. 4 AO)",
-            kasse_anschaffung_datum: "Kassen-System: Anschaffung (JJJJ-MM-TT, §146a Abs. 4 AO)",
-            kasse_ausserbetriebnahme_datum: "Kassen-System: Außerbetriebnahme (JJJJ-MM-TT, leer = in Betrieb)",
-            ec_terminal_anbieter: "EC-Terminal-Anbieter — stub = Entwicklung/Test",
-            ec_terminal_url: "EC-Terminal-Adresse",
+            kasse_anschaffung_datum: { label: "Kassen-System: Anschaffung (§146a Abs. 4 AO)", typ: "datum" },
+            kasse_ausserbetriebnahme_datum: {
+              label: "Kassen-System: Außerbetriebnahme (leer = in Betrieb)",
+              typ: "datum",
+            },
+            ec_terminal_anbieter: {
+              label: "EC-Terminal-Anbieter",
+              typ: "auswahl",
+              optionen: {
+                stub: "Stub (Entwicklung/Test)",
+                zvt: "Verifone V660c — ZVT/TCP (produktiv)",
+                "stub-fehler": "Stub — simulierter Fehler (Test)",
+              },
+            },
+            ec_terminal_url: { label: "EC-Terminal-Adresse", placeholder: "z. B. 192.168.178.64:22000" },
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Hardware-TSE (z. B. Swissbit USB) macht die Kasse zertifiziert — sie arbeitet auch ohne Internet. Ohne Einrichtung laeuft der Stub (Entwicklung/Test)."
+          hinweis="Hardware-TSE (z. B. Swissbit USB) macht die Kasse zertifiziert — sie arbeitet auch ohne Internet. Ohne Einrichtung läuft der Stub (Entwicklung/Test). Ein Fehler am EC-Terminal blockiert die Kasse nicht (Offline-Fallback mit manuelle EC-Erfassung); nur ein TSE-Fehler tut das."
         />
       </Abschnitt>
 
       {/* Rechnung & Angebote */}
-      <Abschnitt titel="Rechnung & Angebote">
+      <Abschnitt titel="Rechnung & Angebote" untertitel="Präfixe, Stundensatz, USt-Satz, Zahlungsziel">
         <BulkForm
           admin={admin}
           laeuft={speichernLaeuft}
           werte={{
             praefix_rechnung: "Rechnungs-Präfix",
             praefix_angebot: "Angebots-Präfix",
-            stundensatz: "Stundensatz (€)",
-            ust_satz: "USt-Satz (%) — Standard für Rechnungen und Kasse",
-            faelligkeit_tage: "Zahlungsziel (Tagen)",
+            praefix_gutschrift: "Gutschriften-Präfix",
+            stundensatz: { label: "Stundensatz (€)", typ: "zahl", min: 0, max: 10000 },
+            ust_satz: { label: "USt-Satz (%) — Standard für Rechnungen und Kasse", typ: "zahl", min: 0, max: 100 },
+            faelligkeit_tage: { label: "Zahlungsziel (Tagen)", typ: "zahl", min: 1, max: 365 },
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Der Stundensatz wird gebraucht, wenn gebuchte Zeiten aus der Zeiterfassung in Rechnung bzw. Angebot übernommen werden. Der USt-Satz ist der Standard fuer neue Kassen-Zeilen (19/7/5/0)."
+          hinweis="Der Stundensatz wird gebraucht, wenn gebuchte Zeiten aus der Zeiterfassung in Rechnung bzw. Angebot übernommen werden. Der USt-Satz ist der Standard für neue Kassen-Zeilen (19/7/5/0)."
         />
       </Abschnitt>
 
-      {/* Karte & Foto-Text (AUSBAU-PLAN 2.4 + 3.3) */}
-      <Abschnitt titel="Karte & Foto-Text">
+      {/* Karte & Foto-Text */}
+      <Abschnitt titel="Karte & Foto-Text" untertitel="Google-Maps-Key und OCR für Visitenkarten">
         <BulkForm
           admin={admin}
           laeuft={speichernLaeuft}
           werte={{
-            google_maps_key: "Google-Maps-API-Key (Street-View-Karte im Kunden-Modul)",
-            ocr_modus: "OCR-Modus fuer Visitenkarten-Fotos (aus | lokal)",
+            google_maps_key: {
+              label: "Google-Maps-API-Key (Street-View-Karte im Kunden-Modul)",
+              typ: "passwort",
+            },
+            ocr_modus: {
+              label: "OCR-Modus für Visitenkarten-Fotos",
+              typ: "auswahl",
+              optionen: { aus: "Aus (Knopf in den Kontakten aus)", lokal: "Lokal (tesseract.js auf dem Server)" },
+            },
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Ohne Google-Key zeigt die Kundenkarte OpenStreetMap (keylos, mit Marker). OCR liest den Text von Visitkarten-Fotos lokal auf dem Server (tesseract.js); der Wert aus schaltet den OCR-Knopf in den Kontakten ab."
+          hinweis="Ohne Google-Key zeigt die Kundenkarte OpenStreetMap (keylos, mit Marker). OCR liest den Text von Visitkarten-Fotos lokal auf dem Server."
         />
       </Abschnitt>
 
-      {/* Export für den Steuerberater (REVIEW-MEMO-0.16.0 Phase 3) */}
-      <Abschnitt titel="Export für den Steuerberater">
+      {/* Export für den Steuerberater */}
+      <Abschnitt titel="Export für den Steuerberater" untertitel="Steuer-CSV, DATEV-CSV, EÜR-CSV und Konten-Zuordnung">
         <div className="flex flex-wrap gap-2">
           <a href="/api/export/steuer" className={downloadLinkKlasse}>Steuer-CSV</a>
           <a href="/api/export/datev" className={downloadLinkKlasse}>DATEV-CSV</a>
@@ -329,22 +403,8 @@ export default function Einstellungen({ admin }: AnsichtProps) {
         </div>
       </Abschnitt>
 
-      {/* Mahnwesen */}
-      <Abschnitt titel="Mahnwesen">
-        <BulkForm
-          admin={admin}
-          laeuft={speichernLaeuft}
-          werte={{
-            mahnanwalt_email: "Mahnanwalt E-Mail",
-          }}
-          current={einstellungen}
-          onSpeichern={bulkSpeichern}
-          hinweis="An diese Adresse geht die Akte, wenn im Mahnwesen 'Fall für Anwalt' geschickt wird."
-        />
-      </Abschnitt>
-
       {/* KI */}
-      <Abschnitt titel="QWen4">
+      <Abschnitt titel="QWen4" untertitel="KI-Provider, Modell, Base-URL und API-Key">
         <KiForm
           admin={admin}
           laeuft={speichernLaeuft}
@@ -354,14 +414,14 @@ export default function Einstellungen({ admin }: AnsichtProps) {
       </Abschnitt>
 
       {/* Erinnerung + Hinweise */}
-      <Abschnitt titel="Erinnerungs-Loop">
+      <Abschnitt titel="Erinnerungs-Loop" untertitel="Warnfristen und Auto-Mahnung, aktuelle Hinweise">
         <BulkForm
           admin={admin}
           laeuft={speichernLaeuft}
           werte={{
-            erinnerung_rechnung_luecke_tage: "Rechnungslücke-Warnung ab (Tagen)",
-            erinnerung_zuordnung_tage: "Zuordnung-Warnung ab (Tagen)",
-            erinnerung_backup_tage: "Backup-Alt-Warnung ab (Tagen)",
+            erinnerung_rechnung_luecke_tage: { label: "Rechnungslücke-Warnung ab (Tagen)", typ: "zahl", min: 0, max: 365 },
+            erinnerung_zuordnung_tage: { label: "Zuordnung-Warnung ab (Tagen)", typ: "zahl", min: 0, max: 365 },
+            erinnerung_backup_tage: { label: "Backup-Alt-Warnung ab (Tagen)", typ: "zahl", min: 0, max: 365 },
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
@@ -501,11 +561,44 @@ export default function Einstellungen({ admin }: AnsichtProps) {
   );
 }
 
-function Abschnitt({ titel, children }: { titel: string; children: React.ReactNode }) {
+/** Einklappbarer Abschnitt: standardmaessig zu (listenartig), Klick klappt auf. */
+function Abschnitt({
+  titel,
+  untertitel,
+  children,
+}: {
+  titel: string;
+  untertitel?: string;
+  children: React.ReactNode;
+}) {
+  const [offen, setOffen] = useState(false);
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-      <h2 className="mb-3 text-[15px] font-semibold tracking-tight">{titel}</h2>
-      {children}
+    <section className="rounded-2xl border border-line bg-surface shadow-card">
+      <button
+        type="button"
+        onClick={() => setOffen((o) => !o)}
+        aria-expanded={offen}
+        className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left os-spring hover:bg-surface-soft/60 cursor-pointer"
+      >
+        <ChevronDown
+          size={16}
+          className={cx("shrink-0 text-muted transition-transform os-spring", offen && "rotate-180")}
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold tracking-tight text-ink">{titel}</span>
+          {untertitel && <span className="block truncate text-[11.5px] text-muted">{untertitel}</span>}
+        </span>
+        <span
+          className={cx(
+            "rounded-full px-2 py-0.5 text-[10.5px] font-medium",
+            offen ? "bg-accent-soft text-accent-ink" : "bg-surface-soft text-muted",
+          )}
+        >
+          {offen ? "offen" : "zugeklapt"}
+        </span>
+      </button>
+      {offen && <div className="border-t border-line px-4 py-4">{children}</div>}
     </section>
   );
 }
@@ -523,10 +616,18 @@ function FirmaForm({
 }) {
   const [felder, setFelder] = useState<Record<string, string>>({
     ...firma,
+    briefkopf_text: firma.briefkopf_text ?? "",
+    logo_ref: firma.logo_ref ?? "",
     kleinunternehmer: firma.kleinunternehmer ? "1" : "0",
   });
   useEffect(
-    () => setFelder({ ...firma, kleinunternehmer: firma.kleinunternehmer ? "1" : "0" }),
+    () =>
+      setFelder({
+        ...firma,
+        briefkopf_text: firma.briefkopf_text ?? "",
+        logo_ref: firma.logo_ref ?? "",
+        kleinunternehmer: firma.kleinunternehmer ? "1" : "0",
+      }),
     [firma],
   );
   const setzen = (k: string, v: string) => setFelder((f) => ({ ...f, [k]: v }));
@@ -544,9 +645,23 @@ function FirmaForm({
       <Feld label="PLZ"><input className={eingabeKlasse} value={felder.plz ?? ""} onChange={(e) => setzen("plz", e.target.value)} /></Feld>
       <Feld label="Ort"><input className={eingabeKlasse} value={felder.ort ?? ""} onChange={(e) => setzen("ort", e.target.value)} /></Feld>
       <Feld label="Telefon"><input className={eingabeKlasse} value={felder.telefon ?? ""} onChange={(e) => setzen("telefon", e.target.value)} /></Feld>
-      <Feld label="E-Mail"><input className={eingabeKlasse} value={felder.email ?? ""} onChange={(e) => setzen("email", e.target.value)} /></Feld>
+      <Feld label="E-Mail"><input type="email" className={eingabeKlasse} value={felder.email ?? ""} onChange={(e) => setzen("email", e.target.value)} /></Feld>
       <Feld label="Steuer-Nr."><input className={eingabeKlasse} value={felder.steuer_nr ?? ""} onChange={(e) => setzen("steuer_nr", e.target.value)} /></Feld>
       <Feld label="USt-IdNr."><input className={eingabeKlasse} value={felder.ust_id ?? ""} onChange={(e) => setzen("ust_id", e.target.value)} /></Feld>
+      <Feld label="Bank" className="col-span-2"><input className={eingabeKlasse} value={felder.bank ?? ""} onChange={(e) => setzen("bank", e.target.value)} /></Feld>
+      <div className="col-span-2">
+        <Feld label="Briefkopf-Text (für Rechnungen und Mahnungen)">
+          <textarea
+            className={cx(eingabeKlasse, "min-h-20 resize-y")}
+            rows={3}
+            value={felder.briefkopf_text ?? ""}
+            onChange={(e) => setzen("briefkopf_text", e.target.value)}
+          />
+        </Feld>
+      </div>
+      <Feld label="Logo-Referenz (Datei im Logo-Ordner)">
+        <input className={eingabeKlasse} value={felder.logo_ref ?? ""} onChange={(e) => setzen("logo_ref", e.target.value)} placeholder="z. B. logo.png" />
+      </Feld>
       <label className="col-span-2 flex items-center gap-2 text-[13px] text-muted">
         <input
           type="checkbox"
@@ -567,6 +682,46 @@ function FirmaForm({
   );
 }
 
+/** Felddefinitionen für BulkForm — String-Wert = einfaches Textfeld. */
+type FeldDef = {
+  label: string;
+  typ?: "text" | "passwort" | "zahl" | "email" | "textflaeche" | "auswahl" | "datum";
+  /** Nur für typ "auswahl". */
+  optionen?: Record<string, string>;
+  /** Auswahl um "Andere…" ergänzen und manuelle Eingabe zeigen. */
+  custom?: boolean;
+  customLabel?: string;
+  /** Nur für typ "zahl". */
+  min?: number;
+  max?: number;
+  placeholder?: string;
+};
+
+/** Passwortfeld mit Anzeige-/Verbergen-Schalter. */
+function PasswortEingabe({ wert, onChange }: { wert: string; onChange: (v: string) => void }) {
+  const [zeige, setZeige] = useState(false);
+  return (
+    <div className="relative">
+      <input
+        className={cx(eingabeKlasse, "pr-10")}
+        type={zeige ? "text" : "password"}
+        value={wert}
+        autoComplete="off"
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <button
+        type="button"
+        aria-label={zeige ? "Wert verbergen" : "Wert anzeigen"}
+        title={zeige ? "Wert verbergen" : "Wert anzeigen"}
+        onClick={() => setZeige((z) => !z)}
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
+      >
+        {zeige ? <EyeOff size={15} /> : <Eye size={15} />}
+      </button>
+    </div>
+  );
+}
+
 function BulkForm({
   admin,
   laeuft,
@@ -578,73 +733,154 @@ function BulkForm({
 }: {
   admin: boolean;
   laeuft: boolean;
-  werte: Record<string, string | { label: string; optionen: Record<string, string>; custom?: boolean }>;
+  werte: Record<string, string | FeldDef>;
   current: Record<string, string>;
   onSpeichern: (w: Record<string, string>) => void;
   hinweis?: string;
   extra?: { name: string; label: string; type: "bool" };
 }) {
   const [felder, setFelder] = useState<Record<string, string>>({});
-  // Felder, deren Select-Wert "Andere Adresse…" ist (dann wird ein Textfeld gezeigt).
+  // Felder, deren Select-Wert "Andere…" ist (dann wird ein Textfeld gezeigt).
   const [manuell, setManuell] = useState<Record<string, boolean>>({});
+  const [fehler, setFehler] = useState<Record<string, string>>({});
+
   useEffect(() => {
     const f: Record<string, string> = {};
     for (const k of Object.keys(werte)) f[k] = current[k] ?? "";
     if (extra) f[extra.name] = extra.type === "bool" ? (current[extra.name] === "0" ? "0" : "1") : current[extra.name] ?? "";
     setFelder(f);
     setManuell({});
+    setFehler({});
   }, [current, werte, extra]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const eingabeFeld = (name: string, def: FeldDef) => {
+    const typ = def.typ ?? "text";
+    if (typ === "auswahl") {
+      const istManuell = !!manuell[name];
+      const optionen = Object.entries(def.optionen ?? {});
+      const kenntWert = optionen.some(([w]) => w === (felder[name] ?? ""));
+      const zeigeManuell = istManuell || !kenntWert;
+      return (
+        <>
+          <select
+            className={eingabeKlasse}
+            value={zeigeManuell ? "__manuell__" : felder[name]}
+            onChange={(e) => {
+              const v = e.target.value;
+              setFehler((f) => ({ ...f, [name]: "" }));
+              if (v === "__manuell__") {
+                setManuell((m) => ({ ...m, [name]: true }));
+              } else {
+                setManuell((m) => ({ ...m, [name]: false }));
+                setFelder((f) => ({ ...f, [name]: v }));
+              }
+            }}
+          >
+            {optionen.map(([wert, titel]) => (
+              <option key={wert} value={wert}>
+                {titel}
+              </option>
+            ))}
+            {def.custom && <option value="__manuell__">{def.customLabel ?? "Andere…"}</option>}
+          </select>
+          {zeigeManuell && (
+            <input
+              className={cx(eingabeKlasse, "mt-2")}
+              value={felder[name] ?? ""}
+              placeholder={def.placeholder}
+              onChange={(e) => {
+                setFehler((f) => ({ ...f, [name]: "" }));
+                setFelder((f) => ({ ...f, [name]: e.target.value }));
+              }}
+            />
+          )}
+        </>
+      );
+    }
+    if (typ === "passwort") {
+      return (
+        <PasswortEingabe
+          wert={felder[name] ?? ""}
+          onChange={(v) => {
+            setFehler((f) => ({ ...f, [name]: "" }));
+            setFelder((f) => ({ ...f, [name]: v }));
+          }}
+        />
+      );
+    }
+    if (typ === "textflaeche") {
+      return (
+        <textarea
+          className={cx(eingabeKlasse, "min-h-20 resize-y")}
+          rows={3}
+          value={felder[name] ?? ""}
+          placeholder={def.placeholder}
+          onChange={(e) => {
+            setFehler((f) => ({ ...f, [name]: "" }));
+            setFelder((f) => ({ ...f, [name]: e.target.value }));
+          }}
+        />
+      );
+    }
+    const eingabeTyp = typ === "zahl" ? "number" : typ === "email" ? "email" : typ === "datum" ? "date" : "text";
+    return (
+      <input
+        className={eingabeKlasse}
+        type={eingabeTyp}
+        inputMode={typ === "zahl" ? "numeric" : undefined}
+        min={def.min}
+        max={def.max}
+        value={felder[name] ?? ""}
+        placeholder={def.placeholder}
+        onChange={(e) => {
+          setFehler((f) => ({ ...f, [name]: "" }));
+          setFelder((f) => ({ ...f, [name]: e.target.value }));
+        }}
+      />
+    );
+  };
+
+  const pruefen = (): Record<string, string> => {
+    const f: Record<string, string> = {};
+    for (const [name, roh] of Object.entries(werte)) {
+      const def: FeldDef = typeof roh === "string" ? { label: roh } : roh;
+      const v = (felder[name] ?? "").trim();
+      if (def.typ === "zahl" && v !== "") {
+        const n = Number(v);
+        if (!Number.isFinite(n)) f[name] = "Bitte eine Zahl eintragen.";
+        else if (def.min !== undefined && n < def.min) f[name] = `Mindestens ${def.min}.`;
+        else if (def.max !== undefined && n > def.max) f[name] = `Maximal ${def.max}.`;
+      }
+      if (def.typ === "email" && v !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+        f[name] = "Ungültige E-Mail-Adresse.";
+      }
+    }
+    return f;
+  };
 
   return (
     <form
       className="grid grid-cols-2 gap-3"
       onSubmit={(e) => {
         e.preventDefault();
+        const f = pruefen();
+        setFehler(f);
+        if (Object.keys(f).length > 0) return;
         onSpeichern(felder);
       }}
     >
-      {Object.entries(werte).map(([name, def]) => {
-        if (typeof def === "string") {
-          return (
-            <Feld key={name} label={def}>
-              <input className={eingabeKlasse} value={felder[name] ?? ""} onChange={(e) => setFelder((f) => ({ ...f, [name]: e.target.value }))} />
-            </Feld>
-          );
-        }
-        const istManuell = !!manuell[name];
-        const optionen = Object.entries(def.optionen);
-        const kenntWert = optionen.some(([w]) => w === (felder[name] ?? ""));
-        const zeigeManuell = istManuell || !kenntWert;
+      {Object.entries(werte).map(([name, roh]) => {
+        const def: FeldDef = typeof roh === "string" ? { label: roh } : roh;
+        const fehlerText = fehler[name];
+        const istTextflaeche = def.typ === "textflaeche";
         return (
-          <Feld key={name} label={def.label}>
-            <select
-              className={eingabeKlasse}
-              value={zeigeManuell ? "__manuell__" : felder[name]}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v === "__manuell__") {
-                  setManuell((m) => ({ ...m, [name]: true }));
-                } else {
-                  setManuell((m) => ({ ...m, [name]: false }));
-                  setFelder((f) => ({ ...f, [name]: v }));
-                }
-              }}
-            >
-              {optionen.map(([wert, titel]) => (
-                <option key={wert} value={wert}>
-                  {titel}
-                </option>
-              ))}
-              {def.custom && <option value="__manuell__">Andere Adresse…</option>}
-            </select>
-            {zeigeManuell && (
-              <input
-                className={cx(eingabeKlasse, "mt-2")}
-                value={felder[name] ?? ""}
-                placeholder="IP oder IP:Port, z. B. 192.168.178.32"
-                onChange={(e) => setFelder((f) => ({ ...f, [name]: e.target.value }))}
-              />
-            )}
+          <Feld
+            key={name}
+            label={def.label}
+            className={cx(istTextflaeche && "col-span-2", fehlerText && "ring-1 ring-danger/50 rounded-xl")}
+            hinweis={fehlerText ? <span className="text-danger">{fehlerText}</span> : undefined}
+          >
+            {eingabeFeld(name, def)}
           </Feld>
         );
       })}
@@ -700,20 +936,25 @@ function KiForm({
     >
       <Feld label="Provider">
         <select className={eingabeKlasse} value={felder.ki_provider ?? ""} onChange={(e) => setFelder((f) => ({ ...f, ki_provider: e.target.value }))}>
-          <option value="">Umgebung / Auto (.env)</option>
+          <option value="">Automatik (Standard)</option>
           <option value="ollama">Ollama (lokal)</option>
           <option value="openai">OpenAI-kompatibel</option>
         </select>
       </Feld>
-      <Feld label="Modell"><input className={eingabeKlasse} value={felder.ki_model ?? ""} onChange={(e) => setFelder((f) => ({ ...f, ki_model: e.target.value }))} placeholder="z. B. qwen3.5:4b" /></Feld>
+      <Feld label="Modell"><input className={eingabeKlasse} value={felder.ki_model ?? ""} onChange={(e) => setFelder((f) => ({ ...f, ki_model: e.target.value }))} placeholder="Modell-ID des Anbieters" /></Feld>
       <div className="col-span-2">
-        <Feld label="Base-URL"><input className={eingabeKlasse} value={felder.ki_base_url ?? ""} onChange={(e) => setFelder((f) => ({ ...f, ki_base_url: e.target.value }))} placeholder="z. B. http://nas.local:11434/v1" /></Feld>
+        <Feld label="Base-URL"><input className={eingabeKlasse} value={felder.ki_base_url ?? ""} onChange={(e) => setFelder((f) => ({ ...f, ki_base_url: e.target.value }))} placeholder="z. B. http://host:11434/v1" /></Feld>
       </div>
       <div className="col-span-2">
-        <Feld label="API-Key"><input className={eingabeKlasse} value={felder.ki_api_key ?? ""} onChange={(e) => setFelder((f) => ({ ...f, ki_api_key: e.target.value }))} placeholder="schlüssel hier eintippen" /></Feld>
+        <Feld label="API-Key">
+          <PasswortEingabe
+            wert={felder.ki_api_key ?? ""}
+            onChange={(v) => setFelder((f) => ({ ...f, ki_api_key: v }))}
+          />
+        </Feld>
       </div>
       <div className="col-span-2 flex items-end justify-end gap-2">
-        <p className="flex-1 text-[11.5px] text-muted">Alle Werte direkt hier speichern — keine .env nötig.</p>
+        <p className="flex-1 text-[11.5px] text-muted">Alle Werte liegen in der Datenbank (EINE Wahrheit).</p>
         {admin ? <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button> : <span className="text-[12px] text-muted">Nur Admin kann ändern.</span>}
       </div>
     </form>
