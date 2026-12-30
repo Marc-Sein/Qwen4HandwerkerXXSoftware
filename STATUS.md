@@ -44,6 +44,16 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
   `.env` ist nur Fallback. Einstellungen werden aus der DB gelesen/geschrieben.
 - **GitHub-Quellen-Repo aktuell:** `Marc-Sein/Qwen4HandwerkerXXSoftware` (Branch
   `main`). Quellen-Updates werden per Git gepusht.
+- **Netzwerkweg / Fernzugriff via Fritzbox-DynDNS (NEU 30.12.2026):**
+  Zugriff von aussen aufs NAS ohne Tunnel-Software und ohne das NAS zu belasten.
+  - **Weg:** Büro-Fritzbox (FRITZ!Box 7530 AX, 24/7-Strom) via **MyFRITZ!/DynDNS**.
+    Kein Tunnel-SW (Büro-PC hat keinen Dauerstrom); NAS nicht zusätzlich belasten
+    (wenig RAM) — deshalb Fritzbox.
+  - **MyFRITZ!-Adresse:** `k8xcbr0868vk8pgl.myfritz.net` → Public-IP `89.166.140.170`.
+  - **Portfreigaben** (alle → NAS `192.168.178.250`): extern `443→443` (HTTPS),
+    `5001→5001` (DSM-Fallback), **`2222→22` (SSH, NEU)**.
+  - **SSH von aussen (getestet 30.12.2026, Exit 0, Hostname „NAS"):**
+    `ssh mArc@k8xcbr0868vk8pgl.myfritz.net -p 2222` (Passwort in `SEKRET.txt`).
 
 ---
 
@@ -53,10 +63,10 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
 |-----|------|
 | Büro-PC (Windows) | 192.168.178.201 — hier wird an der Quelle gearbeitet |
 | NAS (Synology DS223j) | 192.168.178.250 — App :3000, SSH-Benutzer `mArc` |
-| 3090 (zuhause) | eigene Dev-Umgebung; Tunnel zum Büro eingerichtet |
+| 3090 (zuhause) | eigene Dev-Umgebung; NAS-Zugriff via Fritzbox `k8xcbr0868vk8pgl.myfritz.net:2222` (SSH) — kein Tunnel-SW (Büro-PC ohne Dauerstrom) |
 | EC-Terminal (ZVT/TCP) | 192.168.178.64:22000 |
-| Fritzbox (Router) | 192.168.178.1 |
-| Öffentlich (Internet) | 89.166.140.170 |
+| Fritzbox (Router) | 192.168.178.1 — MyFRITZ!: `k8xcbr0868vk8pgl.myfritz.net` |
+| Öffentlich (Internet) | 89.166.140.170 — SSH: extern `2222` → NAS `22` |
 | Strata-KI (Provider) | `http://u8lbnckdhonmgpsw.myfritz.net:47832/v1` |
 
 ---
