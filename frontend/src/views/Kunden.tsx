@@ -444,8 +444,13 @@ export default function Kunden({ query }: AnsichtProps) {
       {/* Eine Maske, zwei Zwecke: Die Felder filtern live die Ergebnisliste UND
           sind die Eingabefelder für "Neuer Kunde" — der Knopf legt den Kunden
           direkt aus diesen Werten an (ohne Popup). */}
-      <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-        <div className="mb-4">
+      <section className="rounded-2xl border border-line bg-surface p-4 shadow-card md:p-5">
+        {/* Zwei Spalten über die VOLLE Sektionshöhe (Nutzer-Wunsch 30.12.2026:
+            Platz effizient nutzen — die Karte beginnt ab der obersten Zeile
+            der Sektion, links daneben Kopf + Eingabefelder). */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-stretch">
+        <div className="flex min-w-0 flex-col gap-4">
+        <div>
           <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
           {/* Knöpfe links (Nutzer-Wunsch): "Neuer Kunde" zuerst, daneben
               "Felder zurücksetzen". Der Hinweistext steht direkt links NEBEN
@@ -486,12 +491,7 @@ export default function Kunden({ query }: AnsichtProps) {
             </p>
           </div>
         </div>
-        {/* Zwei Hälften nebeneinander (Nutzer-Wunsch 30.12.2026): links die
-            Eingabefelder, rechts Karte & Kundenbild — der rechts gelassene
-            Platz wird genutzt; die Karte steht nicht mehr unter den Notizen. */}
-        <div className="flex flex-col gap-5 md:flex-row md:items-stretch">
-        <div className="flex flex-col gap-5 md:w-1/2">
-          {SUCHZEILEN.map((zeile, zi) => (
+        {SUCHZEILEN.map((zeile, zi) => (
             <div key={zi} className={zeile.some((f) => f.multiline) ? "flex min-h-0 flex-1" : "flex flex-wrap gap-4"}>
               {zeile.map((f) => (
                 <Fragment key={f.key}>
@@ -541,12 +541,13 @@ export default function Kunden({ query }: AnsichtProps) {
           ))}
         </div>
 
-        {/* Rechte Haelfte (Nutzer-Wunsch 28.12.2026 + AUSBAU-PLAN Phase 3):
-            Karte der Kundenadresse, offene Betraege und Notizen — steht jetzt
-            NEBEN die Eingabefelder (rechts), nicht mehr darunter. */}
-        <div className="hidden md:block md:w-1/2">
+        {/* Rechte Spalte (Nutzer-Wunsch 30.12.2026): Karte & Kundenbild ab der
+            OBERSTEN Zeile der Sektion und über die VOLLE Höhe — der rechts
+            gelassene Platz wird komplett genutzt, keine Leerzeile ueber der
+            Karte. Die Grid-Zeile streckt beide Spalten auf gleiche Hoehe. */}
+        <div className="hidden md:flex">
           {auswahl ? (
-            <div className="flex h-full flex-col gap-3 rounded-xl border border-line bg-surface-soft p-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-xl border border-line bg-surface-soft p-4">
               <h3 className="text-[13px] font-semibold tracking-tight">Karte &amp; Kundenbild</h3>
               {/* Menschlich machen: Wessen Adresse ist das? — Adresse ueber der Karte. */}
               <p className="text-[12px] text-muted">
@@ -557,7 +558,7 @@ export default function Kunden({ query }: AnsichtProps) {
                 gmapsKey ? (
                   <iframe
                     title={`Street-View ${auswahl.nachname}`}
-                    className="h-80 w-full rounded-lg border border-line"
+                    className="min-h-56 w-full flex-1 rounded-lg border border-line"
                     src={`https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(gmapsKey)}&location=${karte.lat},${karte.lon}`}
                   />
                 ) : (
@@ -567,7 +568,7 @@ export default function Kunden({ query }: AnsichtProps) {
                         angeglichen statt als heller Fremdkörper zu sitzen. */}
                     <iframe
                       title={`Karte ${auswahl.nachname}`}
-                      className="h-80 w-full rounded-lg border border-line"
+                      className="min-h-56 w-full flex-1 rounded-lg border border-line"
                       style={{ filter: "invert(0.92) hue-rotate(180deg)" }}
                       src={`https://www.openstreetmap.org/export/embed.html?bbox=${karte.lon - 0.004}%2C${karte.lat - 0.0025}%2C${karte.lon + 0.004}%2C${karte.lat + 0.0025}&layer=marker&marker=${karte.lat}%2C${karte.lon}`}
                     />
@@ -612,7 +613,7 @@ export default function Kunden({ query }: AnsichtProps) {
               )}
             </div>
           ) : (
-            <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-line bg-surface-soft p-4">
+            <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-line bg-surface-soft p-4">
               <p className="max-w-xs text-center text-[12.5px] text-muted">
                 Kunden waehlen: Karte, offene Betraege und Notizen erscheinen hier.
               </p>
