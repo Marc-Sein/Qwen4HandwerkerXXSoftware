@@ -42,6 +42,16 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
   Landesbank AG, BLZ, IBAN, BIC).
 - **Sync-Priorität festgelegt (Nutzer-Entscheidung):** **DB + Usereingabe > `.env`**.
   `.env` ist nur Fallback. Einstellungen werden aus der DB gelesen/geschrieben.
+- **Kalender-Sync (CalDAV) repariert + beschleunigt (NEU 30.12.2026):**
+  Handy (CalDAV) + PC (Outlook) + HandwerksPro synchen ueber den NAS-Kalender.
+  - Echter CalDAV-Weg: `https://marcsein.synology.me:5001/caldav.php/mArc/home`
+    (Handy nutzt den; NAS-intern `http://localhost:5000/caldav.php/mArc`).
+  - Kalender-Ordner heißt `home` (Anzeigename „Kalendar_Firma"), nicht „Kalender".
+  - `holeEvents` nutzt einen **calendar-query-REPORT** (alle Events in einer
+    Antwort) statt PROPFIND + GET pro Event: **127 s → ~4 s** bei 1700+ Events.
+  - Sync-Handler lädt vorhandene Termine einmal (Set/Map) statt ~3500 Einzel-Selects.
+  - `caldav_url/user/pass/kalender` kommen aus der DB (DB > `.env`);
+    `caldav_kalender` jetzt auch im Einstellungsformular.
 - **GitHub-Quellen-Repo aktuell:** `Marc-Sein/Qwen4HandwerkerXXSoftware` (Branch
   `main`). Quellen-Updates werden per Git gepusht.
 - **Netzwerkweg / Fernzugriff via Fritzbox-DynDNS (NEU 30.12.2026):**

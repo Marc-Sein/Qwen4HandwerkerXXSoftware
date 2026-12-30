@@ -175,6 +175,7 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             caldav_url: "CalDAV-URL",
             caldav_user: "CalDAV-Benutzer",
             caldav_pass: "CalDAV-Passwort",
+            caldav_kalender: "CalDAV-Kalender (Ordnername auf dem NAS)",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}

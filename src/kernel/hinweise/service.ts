@@ -96,12 +96,12 @@ export async function pruefeHinweise(db: Db): Promise<Hinweis[]> {
   // 4) Backup-Alter
   const backupTage = Number(await holeEinstellung(db, "erinnerung_backup_tage"));
   if (Number.isFinite(backupTage) && backupTage > 0) {
-    const ordner = backupWurzel();
+    const ordner = backupWurzel(await holeEinstellung(db, "backup_dir"));
     if (!existsSync(ordner)) {
       hinweise.push({
         code: "BACKUP_FEHLT",
         dringlichkeit: "WARNUNG",
-        text: `Kein Backup-Ordner gefunden (${ordner}). BACKUP_DIR setzen oder Backup-Skript ausfuehren.`,
+        text: `Kein Backup-Ordner gefunden (${ordner}). backup_dir-Einstellung setzen oder Backup-Skript ausfuehren.`,
       });
     } else {
       const dateien = await readdir(ordner);

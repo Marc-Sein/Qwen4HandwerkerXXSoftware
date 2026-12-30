@@ -35,9 +35,11 @@ export function uploadsWurzel(): string {
   return join(datenOrdner(), "uploads");
 }
 
-/** Backup-Ordner: BACKUP_DIR ueberschreibt, sonst <root>/backups */
-export function backupWurzel(): string {
-  return (process.env.BACKUP_DIR ?? "").trim() || join(datenWurzel(), "backups");
+/** Backup-Ordner: Einstellung `backup_dir` (Nutzer-Eingabe) hat Vorrang,
+ *  BACKUP_DIR (Env) nur als Fallback, sonst <root>/backups. */
+export function backupWurzel(einstellungWert?: string): string {
+  const wert = (einstellungWert ?? "").trim() || (process.env.BACKUP_DIR ?? "").trim();
+  return wert.length > 0 ? wert : join(datenWurzel(), "backups");
 }
 
 /** Rechnungs-/Gutschrift-PDF-Ordner: Einstellung `rechnung_ordner` ueberschreibt, sonst <root>/druck/rechnungen */

@@ -114,6 +114,7 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
         url: await einstellung("caldav_url"),
         user: await einstellung("caldav_user"),
         pass: await einstellung("caldav_pass"),
+        kalender: await einstellung("caldav_kalender"),
       })
     );
   }
@@ -375,17 +376,31 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
       "SELECT id, vorname, nachname FROM kunde",
     );
 
+    // Vorhandene Termine mit CalDAV-Referenz EINMAL laden (statt pro Event ein
+    // Einzel-Select — unter NAS-Speicherdruck sonst Tausende Slow-Selects).
+    const terminZeilen = await db.all<{
+      id: number;
+      titel: string;
+      beschreibung: string;
+      beginn: string;
+      ende: string;
+      ort_adresse: string;
+      caldav_uid: string;
+    }>(
+      "SELECT id, titel, beschreibung, beginn, ende, ort_adresse, caldav_uid FROM termin WHERE caldav_uid IS NOT NULL",
+    );
+    const vorhandeneUids = new Set(terminZeilen.map((r) => r.caldav_uid));
+    const lokalNachUid = new Map(
+      terminZeilen.map((r): [string, (typeof terminZeilen)[number]] => [r.caldav_uid, r]),
+    );
+
     // Import NEU: NAS-Ereignisse ohne lokale Referenz werden zu lokalen
     // Terminen; der Kunde wird ueber Vor-/Nachname im Event-Text zugeordnet.
     let importiert = 0;
     let ohneKunde = 0;
     const frischImportiert = new Set<string>();
     for (const ev of remoteEvents) {
-      const vorhanden = await db.one<{ id: number }>(
-        `SELECT id FROM termin WHERE caldav_uid = ${placeholders(db.dialect, 1)}`,
-        [ev.uid],
-      );
-      if (vorhanden) continue;
+      if (vorhandeneUids.has(ev.uid)) continue;
       const sucho = `${ev.titel} ${ev.beschreibung} ${ev.ort}`.toLowerCase();
       const treffer = kunden.find(
         (k) =>
@@ -414,6 +429,7 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
           "OFFEN",
         ],
       );
+      vorhandeneUids.add(ev.uid);
       frischImportiert.add(ev.uid);
       importiert += 1;
     }
@@ -424,18 +440,7 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     let aktualisiert = 0;
     for (const ev of remoteEvents) {
       if (frischImportiert.has(ev.uid)) continue; // wurde gerade erst angelegt
-      const lokal = await db.one<{
-        id: number;
-        titel: string;
-        beschreibung: string;
-        beginn: string;
-        ende: string;
-        ort_adresse: string;
-      }>(
-        `SELECT id, titel, beschreibung, beginn, ende, ort_adresse FROM termin
-          WHERE caldav_uid = ${placeholders(db.dialect, 1)}`,
-        [ev.uid],
-      );
+      const lokal = lokalNachUid.get(ev.uid);
       if (!lokal) continue;
       const gleich =
         lokal.titel === ev.titel &&

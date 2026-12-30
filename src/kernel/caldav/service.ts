@@ -3,8 +3,9 @@
  *
  * Minimaler CalDAV-Client ohne zusaetzliche Abhaengigkeiten, auf Basis von
  * global fetch:
- * - holeEvents():  PROPFIND auf die Kalender-Sammlung (Depth 1), danach GET
- *                  jedes .ics und Parsen der VEVENT-Bloecke.
+ * - holeEvents():  calendar-query-REPORT (alle Events in einer Antwort,
+ *                  schnell bei vielen Events); Fallback: PROPFIND (Depth 1)
+ *                  + GET jedes .ics und Parsen der VEVENT-Bloecke.
  * - schreibeEvent: PUT des VEVENTs als .ics-Datei in die Sammlung.
  * - loescheEvent: DELETE der .ics-Datei (entfernt das VEVENT von der Sammlung).
  * Ohne Konfiguration (CALDAV_URL leer) liefert kalenderClientAusUmgebung()
@@ -58,6 +59,19 @@ function entescape(wert: string): string {
     .replace(/\\,/g, ",")
     .replace(/\\;/g, ";")
     .replace(/\\\\/g, "\\");
+}
+
+/** XML-Escaping rueckgaengig machen — das calendar-data aus einem REPORT ist
+ *  XML-escapt (&lt; &gt; &quot; &apos; &#..; &amp;). &amp; muss zuletzt. */
+function xmlDecode(text: string): string {
+  return text
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
 }
 
 function escapeIcs(wert: string): string {
@@ -164,19 +178,54 @@ export function calDavClient(cfg: CalDavConfig): KalenderClient {
   return {
     name: `caldav (${cfg.url})`,
     async holeEvents() {
-      const listing = await anfrage(sammlung, "PROPFIND", undefined, { depth: "1" });
-      const xml = await listing.text();
-      const hrefs = [...xml.matchAll(/<[\w:]*href[^>]*>([^<]+)<\/[\w:]*href>/gi)]
-        .map((m) => m[1] ?? "")
-        .filter((h) => h.length > 0);
-      const events: CalEvent[] = [];
-      for (const href of hrefs) {
-        if (!/\.ics$/i.test(href.trim())) continue;
-        const absolut = href.startsWith("http") ? href.trim() : new URL(href.trim(), sammlung).toString();
-        const datei = await anfrage(absolut, "GET");
-        events.push(...parseVevents(await datei.text()));
+      // Vorzug: ein calendar-query-REPORT holt ALLE Events in einer Antwort
+      // (Synology ~5s fuer 1700+ Events) statt PROPFIND + GET pro Event
+      // (bei vielen Events Minuten). Fallback fuer Server ohne REPORT:
+      // PROPFIND + parallele GETs.
+      try {
+        const query = `<?xml version="1.0" encoding="UTF-8"?>
+<C:calendar-query xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:D="DAV:">
+  <D:prop><D:getetag/><C:calendar-data/></D:prop>
+  <C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter>
+</C:calendar-query>`;
+        const res = await anfrage(sammlung, "REPORT", query, {
+          "content-type": "application/xml",
+          depth: "1",
+        });
+        const xml = await res.text();
+        const events: CalEvent[] = [];
+        for (const m of xml.matchAll(/<C:calendar-data>([\s\S]*?)<\/C:calendar-data>/gi)) {
+          events.push(...parseVevents(xmlDecode(m[1] ?? "")));
+        }
+        return events;
+      } catch {
+        const listing = await anfrage(sammlung, "PROPFIND", undefined, { depth: "1" });
+        const xml = await listing.text();
+        const hrefs = [...xml.matchAll(/<[\w:]*href[^>]*>([^<]+)<\/[\w:]*href>/gi)]
+          .map((m) => m[1] ?? "")
+          .filter((h) => h.length > 0);
+        const icsHrefs = hrefs.filter((h) => /\.ics$/i.test(h.trim()));
+        const events: CalEvent[] = [];
+        const parallel = 10;
+        for (let start = 0; start < icsHrefs.length; start += parallel) {
+          const batch = icsHrefs.slice(start, start + parallel);
+          const texte = await Promise.all(
+            batch.map(async (href) => {
+              try {
+                const absolut = href.startsWith("http") ? href.trim() : new URL(href.trim(), sammlung).toString();
+                const datei = await anfrage(absolut, "GET");
+                return await datei.text();
+              } catch {
+                return "";
+              }
+            }),
+          );
+          for (const t of texte) {
+            if (t.length > 0) events.push(...parseVevents(t));
+          }
+        }
+        return events;
       }
-      return events;
     },
     async schreibeEvent(ev) {
       const uidDatei = encodeURIComponent(ev.uid);
