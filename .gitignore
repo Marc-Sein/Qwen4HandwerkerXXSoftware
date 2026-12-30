@@ -21,3 +21,6 @@ rechnungen/
 
 screenshots/
 
+
+# .env-Backups (enthalten Geheimnisse)
+.env.bak*

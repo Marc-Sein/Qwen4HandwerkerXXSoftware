@@ -25,7 +25,7 @@
 import { DatabaseSync } from 'node:sqlite';
 
 const DB_PFAD =
-  'K:/ki/workspace/Qwen4HandwerkerXXSoftware/data/handwerkspro.sqlite';
+  '/volume1/homes/mArc/handwerkpro/daten/handwerkspro.sqlite';
 const APPLY = process.argv.includes('--apply');
 
 /** Tabellen, die eine kunde_id referenzieren (müssen umgehängt werden). */

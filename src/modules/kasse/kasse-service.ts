@@ -23,6 +23,7 @@ import { StubTseService } from "./tse/stub.js";
 import { SwissbitMiddlewareTseService } from "./tse/swissbit.js";
 import type { ZahlungsterminalService } from "./zahlungsterminal.js";
 import { StubZahlungsterminalService } from "./zahlungsterminal.js";
+import { ZvtZahlungsterminalService } from "./zahlungsterminal-zvt.js";
 
 export type Zahlungsart = "BAR" | "EC" | "UEBERWEISUNG" | "SONSTIG";
 
@@ -163,6 +164,16 @@ export async function holeZahlungsterminalService(db: Db): Promise<Zahlungstermi
   }
   if (anbieter === "stub") {
     return new StubZahlungsterminalService();
+  }
+  if (anbieter === "zvt" || anbieter === "verifone") {
+    const url = (await holeEinstellung(db, "ec_terminal_url")).trim();
+    const teile = url.split(":");
+    const host = teile[0] || "";
+    const port = Number(teile[1]) || 22000;
+    if (!host) {
+      throw new Error("EC-Terminal (ZVT): ec_terminal_url fehlt (erwartet host:port)");
+    }
+    return new ZvtZahlungsterminalService(host, port);
   }
   // Unbekannter Anbieter => Stub mit Warnung (kein harter Fehler).
   return new StubZahlungsterminalService();

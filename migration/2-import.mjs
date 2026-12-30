@@ -7,8 +7,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 
-const DB_PATH = 'K:/ki/workspace/Qwen4HandwerkerXXSoftware/data/handwerkspro.sqlite';
-const STAGING = 'K:/ki/workspace/procurator-migration/staging';
+const DB_PATH = '/volume1/homes/mArc/handwerkpro/daten/handwerkspro.sqlite';
+const STAGING = '/volume1/homes/mArc/handwerkpro/migration-staging';
 const QUELLE = 'procurator';
 const jetzt = new Date().toISOString();
 
