@@ -167,7 +167,15 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           laeuft={speichernLaeuft}
           werte={{
             druck_ordner: "Ausgabeordner (PDF)",
-            drucker_adresse: "Netzwerkdrucker — Raw-Druck (IP oder IP:Port, z. B. 192.168.178.32)",
+            drucker_adresse: {
+              label: "Netzwerkdrucker (Auswahl)",
+              optionen: {
+                "192.168.178.32": "Brother HL-L3210CW",
+                "192.168.178.49": "Epson ET-4850",
+                "": "PDF-Datei (kein Netzwerkdrucker)",
+              },
+              custom: true,
+            },
             drucker_url: "Netzwerkdrucker — PDF-POST an diese URL (leer = PDF-Datei)",
             druck_ziel: "Druckziel-Name",
             rechnung_ordner: "Rechnungsordner (PDF)",
@@ -180,7 +188,7 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Kalender-NAS-Sync (CalDAV): Werte direkt hier eintippen — keine .env nötig."
+          hinweis="Drucker oben auswählen (Brother / Epson / PDF-Datei) — gilt fuer alle Drucke. Kalender-NAS-Sync (CalDAV): Werte direkt hier eintippen — keine .env nötig."
         />
       </Abschnitt>
 
@@ -564,18 +572,21 @@ function BulkForm({
 }: {
   admin: boolean;
   laeuft: boolean;
-  werte: Record<string, string>;
+  werte: Record<string, string | { label: string; optionen: Record<string, string>; custom?: boolean }>;
   current: Record<string, string>;
   onSpeichern: (w: Record<string, string>) => void;
   hinweis?: string;
   extra?: { name: string; label: string; type: "bool" };
 }) {
   const [felder, setFelder] = useState<Record<string, string>>({});
+  // Felder, deren Select-Wert "Andere Adresse…" ist (dann wird ein Textfeld gezeigt).
+  const [manuell, setManuell] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const f: Record<string, string> = {};
     for (const k of Object.keys(werte)) f[k] = current[k] ?? "";
     if (extra) f[extra.name] = extra.type === "bool" ? (current[extra.name] === "0" ? "0" : "1") : current[extra.name] ?? "";
     setFelder(f);
+    setManuell({});
   }, [current, werte, extra]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -586,11 +597,51 @@ function BulkForm({
         onSpeichern(felder);
       }}
     >
-      {Object.entries(werte).map(([name, label]) => (
-        <Feld key={name} label={label}>
-          <input className={eingabeKlasse} value={felder[name] ?? ""} onChange={(e) => setFelder((f) => ({ ...f, [name]: e.target.value }))} />
-        </Feld>
-      ))}
+      {Object.entries(werte).map(([name, def]) => {
+        if (typeof def === "string") {
+          return (
+            <Feld key={name} label={def}>
+              <input className={eingabeKlasse} value={felder[name] ?? ""} onChange={(e) => setFelder((f) => ({ ...f, [name]: e.target.value }))} />
+            </Feld>
+          );
+        }
+        const istManuell = !!manuell[name];
+        const optionen = Object.entries(def.optionen);
+        const kenntWert = optionen.some(([w]) => w === (felder[name] ?? ""));
+        const zeigeManuell = istManuell || !kenntWert;
+        return (
+          <Feld key={name} label={def.label}>
+            <select
+              className={eingabeKlasse}
+              value={zeigeManuell ? "__manuell__" : felder[name]}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "__manuell__") {
+                  setManuell((m) => ({ ...m, [name]: true }));
+                } else {
+                  setManuell((m) => ({ ...m, [name]: false }));
+                  setFelder((f) => ({ ...f, [name]: v }));
+                }
+              }}
+            >
+              {optionen.map(([wert, titel]) => (
+                <option key={wert} value={wert}>
+                  {titel}
+                </option>
+              ))}
+              {def.custom && <option value="__manuell__">Andere Adresse…</option>}
+            </select>
+            {zeigeManuell && (
+              <input
+                className={cx(eingabeKlasse, "mt-2")}
+                value={felder[name] ?? ""}
+                placeholder="IP oder IP:Port, z. B. 192.168.178.32"
+                onChange={(e) => setFelder((f) => ({ ...f, [name]: e.target.value }))}
+              />
+            )}
+          </Feld>
+        );
+      })}
       {extra && (
         <Feld label={extra.label}>
           <select className={eingabeKlasse} value={felder[extra.name] ?? "1"} onChange={(e) => setFelder((f) => ({ ...f, [extra.name]: e.target.value }))}>
