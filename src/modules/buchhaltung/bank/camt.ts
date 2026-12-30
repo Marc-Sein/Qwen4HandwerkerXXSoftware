@@ -80,7 +80,7 @@ export function parseCamt(xml: string): BankUmsatz[] {
 
     // Partnername: bei Gutschrift zahlte der Debtor, bei Lastschrift
     // erhielt der Creditor — Fallback auf den jeweils anderen.
-    let empfaenger = "";
+    let empfaenger: string;
     if (richtung === "CRDB") {
       empfaenger = textVonNest(body, "Dbtr", "Nm") ?? textVonNest(body, "Cdtr", "Nm") ?? "";
     } else {

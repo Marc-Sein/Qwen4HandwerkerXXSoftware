@@ -77,8 +77,6 @@ const ZAHLUNG_MUSTER =
   /(ueberweisung|überweisung|gutschrift|payum|zahlung eingegangen|ueberwiesen|überwiesen)/i;
 const STEUER_MUSTER =
   /(steuerberater|steuerbuero|steuerbüro|buchhalter|buchhaltungsbuero|buchhaltungsbüro|jahresabschluss)/i;
-const BUCHHALTUNG_MUSTER =
-  /(rechnung|invoice|steuerberater|steuerbuero|steuerbüro|buchhaltung|buchhalter|ueberweisung|überweisung|gutschrift|zahlung|zahlungsavis|zahlungserinnerung|mahnung|bank|kredit)/i;
 // Buchhaltungs-Filter (Nutzer-Wunsch 29.12.2026): Betreff-Woerter.
 const BUCHHALTUNG_BETREFF_MUSTER = /(rechnung|buchhaltung|avis)/i;
 

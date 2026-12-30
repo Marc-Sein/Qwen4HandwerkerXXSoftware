@@ -1160,7 +1160,6 @@ export default function KasseView({ admin }: AnsichtProps) {
       >
         {(() => {
           const echt = echtPositionen(positionen);
-          const verkaufs = echt.filter(istVerkaufsZeile);
           const ausgaben = echt.filter((p) => p.modus === "ausgabe");
           return (
             <>

@@ -25,7 +25,6 @@ import {
   holeAusfallZeiträume,
   stelleTseWiederHer,
   legeKassenVorgangAn,
-  KasseZustandsFehler,
   TseFehler,
 } from "../src/modules/kasse/kasse-service";
 import { StubTseService } from "../src/modules/kasse/tse/stub";
@@ -90,7 +89,7 @@ describe("Kasse (Stub-TSE)", () => {
     expect(vorgang?.status).toBe("ABGESCHLOSSEN");
 
     // Event liegt in der Outbox und wird zugestellt.
-    let empfangen = 0;
+    const empfangen = 0;
     // (TestApp-Events sind im Helper bereits verdrahtet; hier direkt pruefen.)
     const outbox = await db.one<{ n: number | string }>(
       "SELECT COUNT(*) AS n FROM outbox WHERE event_typ = 'KassenVorgangAbgeschlossen'",

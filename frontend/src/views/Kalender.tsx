@@ -1,10 +1,9 @@
 /** Kalender — Monat/Woche/Tag mit Zeitachse, Ampel-Chips, Drag&Drop, Tages-Dialog. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, CloudUpload, Download, Minus, Pencil, Plus, RefreshCw } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Download, Minus, Pencil, Plus, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import { navigate, useRoute } from "../router";
 import { money, tagSchluessel, zeit } from "../format";
-import { ampelLabel, statusLabel } from "../labels";
 import {
   AmpelDot,
   BestaetigungsDialog,
@@ -38,9 +37,6 @@ const VIERTELSTUNDEN_AB = 128;
 
 const WOCHE_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
-function istMontag(d: Date) {
-  return d.getDay() === 1;
-}
 function addTage(d: Date, n: number) {
   const k = new Date(d);
   k.setDate(k.getDate() + n);
@@ -453,7 +449,6 @@ function MonatAnsicht({
   const erster = new Date(zeiger.getFullYear(), zeiger.getMonth(), 1);
   const start = addTage(erster, -((erster.getDay() + 6) % 7));
   const heute = tagSchluessel(new Date());
-  const selected = typeof window !== "undefined" ? "" : "";
 
   return (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:min-h-0 md:flex-1">

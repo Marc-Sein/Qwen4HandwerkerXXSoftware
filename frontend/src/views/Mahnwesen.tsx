@@ -160,7 +160,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
    */
   const mahnungKette = async (rechnungId: number) => {
     let mahnungId = 0;
-    let stufe = 0;
+    let stufe: number;
     try {
       const v = await api<{ mahnungId: number; stufe: number }>(
         `/api/mahnwesen/vorschlaege/${rechnungId}`,
@@ -187,7 +187,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
     const d = await api<{ verarbeitet: number; fehler: number }>("/api/druck/arbeiten", "POST");
     const druckHinweis = d.fehler > 0 ? ` · Druck: ${d.fehler} Fehler` : "";
 
-    let mailHinweis = "";
+    let mailHinweis: string;
     try {
       const detail = await api<Record<string, Record<string, unknown>>>(`/api/rechnungen/${rechnungId}`);
       const email = String((detail.kunde as Record<string, unknown> | undefined)?.email ?? "").trim();

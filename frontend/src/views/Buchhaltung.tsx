@@ -6,13 +6,11 @@ import { datum, money } from "../format";
 import { zuordnungArtLabel } from "../labels";
 import {
   Button,
-  Feld,
   Skeleton,
   StatusPill,
   cx,
   eingabeKlasse,
   useToast,
-  Leerzustand,
 } from "../ui";
 import type { AnsichtProps, Rechnung } from "./types";
 

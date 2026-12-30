@@ -60,7 +60,7 @@ export class EventBus {
     );
     for (const eintrag of offen) {
       const handlers = this.handlers.get(eintrag.event_typ) ?? [];
-      let payload: unknown = null;
+      let payload: unknown;
       try {
         payload = JSON.parse(eintrag.payload);
       } catch {

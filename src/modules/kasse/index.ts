@@ -84,8 +84,6 @@ const VorgangSchema = z.object({
     .min(1),
 });
 
-const IdSchema = z.object({ id: z.string() });
-
 export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db } = ctx;
 

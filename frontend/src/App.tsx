@@ -1,5 +1,5 @@
 /** HandwerksPro — App-Shell: Theme, Login, Navigation, globale Suche. */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BellRing,
   Boxes,
@@ -26,7 +26,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, setSitzungVerloren, type Benutzer } from "./api";
-import { navigate, useRoute } from "./router";
+import { useRoute } from "./router";
 import { rolleLabel } from "./labels";
 import {
   Avatar,

@@ -564,7 +564,6 @@ function RechnungsEditor({
 
   if (!geladen) return <Skeleton anzahl={2} hoehe="h-24" />;
 
-  const firmaZeilen = [firma?.strasse, `${firma?.plz ?? ""} ${firma?.ort ?? ""}`.trim()].filter(Boolean);
   const firmaKontakt = [firma?.telefon, firma?.email].filter(Boolean).join(" · ");
   const kundeZeilen = [
     kunde?.hsnummer ? `${kunde.strasse ?? ""} ${kunde.hsnummer}` : kunde?.strasse,

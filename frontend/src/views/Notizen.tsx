@@ -20,7 +20,7 @@ interface Notiz {
   nachname?: string;
 }
 
-export default function Notizen({}: AnsichtProps) {
+export default function Notizen(_props: AnsichtProps) {
   const [notizen, setNotizen] = useState<Notiz[]>([]);
   const [laden, setLaden] = useState(true);
   const [text, setText] = useState("");

@@ -4,7 +4,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
-import type { EventBus } from "../src/kernel/events/bus";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
 import { parseCamt } from "../src/modules/buchhaltung/bank/camt";
 
@@ -39,7 +38,6 @@ const CAMT_ZWEI = `<?xml version="1.0" encoding="UTF-8"?>
 describe("CAMT.052-Import", () => {
   let db: Db;
   let app: FastifyInstance;
-  let events: EventBus;
   let cookie: string;
   let rechnungId: number;
 
@@ -48,7 +46,6 @@ describe("CAMT.052-Import", () => {
     await seedAdmin(db);
     const testApp = await createTestApp(db);
     app = testApp.app;
-    events = testApp.events;
     cookie = await loginAdmin(app);
 
     const kunde = await app.inject({

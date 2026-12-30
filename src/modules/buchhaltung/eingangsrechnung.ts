@@ -18,8 +18,6 @@ import * as zlib from "node:zlib";
 
 export type EingangsFormat = "ZUGFERD_XML" | "ZUGFERD_PDF";
 
-const SCHLUSSMARKER = "</CrossIndustryInvoice>";
-
 /** Sucht den CrossIndustryInvoice-Block (ohne Namensraum-Praefix-Annahme). */
 function scanForXml(text: string): string | null {
   const ci = text.search(/<(\w+:)?CrossIndustryInvoice[\s>]/);
@@ -116,7 +114,7 @@ export function parseZugferd(xml: string): ZugferdRechnung | null {
   // EN16931-Standard) ODER <IssueDateTime>2026-12-28</IssueDateTime> (ISO,
   // z. B. unser eigener Export). Beides wird gestuetzt.
   const datumRaw = erstegrab(/<(?:\w+:)?DateTimeString(?:\s[^>]*)?>(\d{8})<\/(?:\w+:)?DateTimeString>/);
-  let datum = "";
+  let datum: string;
   if (datumRaw && datumRaw.length === 8) {
     datum = `${datumRaw.slice(0, 4)}-${datumRaw.slice(4, 6)}-${datumRaw.slice(6, 8)}`;
   } else {

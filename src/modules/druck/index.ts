@@ -435,7 +435,6 @@ export async function baueRechnungPdf(db: Db, rechnungId: number): Promise<Buffe
   // Fensterbriefumschlag-Fenster passt; Info-Block rechts am Rand auf
   // gleicher Hoehe; Rechnungsteil 2-3 cm tiefer (Nutzer-Wunsch).
   const feldX = 20 * mm;
-  const infoX = 350;
   const infoY = Math.max(doc.y, 52 * mm);
   const kundeName = [String(kunde.vorname ?? ""), String(kunde.nachname ?? "")].filter(Boolean).join(" ");
   // Absender-Zeile ganz dicht ueber dem Empfaenger-Namen (fein), damit die

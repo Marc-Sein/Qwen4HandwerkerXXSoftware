@@ -86,7 +86,6 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
   useEffect(laden, []);
 
   const k = daten?.kpis;
-  const heuteTermineOffen = heuteTermine.filter((t) => t.status === "OFFEN");
 
   return (
     <div className="flex flex-col gap-4">

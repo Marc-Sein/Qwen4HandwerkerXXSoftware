@@ -67,7 +67,6 @@ import { name as migration0004Name, sql as migration0004Sql } from "./migrations
 import { name as migration0005Name, sql as migration0005Sql } from "./migrations/0005_rechnung_post_art.js";
 import { name as migration0006Name, sql as migration0006Sql } from "./migrations/0006_rechnung_betreff.js";
 
-const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
 const STATUS_WERTE = ["ENTWURF", "FINALISIERT", "VERSENDET", "TEILBEZAHLT", "BEZAHLT", "STORNIERT", "KORRIGIERT"] as const;
@@ -531,7 +530,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     );
 
     // Finalisiert: Snapshots authoritative; Entwurf: live Daten.
-    let firma: Firmendaten | null = null;
+    let firma: Firmendaten | null;
     if (rechnung.firma_snapshot) {
       firma = JSON.parse(rechnung.firma_snapshot) as Firmendaten;
     } else {
@@ -977,7 +976,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     );
 
     // Finalisiert: Snapshots authoritative; Entwurf: live Daten.
-    let firma: Firmendaten | null = null;
+    let firma: Firmendaten | null;
     if (angebot.firma_snapshot) {
       firma = JSON.parse(angebot.firma_snapshot) as Firmendaten;
     } else {

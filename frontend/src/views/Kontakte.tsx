@@ -37,7 +37,7 @@ const leereKarte = (): Karte => ({
   erstellt_am: "",
 });
 
-export default function Kontakte({}: AnsichtProps) {
+export default function Kontakte(_props: AnsichtProps) {
   const [karten, setKarten] = useState<Karte[]>([]);
   const [laden, setLaden] = useState(true);
   const [suche, setSuche] = useState("");
