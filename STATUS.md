@@ -1,0 +1,111 @@
+# Aktueller Stand & Übergabe an das 3090-Ich
+
+> **Für:** Die andere Instanz dieser Software (läuft zu Hause auf der 3090).
+> **Zweck:** Damit du den aktuellen Stand + die richtige Einrichtung kennst,
+> ohne dass Marc Dinge mehrfach erklären muss.
+> **Stand:** 30.12.2026 — Arbeit aus dem Büro an HandwerksPro.
+
+---
+
+## Was HandwerksPro ist
+
+Büro- + Außendienst-Software für Handwerksbetriebe: Kunden, Termine, Rechnungen,
+Angebote, Kasse mit TSE (KassenSichV), Mahnwesen, Buchhaltung/Bank, KI-Assistent,
+E-Mail-Assistent, Kalender (CalDAV).
+Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
+(`node:sqlite`), Production optional PostgreSQL.
+
+---
+
+## Was hier eingerichtet wurde (Stand 30.12.2026)
+
+- **Produktivbetrieb auf dem NAS** (Synology DS223j): App + SQLite-Daten unter
+  `/volume1/homes/mArc/handwerkpro/`. Läuft als systemd-Dienst `handwerkspro`
+  (User `mArc`), Port 3000, überlebt Reboot, startet automatisch.
+  - LAN (Büro): `http://192.168.178.250:3000`
+  - Internet (Außendienst): `https://handwerk.marcsein.synology.me`
+- **EC-Zahlungsterminal — echte Anbindung (kein Stub mehr):**
+  Verifone **V660c-A** über Kassenprotokoll **ZVT/TCP** (Plain-TCP, kein TLS),
+  Terminal `192.168.178.64:22000`.
+  - Implementiert in `src/modules/kasse/zahlungsterminal-zvt.ts`.
+  - Eingebunden in `src/modules/kasse/kasse-service.ts`
+    (`holeZahlungsterminalService`, Anbieter `zvt`/`verifone`).
+  - Protokoll: Authorization `06 01` (Betrag = 6 Byte BCD in Cent) → Terminal
+    nimmt an (`80 00 00`) → Kunde zahlt → Status-Information `04 0F` →
+    Completion `06 0F` (Erfolg) / Abort `06 1E`.
+  - **Offline-Fallback bleibt:** Terminal-Fehler blockiert die Kasse nicht
+    (Audit `KASSE_EC_TERMINAL_OFFLINE`, manuelle EC-Erfassung möglich).
+  - Live-Test 30.12.: Authorization wird angenommen; ohne Karte-Antippen
+    bricht das Terminal nach ~35 s ab (korrektes Timeout-Verhalten).
+- **Firmendaten vervollständigt** (DB `firmendaten` id=1): Inhaber Marc Lauder,
+  Adresse, Telefon, E-Mail, Steuernummer, USt-IdNr + Bankdaten (Oldenburgische
+  Landesbank AG, BLZ, IBAN, BIC).
+- **Sync-Priorität festgelegt (Nutzer-Entscheidung):** **DB + Usereingabe > `.env`**.
+  `.env` ist nur Fallback. Einstellungen werden aus der DB gelesen/geschrieben.
+- **GitHub-Quellen-Repo aktuell:** `Marc-Sein/Qwen4HandwerkerXXSoftware` (Branch
+  `main`). Quellen-Updates werden per Git gepusht.
+
+---
+
+## Wichtige Fakten (Umgebung)
+
+| Was | Wert |
+|-----|------|
+| Büro-PC (Windows) | 192.168.178.201 — hier wird an der Quelle gearbeitet |
+| NAS (Synology DS223j) | 192.168.178.250 — App :3000, SSH-Benutzer `mArc` |
+| 3090 (zuhause) | eigene Dev-Umgebung; Tunnel zum Büro eingerichtet |
+| EC-Terminal (ZVT/TCP) | 192.168.178.64:22000 |
+| Fritzbox (Router) | 192.168.178.1 |
+| Öffentlich (Internet) | 89.166.140.170 |
+| Strata-KI (Provider) | `http://u8lbnckdhonmgpsw.myfritz.net:47832/v1` |
+
+---
+
+## Geheimnisse — WO, nicht WAS
+
+Alle Passwörter/Keys liegen in **`C:\Users\mArc\Desktop\GEHEIMNISSE\SEKRET.txt`**
+(Büro-PC). Dort sind vollständig hinterlegt: HandwerksPro-Benutzer, NAS-SSH,
+Fritzbox, mail.de, Strata-KI-Key, GitHub-PAT.
+Auf dem NAS liegt die `.env` mit den echten Werten.
+**Im Repo bewusst KEINE Geheimnisse:** `.env` und `.env.bak*` sind in der
+`.gitignore`; `.env.example` enthält nur Schlüssel-Namen + Platzhalter.
+
+---
+
+## Offene Punkte
+
+- **Händler-Passwort am EC-Terminal** ist noch die Werkseinstellung — vor
+  Produktivbetrieb ggf. ändern (Marc fragen).
+- **Buchhalter-Email** (`steuerberater_email`) + **Mahnanwalt-Email**
+  (`mahnanwalt_email`): trägt Marc selbst in den Einstellungen ein.
+- **Optional:** `ec_terminal_anbieter` als Dropdown (statt Textfeld) in den
+  Einstellungen — mehr Komfort.
+
+---
+
+## Wie weitergearbeitet wird (Quellen-Update)
+
+1. Repo klonen:
+   `git clone https://github.com/Marc-Sein/Qwen4HandwerkerXXSoftware`
+   (auf dem Büro-PC: `credential.helper=store` + PAT in `~/.git-credentials`
+   → kein Token-Prompt mehr).
+2. NAS-Quelle per Tar über SSH hierholen + ins Klon entpacken
+   (`node_modules`/`dist`/`data`/`.git` ausschliessen).
+3. `.env.bak*` ist gitignoret (enthält Geheimnisse) — nicht committen.
+4. Commit + Push. **GitHub akzeptiert für Git-Operationen kein Passwort, nur einen
+   PAT** (Classic mit Scope `repo`, oder Fine-grained mit `Contents: Read/Write`).
+
+**Build & Deploy auf dem NAS:**
+```bash
+export PATH=/usr/local/bin:/usr/bin:/bin:$PATH
+cd /volume1/homes/mArc/handwerkpro/app
+npm run build                     # typecheck:frontend + vite build + tsc
+printf '%s\n' 'NAS-PW' | sudo -S systemctl restart handwerkspro
+sleep 8
+curl -s http://localhost:3000/api/health
+```
+
+**Hinweise:**
+- Dev-Login (passwortlos) gilt nur, wenn `NODE_ENV` nicht `production`/`test` ist.
+- Terminal-Fehler blockiert die Kasse nicht (nur TSE-Fehler tut das).
+- Bei Fragen: Marc fragt nicht gern zweimal — Kontext selbstständig wiederverwerten.
