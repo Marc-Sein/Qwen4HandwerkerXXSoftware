@@ -447,10 +447,10 @@ export default function Kunden({ query }: AnsichtProps) {
       <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
         <div className="mb-4">
           <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
-          {/* Knöpfe ganz links (Nutzer-Wunsch 28.12.2026): "Neuer Kunde" zuerst,
-              daneben "Felder zurücksetzen". Der Hinweistext steht rechts — an
-              der bisherigen Stelle der Knöpfe. */}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          {/* Knöpfe links (Nutzer-Wunsch): "Neuer Kunde" zuerst, daneben
+              "Felder zurücksetzen". Der Hinweistext steht direkt links NEBEN
+              den Knöpfen (Nutzer-Wunsch 30.12.2026) über den Eingabefeldern. */}
+          <div className="mt-2 flex flex-wrap items-center gap-3">
             <div className="flex flex-none flex-wrap items-center gap-2">
               <Button icon={UserPlus} lade={neuLade} onClick={neuenKunden}>
                 Neuer Kunde
@@ -486,7 +486,10 @@ export default function Kunden({ query }: AnsichtProps) {
             </p>
           </div>
         </div>
-        {/* Eingabefelder nur in der linken Hälfte (Nutzer-Wunsch 28.12.2026). */}
+        {/* Zwei Hälften nebeneinander (Nutzer-Wunsch 30.12.2026): links die
+            Eingabefelder, rechts Karte & Kundenbild — der rechts gelassene
+            Platz wird genutzt; die Karte steht nicht mehr unter den Notizen. */}
+        <div className="flex flex-col gap-5 md:flex-row md:items-stretch">
         <div className="flex flex-col gap-5 md:w-1/2">
           {SUCHZEILEN.map((zeile, zi) => (
             <div key={zi} className={zeile.some((f) => f.multiline) ? "flex min-h-0 flex-1" : "flex flex-wrap gap-4"}>
@@ -539,7 +542,8 @@ export default function Kunden({ query }: AnsichtProps) {
         </div>
 
         {/* Rechte Haelfte (Nutzer-Wunsch 28.12.2026 + AUSBAU-PLAN Phase 3):
-            Karte der Kundenadresse, offene Betraege und Notizen. */}
+            Karte der Kundenadresse, offene Betraege und Notizen — steht jetzt
+            NEBEN die Eingabefelder (rechts), nicht mehr darunter. */}
         <div className="hidden md:block md:w-1/2">
           {auswahl ? (
             <div className="flex h-full flex-col gap-3 rounded-xl border border-line bg-surface-soft p-4">
@@ -592,6 +596,7 @@ export default function Kunden({ query }: AnsichtProps) {
               </p>
             </div>
           )}
+        </div>
         </div>
       </section>
 
