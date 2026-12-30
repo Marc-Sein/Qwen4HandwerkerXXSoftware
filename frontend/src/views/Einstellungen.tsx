@@ -167,6 +167,7 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           laeuft={speichernLaeuft}
           werte={{
             druck_ordner: "Ausgabeordner (PDF)",
+            drucker_adresse: "Netzwerkdrucker — Raw-Druck (IP oder IP:Port, z. B. 192.168.178.32)",
             drucker_url: "Netzwerkdrucker — PDF-POST an diese URL (leer = PDF-Datei)",
             druck_ziel: "Druckziel-Name",
             rechnung_ordner: "Rechnungsordner (PDF)",

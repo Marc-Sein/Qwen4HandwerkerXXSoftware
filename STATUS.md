@@ -64,6 +64,14 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
     `5001→5001` (DSM-Fallback), **`2222→22` (SSH, NEU)**.
   - **SSH von aussen (getestet 30.12.2026, Exit 0, Hostname „NAS"):**
     `ssh mArc@k8xcbr0868vk8pgl.myfritz.net -p 2222` (Passwort in `SEKRET.txt`).
+- **Drucker eingebunden (NEU 30.12.2026):** Zwei Netzwerkdrucker im LAN
+  gefunden + angebunden (Raw-TCP, Port 9100, PDF-Direktdruck):
+  - **Brother HL-L3210CW** — `192.168.178.32` (aktiv eingestellt).
+  - **Epson** (integrierter WLAN-Printserver) — `192.168.178.49`.
+  - Einstellung `drucker_adresse` (DB, hat Vorrang vor `drucker_url`/
+    `DRUCK_URL`): IP oder „IP:Port". Wechsel Brother <-> Epson = Wert in
+    Einstellungen -> „Drucker & NAS" aendern. Leer = PDF-Datei-Ordner.
+  - Live-Test vom NAS aus: beide Drucker `{"ok":true}`.
 
 ---
 

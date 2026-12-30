@@ -4,6 +4,26 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [1.2.0] - 2026-12-30
+
+### Hinzugefügt
+- **Netzwerkdrucker per Raw-TCP (Port 9100):** Neue Einstellung
+  `drucker_adresse` (z. B. "192.168.178.32") — PDF-Rohdaten direkt an
+  Brother/Epson-Netzwerkdrucker. Prioritaet: drucker_adresse (Raw-TCP) >
+  drucker_url (PDF-POST) > PDF-Datei-Ordner; jeweils DB > .env
+  (DRUCK_ADRESSE). Frontend-Feld in Einstellungen -> "Drucker & NAS".
+  Live-Test 30.12.: Brother HL-L3210CW (192.168.178.32) + Epson
+  (192.168.178.49) beide ok.
+- **Kalender-Sync (CalDAV) repariert + beschleunigt:** holeEvents nutzt
+  einen calendar-query-REPORT (alle Events in einer Antwort, ~5 s statt
+  ~10 min bei 1700+ Events); der Sync-Handler lädt vorhandene Termine
+  einmal (Set/Map) statt pro Event ein Einzel-Select. Kalender-Name kommt
+  aus der DB (`caldav_kalender`), nicht mehr nur aus .env.
+
+### Geändert
+- backupWurzel: DB-Einstellung `backup_dir` hat Vorrang vor BACKUP_DIR
+  (Konsequenz der Regel DB > .env).
+
 ## [1.1.0] - 2026-12-30
 
 ### Geändert

@@ -116,6 +116,9 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   druck_ziel: "",
   /** Netzwerkdrucker: PDF-POST an diese URL (leer = PDF-Datei in den Ordner). */
   drucker_url: "",
+  /** Netzwerkdrucker per Raw-TCP (z. B. "192.168.178.32" oder "192.168.178.32:9100").
+   *  Hat Vorrang vor drucker_url; leer = drucker_url bzw. PDF-Datei-Ordner. */
+  drucker_adresse: "",
   /** Rechnungsordner: finalisierte Rechnungen als PDF ablegen (Default "rechnungen"). */
   rechnung_ordner: "",
   nas_host: "",

@@ -312,6 +312,50 @@ export function pdfDateiZiel(ordner: string): Druckziel {
 }
 
 /**
+ * Echter Netzwerkdrucker ueber Raw-TCP (Port 9100, "JetDirect"): PDF-Rohdaten
+ * direkt an den Drucker — der Standardweg fuer Brother/Epson-Netzwerkdrucker
+ * mit PDF-Direktdruck. `adresse` = "1.2.3.4" (Port-Default 9100) oder
+ * "1.2.3.4:9100". Fehler (nicht erreichbar/Timeout) als Druckfehler melden —
+ * die Warteschlange retried dann (max. 3 Versuche).
+ */
+export function rawDruckerZiel(adresse: string): Druckziel {
+  const teile = adresse.trim().split(":");
+  const host = (teile[0] ?? "").trim();
+  const portText = (teile[1] ?? "").trim();
+  const port = /^\d+$/.test(portText) ? Number(portText) : 9100;
+  return {
+    name: `Netzwerkdrucker (${host}:${port})`,
+    async drucke(dokument) {
+      const buffer = await dokument.pdf();
+      const net = await import("node:net");
+      return await new Promise<DruckErgebnis>((resolve) => {
+        const socket = net.createConnection({ host, port });
+        let erledigt = false;
+        const fertig = (ergebnis: DruckErgebnis): void => {
+          if (erledigt) return;
+          erledigt = true;
+          socket.destroy();
+          resolve(ergebnis);
+        };
+        socket.setTimeout(30_000, () =>
+          fertig({ ok: false, meldung: `Drucker ${host}:${port} nicht innerhalb 30 s erreichbar` }),
+        );
+        socket.on("error", (err) =>
+          fertig({ ok: false, meldung: `Drucker ${host}:${port} nicht erreichbar: ${err.message}` }),
+        );
+        socket.on("connect", () => {
+          socket.write(new Uint8Array(buffer));
+          socket.end();
+        });
+        socket.on("finish", () =>
+          fertig({ ok: true, meldung: `An Drucker ${host}:${port} uebergeben`, datei: dokument.dateiname }),
+        );
+      });
+    },
+  };
+}
+
+/**
  * Echter Netzwerkdrucker als Druckziel (Plan Kap. 2.3 / 12.5): POST des
  * PDFs an eine konfigurierbare Druck-URL (z. B. CUPS-Print-Service,
  * Synology-ePrint-Bruecke oder ein kleiner Helper im LAN). Ein Fehler
@@ -1091,9 +1135,13 @@ export async function schreibeGutschriftPdfInOrdner(
 export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit, einstellung } = ctx;
 
-  // Druckziel: echter Netzwerkdrucker (Einstellung "drucker_url"), sonst
-  // PDF-Datei-Abgabe in den Ausgabeordner (Einstellungen -> Umgebung -> Default).
+  // Druckziel (Prioritaet): "drucker_adresse" = Raw-TCP an einen
+  // Netzwerkdrucker (z. B. Brother/Epson "192.168.178.32"), sonst
+  // "drucker_url" = PDF-POST, sonst PDF-Datei-Abgabe in den Ausgabeordner.
+  // Jeweils DB-Einstellung vor .env-Fallback (DB > .env).
   async function zielAusgebung(): Promise<Druckziel> {
+    const adresse = (await einstellung("drucker_adresse")).trim() || process.env.DRUCK_ADRESSE?.trim() || "";
+    if (adresse.length > 0) return rawDruckerZiel(adresse);
     const druckerUrl = (await einstellung("drucker_url")).trim() || process.env.DRUCK_URL?.trim() || "";
     if (druckerUrl.length > 0) return httpDruckerZiel(druckerUrl);
     const ordner = druckWurzel(await einstellung("druck_ordner"));
