@@ -104,4 +104,22 @@ describe("Einstellungen & Firmendaten (Kernel)", () => {
     });
     expect(versuch.statusCode).toBe(403);
   });
+
+  it("seedAusUmgebung übernimmt .env-Werte in die DB, laesst vorhandene DB-Werte aber", async () => {
+    const { seedAusUmgebung, holeEinstellung, speichereEinstellung } = await import(
+      "../src/kernel/settings/service"
+    );
+    // Vorhandener DB-Wert darf NICHT ueberschrieben werden (DB > .env).
+    await speichereEinstellung(db, "caldav_url", "aus-der-db");
+    process.env.CALDAV_URL = "aus-der-env";
+    process.env.MAIL_SMTP_PORT = "465";
+    try {
+      await seedAusUmgebung(db);
+      expect(await holeEinstellung(db, "caldav_url")).toBe("aus-der-db");
+      expect(await holeEinstellung(db, "email_smtp_port")).toBe("465");
+    } finally {
+      delete process.env.CALDAV_URL;
+      delete process.env.MAIL_SMTP_PORT;
+    }
+  });
 });

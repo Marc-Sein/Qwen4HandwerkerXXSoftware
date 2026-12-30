@@ -8,8 +8,9 @@
  *                  + GET jedes .ics und Parsen der VEVENT-Bloecke.
  * - schreibeEvent: PUT des VEVENTs als .ics-Datei in die Sammlung.
  * - loescheEvent: DELETE der .ics-Datei (entfernt das VEVENT von der Sammlung).
- * Ohne Konfiguration (CALDAV_URL leer) liefert kalenderClientAusUmgebung()
- * null; das Modul meldet dann ehrlich "nicht konfiguriert".
+ * Ohne Konfiguration (caldav_url in der DB leer) liefert
+ * kalenderClientAusUmgebung() null; das Modul meldet dann ehrlich
+ * "nicht konfiguriert". Alle Werte kommen aus der DB (Einstellungen).
  */
 
 export interface CalEvent {
@@ -285,18 +286,18 @@ export function stubKalenderClient(
 }
 
 /**
- * Client aus den Einstellungen (ueberschreibungen, im Browser eintippbar) oder
- * aus der Umgebung; null, wenn keine URL bekannt ist.
+ * Client aus den Einstellungen (ueberschreibungen, im Browser eintippbar,
+ * aus der DB); null, wenn keine URL bekannt ist. Keine .env mehr.
  */
 export function kalenderClientAusUmgebung(
   ueberschreibungen: { url?: string; user?: string; pass?: string; kalender?: string } = {},
 ): KalenderClient | null {
-  const url = (ueberschreibungen.url ?? "").trim() || (process.env.CALDAV_URL ?? "").trim();
+  const url = (ueberschreibungen.url ?? "").trim();
   if (url.length === 0) return null;
   return calDavClient({
     url,
-    user: (ueberschreibungen.user ?? "").trim() || (process.env.CALDAV_USER ?? "").trim(),
-    pass: (ueberschreibungen.pass ?? "").trim() || (process.env.CALDAV_PASS ?? "").trim(),
-    kalender: (ueberschreibungen.kalender ?? "").trim() || (process.env.CALDAV_KALENDER ?? "Kalender").trim(),
+    user: (ueberschreibungen.user ?? "").trim(),
+    pass: (ueberschreibungen.pass ?? "").trim(),
+    kalender: (ueberschreibungen.kalender ?? "").trim() || "Kalender",
   });
 }

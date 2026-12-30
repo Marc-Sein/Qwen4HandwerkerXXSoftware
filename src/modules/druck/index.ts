@@ -1138,11 +1138,11 @@ export function registerDruckModul(app: FastifyInstance, ctx: ModulKontext): voi
   // Druckziel (Prioritaet): "drucker_adresse" = Raw-TCP an einen
   // Netzwerkdrucker (z. B. Brother/Epson "192.168.178.32"), sonst
   // "drucker_url" = PDF-POST, sonst PDF-Datei-Abgabe in den Ausgabeordner.
-  // Jeweils DB-Einstellung vor .env-Fallback (DB > .env).
+  // Alle Werte aus der DB (Einstellungen) — keine .env mehr.
   async function zielAusgebung(): Promise<Druckziel> {
-    const adresse = (await einstellung("drucker_adresse")).trim() || process.env.DRUCK_ADRESSE?.trim() || "";
+    const adresse = (await einstellung("drucker_adresse")).trim();
     if (adresse.length > 0) return rawDruckerZiel(adresse);
-    const druckerUrl = (await einstellung("drucker_url")).trim() || process.env.DRUCK_URL?.trim() || "";
+    const druckerUrl = (await einstellung("drucker_url")).trim();
     if (druckerUrl.length > 0) return httpDruckerZiel(druckerUrl);
     const ordner = druckWurzel(await einstellung("druck_ordner"));
     return pdfDateiZiel(ordner);

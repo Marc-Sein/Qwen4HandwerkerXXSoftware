@@ -26,7 +26,7 @@ import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
 import { legeBenutzerAn } from "./kernel/auth/service.js";
 import { logAudit } from "./kernel/audit/audit.js";
-import { holeEinstellung } from "./kernel/settings/service.js";
+import { holeEinstellung, seedAusUmgebung } from "./kernel/settings/service.js";
 import type { HandwerkerModul } from "./kernel/modules/modul.js";
 
 // Mahnwesen vor dem Dashboard: seine Migration ergaenzt das rechnung-Schema.
@@ -63,6 +63,12 @@ export async function main(): Promise<void> {
   if (angewendet.length > 0) {
     console.log(`Migrationen angewendet: ${angewendet.join(", ")}`);
   }
+
+  // .env → DB (einmalig): vorhandene Umgebungswerte in die DB uebernehmen,
+  // NUR fuer Schluessel ohne vorhandenen DB-Wert. Ab hier ist die DB die
+  // EINZIGE Wahrheit — Einstellungen werden nur noch aus der DB gelesen und
+  // im Live-Betrieb keine .env-Werte mehr benutzt.
+  await seedAusUmgebung(db);
 
   // Admin-Seed: nur wenn noch keine Benutzer existieren und ADMIN_PASS gesetzt ist.
   const count = await db.one<{ n: number | string }>("SELECT COUNT(*) AS n FROM benutzer");

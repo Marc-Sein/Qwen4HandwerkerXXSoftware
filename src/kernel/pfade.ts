@@ -35,10 +35,10 @@ export function uploadsWurzel(): string {
   return join(datenOrdner(), "uploads");
 }
 
-/** Backup-Ordner: Einstellung `backup_dir` (Nutzer-Eingabe) hat Vorrang,
- *  BACKUP_DIR (Env) nur als Fallback, sonst <root>/backups. */
+/** Backup-Ordner: Einstellung `backup_dir` (Nutzer-Eingabe, DB) — keine .env mehr;
+ *  sonst <root>/backups. */
 export function backupWurzel(einstellungWert?: string): string {
-  const wert = (einstellungWert ?? "").trim() || (process.env.BACKUP_DIR ?? "").trim();
+  const wert = (einstellungWert ?? "").trim();
   return wert.length > 0 ? wert : join(datenWurzel(), "backups");
 }
 
@@ -48,9 +48,10 @@ export function rechnungenWurzel(einstellungWert?: string): string {
   return wert.length > 0 ? wert : join(datenWurzel(), "druck", "rechnungen");
 }
 
-/** Druck-Ordner (Mahnungen/Kassenbelege/Kassenbuch): `druck_ordner`-Einstellung oder DRUCK_AUSGABE ueberschreibt, sonst <root>/druck/drucksachen */
+/** Druck-Ordner (Mahnungen/Kassenbelege/Kassenbuch): `druck_ordner`-Einstellung
+ *  (DB) — keine .env mehr; sonst <root>/druck/drucksachen */
 export function druckWurzel(einstellungWert?: string): string {
-  const wert = (einstellungWert ?? "").trim() || (process.env.DRUCK_AUSGABE ?? "").trim();
+  const wert = (einstellungWert ?? "").trim();
   return wert.length > 0 ? wert : join(datenWurzel(), "druck", "drucksachen");
 }
 

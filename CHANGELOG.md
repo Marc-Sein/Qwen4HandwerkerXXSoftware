@@ -4,6 +4,24 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [1.3.0] - 2026-12-30
+
+### Geändert
+- **Einstellungen: eine Wahrheit — die Datenbank.** Der Live-Betrieb liest
+  keine `.env`-Einstellungen mehr. Alle User-Settings (E-Mail, Bank-PIN,
+  CalDAV, Drucker, KI, backup_dir, druck_ordner) kommen aus der DB; Speichern
+  im Frontend schreibt die DB; App-Start liest die DB. `.env` bleibt nur fuer
+  Infra (PORT, HOST, DATABASE_URL, SQLITE_PATH, DATEN_WURZEL, LOG_*, NODE_ENV,
+  ADMIN_*). Entfernte `.env`-Fallbacks: E-Mail, KI, Bank, CalDAV, Druck, Pfade;
+  toter Code `mailAusUmgebung()` geloescht. SMTP-Port/-Verschluesselung und
+  IMAP-Ordner sind jetzt DB-Keys (`email_smtp_port`, `email_smtp_secure`,
+  `email_imap_ordner`) und im Einstellungs-Formular pflegbar.
+
+### Hinzugefügt
+- **`seedAusUmgebung(db)`**: einmalige Uebernahme von `.env`-Werten in die DB
+  beim Start — nur fuer Schluessel ohne vorhandene DB-Zeile (vorhandene Werte
+  bleiben unangetastet; DB > .env). Regressionstest in `einstellungen.test.ts`.
+
 ## [1.2.0] - 2026-12-30
 
 ### Hinzugefügt

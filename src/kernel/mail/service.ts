@@ -92,12 +92,12 @@ export function imapMailQuelle(cfg: { host: string; user: string; pass: string; 
   };
 }
 
-/** Echten SMTP-Sender (nodemailer). */
-export function smtpAbsender(cfg: { host: string; user: string; pass: string }): MailAbsender {
+/** Echten SMTP-Sender (nodemailer). Port/Secure kommen aus der Konfiguration. */
+export function smtpAbsender(cfg: { host: string; user: string; pass: string; port?: number; secure?: boolean }): MailAbsender {
   const transporter = nodemailer.createTransport({
     host: cfg.host,
-    port: Number(process.env.MAIL_SMTP_PORT ?? "587"),
-    secure: process.env.MAIL_SMTP_SECURE === "1",
+    port: cfg.port ?? 587,
+    secure: cfg.secure ?? false,
     auth: { user: cfg.user, pass: cfg.pass },
   });
   return {
@@ -124,26 +124,4 @@ export function stubAbsender(): MailAbsender & { gesendet: Array<{ an: string; b
       gesendet.push({ an, betreff, text, anhaenge: anhaenge ?? [] });
     },
   };
-}
-
-/** Quelle/Absender aus Umgebung; Stub ohne Konfiguration. */
-export function mailAusUmgebung(): { quelle: MailQuelle; absender: MailAbsender } {
-  const imapHost = (process.env.MAIL_IMAP_HOST ?? "").trim();
-  const smtpHost = (process.env.MAIL_SMTP_HOST ?? "").trim();
-  const quelle = imapHost.length > 0
-    ? imapMailQuelle({
-        host: imapHost,
-        user: (process.env.MAIL_IMAP_USER ?? "").trim(),
-        pass: (process.env.MAIL_IMAP_PASS ?? "").trim(),
-        ordner: (process.env.MAIL_IMAP_ORDNER ?? "").trim() || undefined,
-      })
-    : stubMailQuelle([]);
-  const absender = smtpHost.length > 0
-    ? smtpAbsender({
-        host: smtpHost,
-        user: (process.env.MAIL_SMTP_USER ?? "").trim(),
-        pass: (process.env.MAIL_SMTP_PASS ?? "").trim(),
-      })
-    : stubAbsender();
-  return { quelle, absender };
 }

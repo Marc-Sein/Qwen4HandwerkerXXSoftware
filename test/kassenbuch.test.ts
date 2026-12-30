@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin, cookieAusAntwort } from "./helpers";
+import { speichereEinstellung } from "../src/kernel/settings/service";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -289,7 +290,7 @@ describe("Modul Kassenbuch", () => {
 
     // Papier-Weg: PDF landet im Ausgabeordner (Testordner via env)
     const ordner = path.join(os.tmpdir(), `kasse-test-${Date.now()}`);
-    process.env.DRUCK_AUSGABE = ordner;
+    await speichereEinstellung(db, "druck_ordner", ordner);
     try {
       const gedruckt = await app.inject({
         method: "POST",
@@ -308,7 +309,7 @@ describe("Modul Kassenbuch", () => {
       const aktionen = (audit.json() as Array<{ aktion: string }>).map((a) => a.aktion);
       expect(aktionen).toContain("KASSENBUCH_GEDRUCKT");
     } finally {
-      delete process.env.DRUCK_AUSGABE;
+      // Wert liegt in der DB — kein Env-Cleanup noetig.
     }
   });
 

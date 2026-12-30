@@ -40,8 +40,15 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
 - **Firmendaten vervollständigt** (DB `firmendaten` id=1): Inhaber Marc Lauder,
   Adresse, Telefon, E-Mail, Steuernummer, USt-IdNr + Bankdaten (Oldenburgische
   Landesbank AG, BLZ, IBAN, BIC).
-- **Sync-Priorität festgelegt (Nutzer-Entscheidung):** **DB + Usereingabe > `.env`**.
-  `.env` ist nur Fallback. Einstellungen werden aus der DB gelesen/geschrieben.
+- **EINE Wahrheit: die Datenbank (NEU 30.12.2026, v1.3.0):** Der Live-Betrieb
+  liest **keine `.env`-Einstellungen** mehr. Alle User-Settings (E-Mail, Bank-PIN,
+  CalDAV, Drucker, KI, backup_dir, druck_ordner) kommen aus der DB; Speichern im
+  Frontend schreibt die DB. `.env` bleibt nur fuer Infra (PORT, HOST,
+  DATABASE_URL, SQLITE_PATH, DATEN_WURZEL, LOG_*, NODE_ENV, ADMIN_*). Einmaliger
+  Seed `seedAusUmgebung(db)` uebernimmt `.env`-Werte nur fuer Schluessel ohne
+  vorhandene DB-Zeile. Neue DB-Keys: `email_imap_ordner`, `email_smtp_port`,
+  `email_smtp_secure` (im Einstellungsformular pflegbar, auf dem NAS bereits
+  gefuellt: smtp_port=465, smtp_secure=1).
 - **Kalender-Sync (CalDAV) repariert + beschleunigt (NEU 30.12.2026):**
   Handy (CalDAV) + PC (Outlook) + HandwerksPro synchen ueber den NAS-Kalender.
   - Echter CalDAV-Weg: `https://marcsein.synology.me:5001/caldav.php/mArc/home`
@@ -72,6 +79,9 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
     `DRUCK_URL`): IP oder „IP:Port". Wechsel Brother <-> Epson = Wert in
     Einstellungen -> „Drucker & NAS" aendern. Leer = PDF-Datei-Ordner.
   - Live-Test vom NAS aus: beide Drucker `{"ok":true}`.
+- **Build-Workflow:** Wird **lokal** auf dem Büro-PC gebaut (NAS hat nur 2 GB
+  RAM), Artefakte per SCP + tar aufs NAS. Tests: `npx vitest run` (226 gruen,
+  Stand 30.12.2026).
 
 ---
 

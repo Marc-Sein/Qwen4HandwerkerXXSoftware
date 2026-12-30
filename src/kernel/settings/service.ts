@@ -123,9 +123,17 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   rechnung_ordner: "",
   nas_host: "",
   backup_dir: "",
-  // --- E-Mail (Passwoerter bleiben in .env) ---
+  // --- E-Mail (alle Werte in der DB — keine .env mehr) ---
   email_imap_host: "",
+  email_imap_user: "",
+  email_imap_pass: "",
+  email_imap_ordner: "",
   email_smtp_host: "",
+  email_smtp_user: "",
+  email_smtp_pass: "",
+  email_smtp_port: "",
+  /** "1" = SSL/TLS (Port 465), "0" = STARTTLS (Port 587). */
+  email_smtp_secure: "0",
   // --- Bank-Direktanbindung (FinTS/HBCI); PIN auch als BANK_PIN in .env ---
   bank_url: "",
   bank_blz: "",
@@ -198,5 +206,52 @@ export async function speichereEinstellungenBulk(
 ): Promise<void> {
   for (const [schluessel, wert] of Object.entries(werte)) {
     await speichereEinstellung(db, schluessel, String(wert).slice(0, 2000));
+  }
+}
+
+/**
+ * .env → DB (einmalige Uebernahme). Die DB ist die EINZIGE Wahrheit fuer
+ * Einstellungen; .env dient nur als INITIAL-Quelle fuer Installationen, die
+ * noch keine DB-Werte haben. Uebernommen wird NUR, wenn der Schluessel in der
+ * DB noch UEBERHAUPT nicht existiert — ein vorhandener (auch leerer) DB-Wert
+ * wird nie ueberschrieben. Nach dem ersten Start haengt der Live-Betrieb nur
+ * noch an der DB.
+ */
+const UMgebungZuEinstellung: Readonly<Record<string, string>> = {
+  MAIL_IMAP_HOST: "email_imap_host",
+  MAIL_SMTP_HOST: "email_smtp_host",
+  MAIL_IMAP_USER: "email_imap_user",
+  MAIL_IMAP_PASS: "email_imap_pass",
+  MAIL_IMAP_ORDNER: "email_imap_ordner",
+  MAIL_SMTP_USER: "email_smtp_user",
+  MAIL_SMTP_PASS: "email_smtp_pass",
+  MAIL_SMTP_PORT: "email_smtp_port",
+  MAIL_SMTP_SECURE: "email_smtp_secure",
+  BANK_PIN: "bank_pin",
+  CALDAV_URL: "caldav_url",
+  CALDAV_USER: "caldav_user",
+  CALDAV_PASS: "caldav_pass",
+  CALDAV_KALENDER: "caldav_kalender",
+  DRUCK_URL: "drucker_url",
+  DRUCK_ADRESSE: "drucker_adresse",
+  BACKUP_DIR: "backup_dir",
+  DRUCK_AUSGABE: "druck_ordner",
+  KI_PROVIDER: "ki_provider",
+  KI_BASE_URL: "ki_base_url",
+  KI_MODEL: "ki_model",
+  KI_API_KEY: "ki_api_key",
+};
+
+export async function seedAusUmgebung(db: Db): Promise<void> {
+  for (const [envName, schluessel] of Object.entries(UMgebungZuEinstellung)) {
+    const wert = (process.env[envName] ?? "").trim();
+    if (wert.length === 0) continue;
+    const vorhanden = await db.one<{ schluessel: string }>(
+      `SELECT schluessel FROM einstellung WHERE schluessel = ${placeholders(db.dialect, 1)}`,
+      [schluessel],
+    );
+    if (!vorhanden) {
+      await speichereEinstellung(db, schluessel, wert);
+    }
   }
 }

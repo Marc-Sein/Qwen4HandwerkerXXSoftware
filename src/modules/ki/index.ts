@@ -40,8 +40,8 @@ async function providerAusKonfiguration(db: Db, hole: (k: string) => Promise<str
   if (providerSchluessel.length === 0) return providerAusUmgebung();
   const baseUrl = (await hole("ki_base_url")).trim();
   const model = (await hole("ki_model")).trim();
-  // API-Key aus den Einstellungen (Tastatur im Browser), .env nur als Fallback.
-  const apiKey = (await hole("ki_api_key")).trim() || process.env.KI_API_KEY;
+  // API-Key aus den Einstellungen (Tastatur im Browser) — keine .env mehr.
+  const apiKey = (await hole("ki_api_key")).trim();
   if (providerSchluessel === "openai") {
     return openaiProvider({
       baseUrl: baseUrl.length > 0 ? baseUrl : "https://api.openai.com/v1",

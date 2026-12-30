@@ -201,9 +201,15 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             email_imap_host: "IMAP-Host",
             email_imap_user: "IMAP-Benutzer",
             email_imap_pass: "IMAP-Passwort",
+            email_imap_ordner: "IMAP-Ordner (leer = Standard)",
             email_smtp_host: "SMTP-Host",
             email_smtp_user: "SMTP-Benutzer",
             email_smtp_pass: "SMTP-Passwort",
+            email_smtp_port: "SMTP-Port (z. B. 465 oder 587)",
+            email_smtp_secure: {
+              label: "SMTP-Verschuesselung",
+              optionen: { "0": "STARTTLS (Port 587)", "1": "SSL/TLS (Port 465)" },
+            },
             steuerberater_email: "Steuerberater E-Mail",
             email_buchhaltung_whitelist: "Buchhaltungs-Whitelist (kommagetrennte Absender-Adressen)",
           }}

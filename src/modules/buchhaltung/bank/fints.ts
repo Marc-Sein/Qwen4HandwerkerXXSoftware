@@ -29,7 +29,7 @@ async function holeBankZugang(hole: HoleEinstellung): Promise<BankZugang> {
     url: (await hole("bank_url")).trim(),
     blz: (await hole("bank_blz")).trim(),
     user: (await hole("bank_user")).trim(),
-    pin: (await hole("bank_pin")).trim() || (process.env.BANK_PIN ?? "").trim(),
+    pin: (await hole("bank_pin")).trim(),
   };
 }
 

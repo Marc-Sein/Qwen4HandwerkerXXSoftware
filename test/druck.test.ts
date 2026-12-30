@@ -4,6 +4,7 @@ import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
+import { speichereEinstellung } from "../src/kernel/settings/service";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -22,7 +23,7 @@ describe("Modul Druck", () => {
     app = testApp.app;
     cookie = await loginAdmin(app);
     ausgabeOrdner = path.join(os.tmpdir(), `druck-test-${Date.now()}`);
-    process.env.DRUCK_AUSGABE = ausgabeOrdner;
+    await speichereEinstellung(db, "druck_ordner", ausgabeOrdner);
 
     await app.inject({
       method: "PUT",
@@ -79,7 +80,6 @@ describe("Modul Druck", () => {
   });
 
   afterEach(async () => {
-    delete process.env.DRUCK_AUSGABE;
     if (app) await app.close();
     if (db) await db.close();
     await fs.rm(ausgabeOrdner, { recursive: true, force: true });
@@ -215,7 +215,7 @@ describe("Modul Druck", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
-    process.env.DRUCK_URL = `http://127.0.0.1:${port}/print`;
+    await speichereEinstellung(db, "drucker_url", `http://127.0.0.1:${port}/print`);
 
     try {
       const res = await app.inject({
@@ -232,7 +232,6 @@ describe("Modul Druck", () => {
       expect(erhalt[0]!.laenge).toBeGreaterThan(100);
     } finally {
       server.close();
-      delete process.env.DRUCK_URL;
     }
   });
 
@@ -244,7 +243,7 @@ describe("Modul Druck", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
-    process.env.DRUCK_URL = `http://127.0.0.1:${port}/print`;
+    await speichereEinstellung(db, "drucker_url", `http://127.0.0.1:${port}/print`);
 
     try {
       const res = await app.inject({
@@ -258,7 +257,6 @@ describe("Modul Druck", () => {
       expect(String(body.meldung ?? "")).toContain("500");
     } finally {
       server.close();
-      delete process.env.DRUCK_URL;
     }
   });
 

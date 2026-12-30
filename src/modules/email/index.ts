@@ -31,25 +31,27 @@ import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import { erkenneEingangBeleg } from "../buchhaltung/eingangsrechnung.js";
 
 /**
- * Quelle/Absender: Einstellungen (Hosts und Zugangsdaten aus der DB, im
- * Browser eintippbar) zuerst, danach Umgebung; ohne Konfiguration ehrliche Stubs.
+ * Quelle/Absender: ALLE Werte aus den Einstellungen (DB, im Browser eintippbar)
+ * — keine .env mehr. Ohne Konfiguration ehrliche Stubs.
  */
 async function ausgebungAusKonfiguration(
   hole: (schluessel: string) => Promise<string>,
 ): Promise<{ quelle: MailQuelle; absender: MailAbsender }> {
-  const imapHost = (await hole("email_imap_host")).trim() || (process.env.MAIL_IMAP_HOST ?? "").trim();
-  const smtpHost = (await hole("email_smtp_host")).trim() || (process.env.MAIL_SMTP_HOST ?? "").trim();
-  // Zugangsdaten kommen aus den Einstellungen (Tastatur im Browser), .env nur als Fallback.
-  const imapUser = (await hole("email_imap_user")).trim() || (process.env.MAIL_IMAP_USER ?? "").trim();
-  const imapPass = (await hole("email_imap_pass")).trim() || (process.env.MAIL_IMAP_PASS ?? "").trim();
-  const smtpUser = (await hole("email_smtp_user")).trim() || (process.env.MAIL_SMTP_USER ?? "").trim();
-  const smtpPass = (await hole("email_smtp_pass")).trim() || (process.env.MAIL_SMTP_PASS ?? "").trim();
+  const imapHost = (await hole("email_imap_host")).trim();
+  const smtpHost = (await hole("email_smtp_host")).trim();
+  const imapUser = (await hole("email_imap_user")).trim();
+  const imapPass = (await hole("email_imap_pass")).trim();
+  const smtpUser = (await hole("email_smtp_user")).trim();
+  const smtpPass = (await hole("email_smtp_pass")).trim();
+  const ordner = (await hole("email_imap_ordner")).trim();
+  const smtpPortText = (await hole("email_smtp_port")).trim();
+  const smtpSecure = (await hole("email_smtp_secure")).trim() === "1";
   const quelle = imapHost.length > 0
     ? imapMailQuelle({
         host: imapHost,
         user: imapUser,
         pass: imapPass,
-        ordner: (process.env.MAIL_IMAP_ORDNER ?? "").trim() || undefined,
+        ordner: ordner.length > 0 ? ordner : undefined,
       })
     : stubMailQuelle([]);
   const absender = smtpHost.length > 0
@@ -57,6 +59,8 @@ async function ausgebungAusKonfiguration(
         host: smtpHost,
         user: smtpUser,
         pass: smtpPass,
+        port: smtpPortText.length > 0 ? Number(smtpPortText) : 587,
+        secure: smtpSecure,
       })
     : stubAbsender();
   return { quelle, absender };
