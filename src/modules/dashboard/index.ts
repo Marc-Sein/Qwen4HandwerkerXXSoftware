@@ -100,10 +100,10 @@ export async function baueDashboardAggregat(db: Db): Promise<Record<string, unkn
       ausgabenMonat: number;
       ausgabenJahr: number;
     }>(
-      `SELECT COALESCE(SUM(CASE WHEN betrag > 0 AND buchungsdatum >= ${placeholderAt(db.dialect, 1)} THEN betrag ELSE 0 END), 0) AS einnahmenMonat,
-              COALESCE(SUM(CASE WHEN betrag > 0 THEN betrag ELSE 0 END), 0) AS einnahmenJahr,
-              COALESCE(SUM(CASE WHEN betrag < 0 AND buchungsdatum >= ${placeholderAt(db.dialect, 2)} THEN -betrag ELSE 0 END), 0) AS ausgabenMonat,
-              COALESCE(SUM(CASE WHEN betrag < 0 THEN -betrag ELSE 0 END), 0) AS ausgabenJahr
+      `SELECT COALESCE(SUM(CASE WHEN betrag > 0 AND buchungsdatum >= ${placeholderAt(db.dialect, 1)} THEN betrag ELSE 0 END), 0) AS "einnahmenMonat",
+              COALESCE(SUM(CASE WHEN betrag > 0 THEN betrag ELSE 0 END), 0) AS "einnahmenJahr",
+              COALESCE(SUM(CASE WHEN betrag < 0 AND buchungsdatum >= ${placeholderAt(db.dialect, 2)} THEN -betrag ELSE 0 END), 0) AS "ausgabenMonat",
+              COALESCE(SUM(CASE WHEN betrag < 0 THEN -betrag ELSE 0 END), 0) AS "ausgabenJahr"
        FROM zahlung
        WHERE buchungsdatum >= ${placeholderAt(db.dialect, 3)}`,
       [monatsAnfangIso(), monatsAnfangIso(), jahresAnfangIso()],

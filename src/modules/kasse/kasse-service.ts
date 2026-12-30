@@ -106,12 +106,6 @@ export function ustSummenAusPositionen(
   return summen;
 }
 
-/** Zaehler fuer den Stub: wie viele TSE-Transaktionen es schon gibt. */
-async function tseZaehler(db: Db): Promise<number> {
-  const zeile = await db.one<{ n: number | string }>("SELECT COUNT(*) AS n FROM kasse_tse_transaktion");
-  return Number(zeile?.n ?? 0) + 1;
-}
-
 /**
  * TSE-Service aus den Einstellungen bauen (Settings vor .env-Defaults).
  * "stub" => StubTseService; "swissbit-middleware" => TCP-Client.
@@ -130,9 +124,30 @@ export async function holeTseService(db: Db): Promise<TSEService> {
     });
   }
   return new StubTseService(async () => {
-    // Deterministisch pro DB: Anzahl vorhandener TSE-Transaktionen + 1.
-    const zeile = await db.one<{ n: number | string }>("SELECT COUNT(*) AS n FROM kasse_tse_transaktion");
-    return Number(zeile?.n ?? 0) + 1;
+    // Concurrency-sicher (Lasttest 5.1): Count(*)+1 hatte eine Race zwischen
+    // Zaehler-Lesen und spaeterem Insert — zwei parallele Finalisierungen
+    // lasen denselben Count und bekamen die gleiche Nummer. Stattdessen
+    // Counter-Zeile (nummern_kontingent, Jahr 0 = TSE-Bereich) mit
+    // Zeilen-Sperre: PG FOR UPDATE serialisiert, SQLite transaktional.
+    // Deterministisch wachsend, eindeutige aufsteigende Nummern.
+    return db.transaction(async (tx) => {
+      await tx.run(
+        `INSERT INTO nummern_kontingent (jahr, letzte_nummer) VALUES (${placeholders(tx.dialect, 1)}, 0)
+         ON CONFLICT (jahr) DO NOTHING`,
+        [0],
+      );
+      const sperre = tx.dialect === "postgres" ? " FOR UPDATE" : "";
+      const zeile = await tx.one<{ letzte_nummer: number }>(
+        `SELECT letzte_nummer FROM nummern_kontingent WHERE jahr = ${placeholders(tx.dialect, 1)}${sperre}`,
+        [0],
+      );
+      const naechste = Number(zeile?.letzte_nummer ?? 0) + 1;
+      await tx.run(
+        `UPDATE nummern_kontingent SET letzte_nummer = ${placeholderAt(tx.dialect, 1)} WHERE jahr = ${placeholderAt(tx.dialect, 2)}`,
+        [naechste, 0],
+      );
+      return naechste;
+    });
   });
 }
 

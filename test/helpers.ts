@@ -1,8 +1,10 @@
 /**
- * Test-Helfer: SQLite-In-Memory-DB + migriertes Schema + Test-App.
- * Tests laufen ohne Docker/Postgres (Treiber-Abstraktion, siehe docs/ENTWICKLUNG.md).
+ * Test-Helfer: migriertes Schema + Test-App. Standard: SQLite-In-Memory (schnell,
+ * ohne Docker). Mit TEST_DATABASE_URL=postgres://... laufen die Tests gegen echtes
+ * PostgreSQL (produktionsnaherpfad: Migrationen, Transaktionen, Nummernvergabe).
  */
 import { createSqliteDb } from "../src/kernel/db/sqlite";
+import { createPostgresDb } from "../src/kernel/db/postgres";
 import { runMigrations } from "../src/kernel/db/migrate";
 import * as kernel0001 from "../src/kernel/migrations/0001_kernel";
 import * as kernel0002 from "../src/kernel/migrations/0002_kernel_firmendaten_kleinunternehmer";
@@ -29,14 +31,60 @@ export const TEST_PASSWORT = "TestGeheimnis123!";
 
 export const TEST_MODULE = [kundenModul, kalenderModul, rechnungModul, buchungModul, mahnwesenModul, exportModul, druckModul, kiModul, emailModul, dashboardModul, kassenbuchModul, kasseModul, lagerModul] as const;
 
+/**
+ * PG-Compat-Wrapper: einige Tests hardcoden "?"-Placeholder (SQLite-Stil) in
+ * rohem SQL. Der Wrapper uebersetzt das fuer PostgreSQL in "$1, $2, ...", damit
+ * die Tests ohne Änderung auf beiden Dialekten laufen. Produktions-SQL nutzt
+ * bereits placeholderAt()/placeholders() (kein "?") und bleibt unveraendert.
+ */
+function wrapPg(db: Db): Db {
+  const dollar = (sql: string): string => {
+    let n = 0;
+    return sql.replace(/\?/g, () => `$${++n}`);
+  };
+  return {
+    dialect: db.dialect,
+    all: <T>(sql: string, params?: readonly unknown[]) => db.all<T>(dollar(sql), params),
+    one: <T>(sql: string, params?: readonly unknown[]) => db.one<T>(dollar(sql), params),
+    run: (sql: string, params?: readonly unknown[]) => db.run(dollar(sql), params),
+    transaction: <T>(fn: (tx: Db) => Promise<T>) => db.transaction<T>((tx) => fn(wrapPg(tx))),
+    close: () => db.close(),
+  };
+}
+
 export async function createTestDb(): Promise<Db> {
-  const db = createSqliteDb(":memory:");
-  await runMigrations(db, [
+  const migrationen = [
     { name: kernel0001.name, sql: kernel0001.sql },
     { name: kernel0002.name, sql: kernel0002.sql },
     ...TEST_MODULE.flatMap((m) => m.migrationen),
-  ]);
+  ];
+  // PostgreSQL-Testpfad (produktionsnah): wenn TEST_DATABASE_URL gesetzt ist.
+  const pgUrl = process.env.TEST_DATABASE_URL?.trim() ?? "";
+  if (/^(postgres|postgresql):\/\//i.test(pgUrl)) {
+    const db = await createPostgresDb(pgUrl);
+    await runMigrations(db, migrationen);
+    await leerMachen(db);
+    return wrapPg(db);
+  }
+  const db = createSqliteDb(":memory:");
+  await runMigrations(db, migrationen);
   return db;
+}
+
+/**
+ * PG-Isolation: alle Nutzer-Tabellen leeren + IDs zuruecksetzen, damit jeder Test
+ * einen sauberen Zustand hat (schema_migrations bleibt erhalten — die Migrationen
+ * sind idempotent und werden nur einmal angewendet).
+ */
+async function leerMachen(db: Db): Promise<void> {
+  if (db.dialect !== "postgres") return;
+  const tabellen = await db.all<{ tablename: string }>(
+    "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
+  );
+  const namen = tabellen.map((t) => t.tablename).filter((n) => n !== "schema_migrations");
+  if (namen.length > 0) {
+    await db.run(`TRUNCATE TABLE ${namen.map((n) => `"${n}"`).join(", ")} RESTART IDENTITY CASCADE`);
+  }
 }
 
 export async function seedAdmin(db: Db): Promise<void> {

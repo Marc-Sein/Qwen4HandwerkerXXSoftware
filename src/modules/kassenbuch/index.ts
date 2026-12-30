@@ -97,7 +97,7 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
   const eintraege = await db.all<KasseZeile>(
     `SELECT z.id, z.buchungsdatum, z.empfaenger, z.zweck, z.betrag, z.erstellt_am,
             (SELECT COUNT(*) FROM zahlung_zuordnung zz
-             WHERE zz.zahlung_id = z.id AND zz.bestaetigt = 1) AS hatZuordnung
+             WHERE zz.zahlung_id = z.id AND zz.bestaetigt = 1) AS "hatZuordnung"
        FROM zahlung z
       WHERE z.quelle = 'KASSE' AND z.importlauf = 'KASSE'
         AND z.buchungsdatum >= ${placeholderAt(db.dialect, 1)}
@@ -247,7 +247,7 @@ export function registerKassenbuchModul(app: FastifyInstance, ctx: ModulKontext)
       `SELECT z.id, z.buchungsdatum, z.empfaenger, z.zweck, z.betrag, z.erstellt_am,
               z.externe_id,
               (SELECT COUNT(*) FROM zahlung_zuordnung zz
-               WHERE zz.zahlung_id = z.id AND zz.bestaetigt = 1) AS hatZuordnung
+               WHERE zz.zahlung_id = z.id AND zz.bestaetigt = 1) AS "hatZuordnung"
        FROM zahlung z
        WHERE ${where}
        ORDER BY z.buchungsdatum DESC, z.id DESC`,

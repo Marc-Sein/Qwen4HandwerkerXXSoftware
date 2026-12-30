@@ -92,7 +92,8 @@ export async function baueDsfinvExport(db: Db, opts: DsfinvOptions): Promise<Buf
   let zahlungen: Array<Record<string, unknown>> = [];
   let tseZeilen: Array<Record<string, unknown>> = [];
   if (ids.length > 0) {
-    const placeholders = ids.map(() => placeholderAt(db.dialect, 0)).join(",");
+    // Pro Position ein eigener Placeholder ($1,$2,… auf PG; ? auf SQLite).
+    const placeholders = ids.map((_, i) => placeholderAt(db.dialect, i + 1)).join(",");
     positionen = await db.all<Record<string, unknown>>(
       `SELECT vorgang_id, bezeichnung, menge, einzelpreis, ust_satz, artikel_id
          FROM kasse_position WHERE vorgang_id IN (${placeholders}) ORDER BY vorgang_id, id`,
