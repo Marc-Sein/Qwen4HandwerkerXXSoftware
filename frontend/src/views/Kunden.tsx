@@ -548,19 +548,41 @@ export default function Kunden({ query }: AnsichtProps) {
           {auswahl ? (
             <div className="flex h-full flex-col gap-3 rounded-xl border border-line bg-surface-soft p-4">
               <h3 className="text-[13px] font-semibold tracking-tight">Karte &amp; Kundenbild</h3>
+              {/* Menschlich machen: Wessen Adresse ist das? — Adresse ueber der Karte. */}
+              <p className="text-[12px] text-muted">
+                {[auswahl.strasse, auswahl.hsnummer].filter(Boolean).join(" ")}
+                {auswahl.plz || auswahl.ort ? ` · ${[auswahl.plz, auswahl.ort].filter(Boolean).join(" ")}` : ""}
+              </p>
               {karte ? (
                 gmapsKey ? (
                   <iframe
                     title={`Street-View ${auswahl.nachname}`}
-                    className="h-56 w-full rounded-lg border border-line"
+                    className="h-80 w-full rounded-lg border border-line"
                     src={`https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(gmapsKey)}&location=${karte.lat},${karte.lon}`}
                   />
                 ) : (
-                  <iframe
-                    title={`Karte ${auswahl.nachname}`}
-                    className="h-56 w-full rounded-lg border border-line"
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${karte.lon - 0.004}%2C${karte.lat - 0.0025}%2C${karte.lon + 0.004}%2C${karte.lat + 0.0025}&layer=marker&marker=${karte.lat}%2C${karte.lon}`}
-                  />
+                  <>
+                    {/* Dunkles Kartendesign (Nutzer-Wunsch 30.12.2026): die
+                        helle OSM-Karte wird per CSS-Invert an das dunkle UI
+                        angeglichen statt als heller Fremdkörper zu sitzen. */}
+                    <iframe
+                      title={`Karte ${auswahl.nachname}`}
+                      className="h-80 w-full rounded-lg border border-line"
+                      style={{ filter: "invert(0.92) hue-rotate(180deg)" }}
+                      src={`https://www.openstreetmap.org/export/embed.html?bbox=${karte.lon - 0.004}%2C${karte.lat - 0.0025}%2C${karte.lon + 0.004}%2C${karte.lat + 0.0025}&layer=marker&marker=${karte.lat}%2C${karte.lon}`}
+                    />
+                    <p className="mt-1.5 text-[10.5px] text-muted">
+                      © OpenStreetMap-Mitwirkende —{" "}
+                      <a
+                        href={`https://www.openstreetmap.org/?mlat=${karte.lat}&mlon=${karte.lon}#map=17/${karte.lat}/${karte.lon}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline hover:text-ink"
+                      >
+                        in OpenStreetMap öffnen
+                      </a>
+                    </p>
+                  </>
                 )
               ) : (
                 <p className="text-[12.5px] text-muted">
