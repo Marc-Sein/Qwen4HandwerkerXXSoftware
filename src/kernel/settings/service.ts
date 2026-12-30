@@ -139,6 +139,11 @@ export const STANDARD_EINSTELLUNGEN: Readonly<Record<string, string>> = Object.f
   bank_blz: "",
   bank_user: "",
   bank_pin: "",
+  /** IBAN/BIC der Firmengeldbank — bei einem Bankwechsel hier anpassen.
+   *  FinTS/BLZfinding braucht nur die BLZ; IBAN/BIC stehen fuer den
+   *  Zahlungsverkehr (Rechnungen, Ueberweisungen) und fuer den Wechsel. */
+  bank_iban: "",
+  bank_bic: "",
   // --- Kasse / TSE (KassenSichV) ---
   /** TSE-Anbieter: "stub" (Entwicklung/Test, NICHT zertifiziert) oder
    *  "swissbit-middleware" (produktiv, TCP zur AXXIS-TSE-Middleware). */
@@ -228,6 +233,8 @@ const UMgebungZuEinstellung: Readonly<Record<string, string>> = {
   MAIL_SMTP_PORT: "email_smtp_port",
   MAIL_SMTP_SECURE: "email_smtp_secure",
   BANK_PIN: "bank_pin",
+  BANK_IBAN: "bank_iban",
+  BANK_BIC: "bank_bic",
   CALDAV_URL: "caldav_url",
   CALDAV_USER: "caldav_user",
   CALDAV_PASS: "caldav_pass",

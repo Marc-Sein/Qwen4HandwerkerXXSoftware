@@ -32,6 +32,17 @@ import {
   type Firmendaten,
 } from "./settings/service.js";
 import { pruefeHinweise } from "./hinweise/service.js";
+import {
+  datenWurzel,
+  datenOrdner,
+  dbPfad,
+  uploadsWurzel,
+  backupWurzel,
+  rechnungenWurzel,
+  druckWurzel,
+  logWurzel,
+  tmpWurzel,
+} from "./pfade.js";
 import { pruefeNummernKontrolle } from "./numbering/kontrolle.js";
 import type { HandwerkerModul, ModulKontext } from "./modules/modul.js";
 
@@ -220,6 +231,21 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
   });
 
   app.get("/api/einstellungen", async () => alleEinstellungen(db));
+
+  // Aufgelöste Ordnerpfade: zeigt im Frontend, WO genau alle Dateien liegen
+  // (Daten-Wurzel = ENV DATEN_WURZEL, auf dem NAS .../handwerkpro). Leere
+  // Einstellungen fallen auf die Standard-Ordner unter der Wurzel zurueck.
+  app.get("/api/einstellungen/ordner", async () => ({
+    wurzel: datenWurzel(),
+    daten: datenOrdner(),
+    datenbank: dbPfad(),
+    uploads: uploadsWurzel(),
+    backups: backupWurzel(await holeEinstellung(db, "backup_dir")),
+    rechnungen: rechnungenWurzel(await holeEinstellung(db, "rechnung_ordner")),
+    drucksachen: druckWurzel(await holeEinstellung(db, "druck_ordner")),
+    logs: logWurzel(),
+    tmp: tmpWurzel(),
+  }));
 
   app.put("/api/einstellungen", async (req, reply) => {
     const parsed = z

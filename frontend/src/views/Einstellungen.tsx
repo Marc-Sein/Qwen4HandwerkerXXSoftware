@@ -45,6 +45,38 @@ interface Hinweis {
   dringlichkeit: string;
 }
 
+/** Aufgelöste Ordnerpfade vom Server (wo liegen wirklich alle Dateien). */
+interface OrdnerPfade {
+  wurzel: string;
+  daten: string;
+  datenbank: string;
+  uploads: string;
+  backups: string;
+  rechnungen: string;
+  drucksachen: string;
+  logs: string;
+  tmp: string;
+}
+
+/** Alle Module (manifest.name) fuer die Feature-Flags modul.<name>.aktiv. */
+const MODULE: ReadonlyArray<{ name: string; titel: string }> = [
+  { name: "kunden", titel: "Kunden" },
+  { name: "kontakte", titel: "Kontakte & Visitenkarten" },
+  { name: "rechnung", titel: "Rechnungen & Angebote" },
+  { name: "buchhaltung", titel: "Buchhaltung & Bank" },
+  { name: "mahnwesen", titel: "Mahnwesen" },
+  { name: "export", titel: "Export (Steuer)" },
+  { name: "druck", titel: "Druck" },
+  { name: "ki", titel: "KI-Assistent" },
+  { name: "email", titel: "E-Mail-Assistent" },
+  { name: "dashboard", titel: "Dashboard" },
+  { name: "kassenbuch", titel: "Kassenbuch" },
+  { name: "kasse", titel: "Kasse & TSE" },
+  { name: "lager", titel: "Lager" },
+  { name: "notizen", titel: "Notizen" },
+  { name: "kalender", titel: "Kalender" },
+];
+
 interface ElsterMeldedaten {
   systemart: string;
   anzahlSysteme: number;
@@ -73,6 +105,7 @@ export default function Einstellungen({ admin }: AnsichtProps) {
   const [firma, setFirma] = useState<Firma | null>(null);
   const [einstellungen, setEinstellungen] = useState<Record<string, string>>({});
   const [hinweise, setHinweise] = useState<Hinweis[] | null>(null);
+  const [ordnerPfade, setOrdnerPfade] = useState<OrdnerPfade | null>(null);
   const [laden, setLaden] = useState(true);
   const [speichernLaeuft, setSpeichernLaeuft] = useState(false);
   const [pruefeLaeuft, setPruefeLaeuft] = useState(false);
@@ -83,11 +116,13 @@ export default function Einstellungen({ admin }: AnsichtProps) {
       api<Firma>("/api/einstellungen/firma"),
       api<Record<string, string>>("/api/einstellungen"),
       api<Hinweis[] | { hinweise: Hinweis[] }>("/api/hinweise"),
+      api<OrdnerPfade>("/api/einstellungen/ordner").catch(() => null),
     ])
-      .then(([f, e, h]) => {
+      .then(([f, e, h, o]) => {
         setFirma(f);
         setEinstellungen(e);
         setHinweise(Array.isArray(h) ? h : h.hinweise ?? []);
+        setOrdnerPfade(o);
       })
       .catch((err) => toast(err instanceof Error ? err.message : "Einstellungen konnten nicht geladen werden.", true))
       .finally(() => setLaden(false));
@@ -203,8 +238,35 @@ export default function Einstellungen({ admin }: AnsichtProps) {
         </div>
       </Abschnitt>
 
+      {/* Module (Feature-Flags modul.<name>.aktiv) */}
+      <Abschnitt titel="Module" untertitel="Module ein- und ausschalten (Änderung wirkt nach Dienst-Neustart)">
+        <BulkForm
+          admin={admin}
+          laeuft={speichernLaeuft}
+          werte={Object.fromEntries(
+            MODULE.map((m) => [
+              `modul.${m.name}.aktiv`,
+              { label: m.titel, typ: "auswahl" as const, optionen: { "1": "An", "0": "Aus" } },
+            ]),
+          )}
+          current={Object.fromEntries(
+            MODULE.map((m) => [`modul.${m.name}.aktiv`, einstellungen[`modul.${m.name}.aktiv`] || "1"]),
+          )}
+          onSpeichern={bulkSpeichern}
+          hinweis="Jedes Modul lässt sich komplett abschalten (verschwindet aus Menü und API). Änderung greift nach dem nächsten Neustart des Dienstes 'handwerkspro'."
+        />
+      </Abschnitt>
+
       {/* Druck & NAS */}
-      <Abschnitt titel="Drucker & NAS" untertitel="Netzwerkdrucker, Ausgabeordner, CalDAV, Backups">
+      <Abschnitt titel="Drucker & NAS" untertitel="Netzwerkdrucker, alle Ordner, CalDAV, Backups">
+        {ordnerPfade && (
+          <div className="mb-3 rounded-xl border border-line bg-surface-soft px-3 py-2 text-[12px] text-muted">
+            <p className="mb-1 font-medium text-ink-soft">Alle Ordner liegen unter der Daten-Wurzel — ein Ordner, alles drin:</p>
+            <p className="break-all">Wurzel: <span className="text-ink-soft">{ordnerPfade.wurzel}</span></p>
+            <p className="break-all">Backups: {ordnerPfade.backups} · Rechnungen: {ordnerPfade.rechnungen} · Drucke: {ordnerPfade.drucksachen}</p>
+            <p className="mt-1">Feld leer lassen = dieser Standard-Ordner wird automatisch benutzt.</p>
+          </div>
+        )}
         <BulkForm
           admin={admin}
           laeuft={speichernLaeuft}
@@ -237,7 +299,7 @@ export default function Einstellungen({ admin }: AnsichtProps) {
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="Alle Drucke laufen über die Drucker-Auswahl oben (Netzwerkdrucker per Raw-TCP oder PDF-Datei). 'Drucker per URL' ist der Fallback und wird nur benutzt, wenn keine Auswahl gesetzt ist — die Auswahl hat Vorrang. Alle Werte liegen in der Datenbank."
+          hinweis="Alle Drucke laufen über die Drucker-Auswahl oben (Netzwerkdrucker per Raw-TCP oder PDF-Datei). 'Drucker per URL' ist der Fallback und wird nur benutzt, wenn keine Auswahl gesetzt ist — die Auswahl hat Vorrang. Alle Ordner (Drucke, Rechnungen, Backups) liegen standardmäßig unter der Daten-Wurzel — oben angezeigt. Alle Werte liegen in der Datenbank."
         />
       </Abschnitt>
 
@@ -277,10 +339,12 @@ export default function Einstellungen({ admin }: AnsichtProps) {
             bank_blz: "Bankleitzahl",
             bank_user: "Bank-Benutzer",
             bank_pin: { label: "Bank-PIN", typ: "passwort" },
+            bank_iban: "IBAN",
+            bank_bic: "BIC",
           }}
           current={einstellungen}
           onSpeichern={bulkSpeichern}
-          hinweis="PinTan-Verfahren. Die FinTS-URL findet man bei der Bank (z. B. Oldenburgische Landesbank, Sparkasse, Volksbank). Alle Werte liegen in der Datenbank."
+          hinweis="PinTan-Verfahren. Die FinTS-URL findet man bei der Bank (z. B. Oldenburgische Landesbank, Sparkasse, Volksbank). Bei einem Bankwechsel: FinTS-URL, BLZ, Benutzer, PIN, IBAN und BIC hier austauschen — keine Quellcode-Änderung nötig. Alle Werte liegen in der Datenbank."
         />
       </Abschnitt>
 
