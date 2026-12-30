@@ -260,6 +260,16 @@ function RechnungDrawer({
           <Button klein variante="sekundaer" icon={Printer} onClick={() => setDruckAuswahl(true)}>
             Drucken
           </Button>
+          {/* Windows-Funktion: PDF inline oeffnen -> im PDF-Viewer drucken ->
+              Windows-Druckdialog (z. B. "Microsoft Print to PDF" oder jeder
+              installierte Windows-Drucker). */}
+          <Button
+            klein
+            variante="sekundaer"
+            onClick={() => window.open(`/api/druck/rechnung/${id}/pdf?inline=1`, "_blank")}
+          >
+            Als PDF drucken
+          </Button>
           <a
             href={`/api/druck/rechnung/${id}/pdf`}
             className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
