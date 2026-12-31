@@ -3,10 +3,12 @@
 > **Für:** Die andere Instanz dieser Software (läuft zu Hause auf der 3090).
 > **Zweck:** Damit du den aktuellen Stand + die richtige Einrichtung kennst,
 > ohne dass Marc Dinge mehrfach erklären muss.
-> **Stand:** 31.12.2026 — Version **1.4.2** (Commit `4950cda`, live auf dem NAS
-> neu gestartet 14:48; Backup vor Deploy: `backups/pre-fix-20261231-1435/`).
-> Fix-Release 1.4.2: Transaktions-Races, CalDAV, Demo-Sync, Mahnwesen,
-> deutsches Zahlenparsen/lokale Daten — Details in `docs/CHANGELOG.md`.
+> **Stand:** 31.12.2026 — Version **1.5.0** (Feature-Commit `061b851`, live auf
+> dem NAS neu gestartet 23:31; Live-Smoke-Test bestanden, Testdaten aufgeraeumt).
+> Release 1.5.0: „Neuer Termin" = Kunden-Maske — Kunden-Daten-Block im
+> Termin-Dialog (jedes Feld sucht live wie im Kundenmodul), Kunde wird beim
+> Speichern automatisch angelegt oder zugeordnet (Telefon-Dedupe).
+> Details in `docs/CHANGELOG.md`.
 
 ---
 
@@ -80,6 +82,16 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
   Login-Grossschreibung behoben (JS-Handler ueberspringt `data-gross="aus"` +
   Feld-Attribute `autoCapitalize=none` etc.). Service-Worker auf network-first
   (v195) — Deployments sofort sichtbar.
+- **Neuer Termin = Kunden-Maske (NEU 31.12.2026, v1.5.0):** Der Termin-Dialog
+  ist konsistent zum Kundenmodul: gleicher Kunden-Daten-Block (gleiche Felder,
+  Breiten, Anordnung), jedes Kontakt-Feld ist zugleich Live-Suchfeld
+  (UND-Verknuepfung wie im Kundenmodul), das separate „Kunde suchen"-Feld
+  entfaellt. Kunde beim Speichern automatisch anlegen oder zuordnen:
+  `POST/PUT /api/termine` nimmt `kundeId` oder `kunde`-Block; Helper
+  `findeOderLegeKunde` matcht erst ueber die Telefonnummer (kanonisch),
+  sonst Name+Strasse+PLZ; Neuanlage mit der selben K-Nummer wie das
+  Kundenmodul + Event `KundeAngelegt`. Umbuchen per PUT moeglich.
+  Live-Getestet 31.12. auf dem NAS (201-Anlegen, Dedupe, K-Nummer `K-0003`).
 - **Netzwerkweg / Fernzugriff via Fritzbox-DynDNS (NEU 30.12.2026):**
   Zugriff von aussen aufs NAS ohne Tunnel-Software und ohne das NAS zu belasten.
   - **Weg:** Büro-Fritzbox (FRITZ!Box 7530 AX, 24/7-Strom) via **MyFRITZ!/DynDNS**.
@@ -99,7 +111,7 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
     Einstellungen -> „Drucker & NAS" aendern. Leer = PDF-Datei-Ordner.
   - Live-Test vom NAS aus: beide Drucker `{"ok":true}`.
 - **Build-Workflow:** Wird **lokal** auf dem Büro-PC gebaut (NAS hat nur 2 GB
-  RAM), Artefakte per SCP + tar aufs NAS. Tests: `npx vitest run` (229 gruen,
+  RAM), Artefakte per SCP + tar aufs NAS. Tests: `npx vitest run` (241 gruen,
   Stand 31.12.2026).
 
 ---

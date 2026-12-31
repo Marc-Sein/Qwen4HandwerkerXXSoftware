@@ -1,7 +1,8 @@
 # HandwerksPro
 
 Selbstgebaute Handwerker-Software als modularer Monolith (Kernel + austauschbare Module).
-Stand: **Version 1.4.2** (31.12.2026) – läuft lokal, wird von einer Person genutzt.
+Stand: **Version 1.5.0** (31.12.2026) – Produktivbetrieb auf dem NAS (Synology),
+Nutzung durch eine Person (+ Außendienst über HTTPS).
 
 ## Kernidee
 
@@ -39,14 +40,18 @@ Copy-Item .env.example .env       # optional anpassen
 npm run migrate
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                       # http://localhost:3000
-npm test                          # 229 Tests, ohne externe Dienste
+npm test                          # 241 Tests, ohne externe Dienste
 ```
 
 ## Betrieb
 
-Laptop betreibt App + Datenbank (SQLite lokal, optional PostgreSQL),
-NAS ist Dateiablage (Archiv, PDFs, Backups). Aktueller Stand und
-Netzwerkweg: `docs/STATUS.md`. Backup/Restore: `scripts/backup.ps1`,
-`scripts/restore.ps1`.
+Produktivbetrieb auf dem NAS (Synology DS223j): systemd-Dienst
+`handwerkspro`, SQLite-DB unter `/volume1/homes/mArc/handwerkpro/daten/`.
+LAN (Büro): `http://192.168.178.250:3000`; Internet (Außendienst):
+`https://handwerk.marcsein.synology.me`. Deploy: lokal bauen
+(`npm run build`), Quellen + Artefakte per SSH-Tar aufs NAS, Dienst neu
+starten. Der Laptop bleibt Entwicklungsumgebung (SQLite lokal, optional
+PostgreSQL). Aktueller Stand und Netzwerkweg: `docs/STATUS.md`.
+Backup/Restore: `scripts/backup.ps1`, `scripts/restore.ps1`.
 
 Erstellt: 22.12.2026 — laufend aktualisiert.

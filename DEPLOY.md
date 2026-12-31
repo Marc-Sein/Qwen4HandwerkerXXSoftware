@@ -47,7 +47,7 @@ die echten Werte stehen in `.env` (gitignored) bzw. auf dem USB-Stick /
 - `npm run check` — Frontend-Typencheck + Backend-Typencheck + ESLint + Vitest.
 - `npm run test:pg` — komplette Suite gegen echtes PostgreSQL
   (`TEST_DATABASE_URL` wird per `cross-env` gesetzt; Docker-PostgreSQL nötig).
-- Aktuell: SQLite 225/225 + PostgreSQL 225/225 grün.
+- Aktuell: SQLite 241/241 + PostgreSQL 241/241 grün.
 
 ## Abnahme-Checkliste (morgen)
 - [ ] Node ≥ 22.5 installiert (`node -v`).

@@ -190,4 +190,4 @@ fuer die Elektronische Aufzeichnungssysteme (Kasse) nach KassenSichV /
   (Migration `0002_lager_preise`: `ek_preis`, `uvp_preis`);
   globaler Suche (Strg+K) um Artikel ergaenzt; Bestandsabzug beim
   Kassen-Verkauf bleibt automatisch (Event `KassenVorgangAbgeschlossen`).
-- **Testsuite:** 222 Tests gruen (inkl. EK/UVP-Anlegen+Aendern).
+- **Testsuite:** 241 Tests gruen (inkl. EK/UVP-Anlegen+Aendern).

@@ -4,6 +4,41 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [1.5.0] - 2026-12-31
+
+### Geaendert
+- **Kalender — „Neuer Termin" jetzt konsistent zum Kundenmodul** (Nutzer-Wunsch
+  31.12.2026): Der Termin-Dialog enthält den Kunden-Daten-Block (Nachname,
+  Vorname, Straße/Nr., PLZ/Ort mit Autovervollständigung, Telefon, E-Mail) —
+  gleiche Felder, gleiche Breiten und gleiche Anordnung wie im Kundenmodul.
+  Das separate Feld „Kunde suchen" entfällt.
+- **Jedes Kontakt-Feld ist zugleich Suchfeld:** Live-Suche über `/api/kunden`
+  (300 ms Entprellung; alle ausgefüllten Felder werden UND-verknüpft —
+  „Ziegelstr" in der Straße + „Müller" im Nachname = Filter auf Müller in der
+  Ziegelstraße). Klick auf einen Treffer übernimmt den Kunden; ohne Treffer
+  wird beim Speichern ein neuer Kunde angelegt.
+- **Backend — Kalender-Modul:** `POST/PUT /api/termine` akzeptiert `kundeId`
+  oder einen `kunde`-Block. Neuer geteilter Helper `findeOderLegeKunde`
+  (`src/modules/kunden/index.ts`): Matching zuerst über die Telefonnummer
+  (kanonisch: nur Ziffern, `00`→`0`, `49`-Präfix→`0`), sonst über
+  Name+Straße+PLZ; findet keinen Kunden, wird über denselben Weg wie
+  `POST /api/kunden` ein neuer angelegt (K-Nummer identisch).
+  Antwort: `{ id, kundeId, kundeNeu }` (+ `kundeNummer` bei Neuanlage).
+  `PUT /api/termine/:id` kann den Termin auf einen anderen Kunden umbuchen.
+- **Events:** Das Kalender-Modul sendet seit dieser Version `KundeAngelegt`
+  (`{ kundeId, name }`), wenn beim Anlegen eines Termins ein neuer Kunde
+  entsteht (gleicher Event wie beim Kunden-Modul).
+
+### Hinzugefuegt
+- **Tests:** 4 neue Faelle in `test/kalender.test.ts` (Kunden-Block-Anlage mit
+  K-Nummer + Audit-Eintrag `KUNDEN_ANLEGEN`; Dedupe bei `+49`/`0170`-Varianten
+  => gleiche Kunden-ID; 400 ohne Kunden-Angaben; PUT-Umbuchen).
+  Tests: 241 gruen.
+- **Live-Deployment 31.12.2026 (NAS):** Smoke-Test gegen die Produktiv-API
+  bestanden — Termin mit vorhandenem Kunden (201), Kunden-Block => neuer Kunde
+  `K-0003`, Dedupe von `+49 151…` vs `0151/…` => gleicher Kunde. Testdaten
+  danach entfernt.
+
 ## [1.4.2] - 2026-12-31
 
 ### Behoben

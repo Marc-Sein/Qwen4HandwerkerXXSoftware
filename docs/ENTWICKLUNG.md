@@ -37,7 +37,7 @@ Copy-Item .env.example .env        # oder: cp .env.example .env
 npm run migrate                    # Schema anlegen (idempotent)
 npm run seed -- --name admin --pass DEINPASSWORT
 npm run dev                        # http://localhost:3000
-npm test                           # 222 Tests, ohne externe Dienste
+npm test                           # 241 Tests, ohne externe Dienste
 ```
 
 Ohne `.env` läuft alles mit Defaults: SQLite-Datei `daten/handwerkspro.sqlite`
@@ -281,6 +281,9 @@ bucht den Verkauf als Warenausgang, Kassenbuch-Modul bucht die BAR-Summe als
 `quelle='KASSE'`-Eintrag). Und `LagerBewegungGebucht` (`{ bewegungId,
 artikelId, typ, menge, bestand, referenzTyp, referenzId }`, Producer
 Lager-Modul bei jeder Buchung).
+Seit 1.5.0 sendet auch das Kalender-Modul `KundeAngelegt` (`{ kundeId, name }`),
+wenn beim Anlegen eines Termins ueber den Kunden-Daten-Block ein neuer Kunde
+entsteht — derselbe Event wie beim Kunden-Modul bei `POST /api/kunden`.
 Weitere Producer-Module andocken ohne Umbau —
 ereignisgesteuert nach Plan Kap. 3.1.
 
