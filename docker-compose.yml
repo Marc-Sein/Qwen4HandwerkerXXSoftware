@@ -1,5 +1,5 @@
 # HandwerksPro — Docker Compose für das Synology NAS (Container Manager)
-# Schritt 12.1.1 laut Plan (HandwerkerSoftware_Plan.md, Kap. 6.3): app + db + proxy.
+# app + db + proxy (siehe docs/ENTWICKLUNG.md).
 # Secrets über .env (POSTGRES_PASSWORD) — nicht im Repo.
 
 services:

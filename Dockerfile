@@ -1,5 +1,5 @@
 # HandwerksPro — Produktion (Synology NAS / Docker)
-# Schritt 12.1.1 laut Plan (HandwerkerSoftware_Plan.md): Projektgerüst + Docker Compose.
+# Projektgerüst + Docker Compose (siehe docs/ENTWICKLUNG.md).
 # Hinweis: Stack lokal auf der Entwicklungsmaschine gebaut und verifiziert
 # (app + postgres + nginx); NAS-Deployment steht aus.
 
