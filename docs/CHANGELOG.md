@@ -41,6 +41,17 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Dialog nennt die Folge (Notizen gehen weg; Kassen-Vorgaenge und
   Archiv-Zeilen bleiben entkoppelt erhalten). Backend-409 bei Belegen/
   Terminen bleibt wie gehabt.
+- **Feldbeschriftungen einheitlich (Nutzer-Wunsch 31.12.2026):** Alle
+  Formularfelder nutzen jetzt das gemeinsame `Feld`-Pattern mit
+  schwebender Beschriftung. Textarea-Labels heben sich genauso an die
+  Oberkante wie Input-Labels (ursache: CSS-Specificity — die
+  Textarea-Regel uebertonte die gehobene Lage, der Chip deckte die
+  erste Textzeile ab, sichtbar z. B. bei "Textvorlage Stufe 1-3" in
+  Einstellungen). Die statischen `<label>`-Felder in der Kasse
+  (Gezähltes Bargeld, Monat, E-Mail-Adresse) wurden auf das
+  Feld-Pattern umgestellt. Such-/Schnell Erfassungs-Felder (Kasse-Tabelle,
+  Kalender-Filter, Notizen-Quick-Add, KI-Frage) bleiben bewusst
+  Platzhalter-basiert.
 
 ### Hinzugefuegt
 - **Regressionstests `test/demo.test.ts`** (6 Faelle): Login-Wechsel in beide

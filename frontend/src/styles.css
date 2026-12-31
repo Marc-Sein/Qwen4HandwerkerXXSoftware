@@ -276,7 +276,13 @@ tr[data-befuellt="1"] .summeZelle {
     font-size 0.16s ease, color 0.16s ease, padding 0.16s ease,
     background-color 0.16s ease;
 }
-.feld > textarea ~ .feld-label, .feld:has(> textarea) > .feld-label { top: 14px; }
+/* Textarea-Labels starten innen oben (Platzhalter-Lage). Die gehobene Lage
+   (Chip an der Oberkante, wie bei Inputs — Nutzer-Wunsch 31.12.2026) darf von
+   dieser Regel nicht uebertönt werden: vorher gewinnt diesehoehere
+   Specificity und der Chip deckte die erste Textzeile ab. :not(...) hebt die
+   gehobene Lage wieder auf die gleiche Ebene wie .feld-label-gehoben. */
+.feld > textarea ~ .feld-label:not(.feld-label-gehoben),
+.feld:has(> textarea) > .feld-label:not(.feld-label-gehoben) { top: 14px; }
 .feld:focus-within > .feld-label { color: var(--accent); }
 .feld > .feld-label-gehoben {
   top: 0;

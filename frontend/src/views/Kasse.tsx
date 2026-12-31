@@ -1257,17 +1257,16 @@ export default function KasseView({ admin }: AnsichtProps) {
                 <div className="text-[20px] font-semibold tabular-nums">{money(kassensturz.rechnerisch)}</div>
               </div>
               <div className="flex-1" />
-              <label className="flex flex-col gap-1">
-                <span className="text-[11px] text-muted">Gezähltes Bargeld (€)</span>
+              <Feld label="Gezähltes Bargeld (€)" className="w-36">
                 <input
-                  className={cx(eingabeKlasse, "w-36 tabular-nums")}
+                  className={cx(eingabeKlasse, "tabular-nums")}
                   type="number"
                   step="0.01"
                   value={gezaehlt}
                   onChange={(e) => setGezaehlt(e.target.value)}
                   placeholder="0,00"
                 />
-              </label>
+              </Feld>
               <Button icon={Landmark} onClick={kassensturzErfassen} variante="sekundaer">
                 Erfassen
               </Button>
@@ -1315,15 +1314,14 @@ export default function KasseView({ admin }: AnsichtProps) {
               {steuerberaterEmail || "(keine Steuerberater-E-Mail konfiguriert)"} senden (beide
               Anhänge in einer Mail) oder das Kassenbuch als Papier an den Drucker übergeben.
             </p>
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Monat
+            <Feld label="Monat">
               <input
                 type="month"
                 value={monat}
                 onChange={(e) => setMonat(e.target.value)}
                 className="rounded-xl border border-white/10 bg-surface-soft px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
               />
-            </label>
+            </Feld>
           </div>
         }
         lade={versandLade}
@@ -1440,8 +1438,7 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
             {bonMailOffen && (
               <div className="flex items-end gap-2">
-                <label className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-[11px] text-muted">E-Mail-Adresse</span>
+                <Feld label="E-Mail-Adresse" className="min-w-0 flex-1">
                   <input
                     className={eingabeKlasse}
                     type="email"
@@ -1449,7 +1446,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                     onChange={(e) => setBonMailAn(e.target.value)}
                     placeholder="name@beispiel.de"
                   />
-                </label>
+                </Feld>
                 <Button icon={Send} onClick={bonMailSenden} lade={bonMailLade} variante="primaer">
                   Senden
                 </Button>
