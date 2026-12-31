@@ -4,6 +4,43 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [1.4.1] - 2026-12-31
+
+### Behoben
+- **Demo-Modus bleibt nicht mehr auf der falschen DB (bulletproof).** Bis
+  v1.4.0 schaltete nur der Login die Datenbank; eine alte Sitzung, ein
+  Server-Neustart oder der manuelle Schalter konnten die App auf der
+  Demo-DB halten, obwohl ein normales Konto (z. B. Lauder) angemeldet war.
+  Ursachen:
+  - Der DB-Wechsel lief nur bei `POST /api/auth/login` — Session-Restore
+    und Neustart schalteten nie.
+  - Der Wechsel passierte VOR der Passwortpruefung: ein fehlgeschlagener
+    Login schaltete die DB trotzdem.
+  - Benutzer/Sitzungen wurden nur beim ersten Anlegen der Demo-DB kopiert
+    (nach einem Zuruecksetzen 401-Falle).
+
+### Geaendert
+- **Invariant: Das angemeldete Konto bestimmt die Datenbank.** Der Auth-Hook
+  (`src/kernel/server.ts`) loest Sitzungen ueber `demo.holeBenutzerVonToken`
+  auf und schaltet das Ziel bei JEDER authentifizierten Anfrage neu um
+  (Self-Heal): `demo`/`demo` => Demo-DB, alle anderen Konten => echte DB.
+  Eine Session kann waehrenddessen in BEIDEN DBs gefunden werden (kein 401,
+  kein erzwungener Re-Login).
+- Fehlgeschlagener Login stellt die vorherige DB wieder her (Revert im
+  Login-Handler). Dev-Login wechselt vor dem Lookup in die echte DB.
+- Konsistenz-Sync (Benutzer/Sitzungen/Firmendaten/Einstellungen, echt ->
+  demo, idempotent per INSERT OR IGNORE) laeuft jetzt bei JEDEM Wechsel in
+  die Demo-DB, nicht nur beim ersten Anlegen.
+- Demo-Routen (`/api/demo`, `/api/demo/zuruecksetzen`) von `src/index.ts`
+  nach `buildServer` verschoben — Auth-Hook gilt automatisch, Tests koennen
+  die Routen direkt bauen.
+
+### Hinzugefuegt
+- **Regressionstests `test/demo.test.ts`** (6 Faelle): Login-Wechsel in beide
+  Richtungen, Self-Heal nach manuellem Schalter, Sitzung aus der anderen DB,
+  fehlgeschlagener Login aendert die DB nicht, keine Vermischung von
+  Echt-/Demo-Daten, Zuruecksetzen mit frischem Seed.
+
 ## [1.4.0] - 2026-12-31
 
 ### Hinzugefuegt

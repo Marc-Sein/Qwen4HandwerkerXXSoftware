@@ -61,11 +61,19 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
     `caldav_kalender` jetzt auch im Einstellungsformular.
 - **GitHub-Quellen-Repo aktuell:** `Marc-Sein/Qwen4HandwerkerXXSoftware` (Branch
   `main`). Quellen-Updates werden per Git gepusht.
-- **Demo-Modus konto-gesteuert (NEU 31.12.2026, v1.4.0):** Login `demo`/`demo`
-  wechselt automatisch in eine separate Demo-DB (`daten/handwerkspro-demo.sqlite`,
-  beim ersten Demo-Login aus echter DB geseed + Demo-User + 2 Beispieldaten-Kunden);
-  normaler Account (z. B. Lauder) kehrt zur echten DB zurueck. Case-insensitive
-  Demo-Name-Erkennung. Manueller Schalter unter Einstellungen -> Darstellung.
+- **Demo-Modus konto-gesteuert (v1.4.0) + bulletproof-Haertelung (v1.4.1,
+  31.12.2026):** Login `demo`/`demo` wechselt in eine separate Demo-DB
+  (`daten/handwerkspro-demo.sqlite`, geseed + Demo-User + 2 Beispieldaten-
+  Kunden). **Das angemeldete Konto bestimmt die DB jetzt bei JEDER
+  authentifizierten Anfrage** (Self-Heal im Auth-Hook) — Session-Restore,
+  Neustart und manueller Schalter koennen die App nicht mehr dauerhaft auf
+  der falschen DB halten. Sitzungen werden in beiden DBs aufgelöst (kein
+  401/Re-Login-Zwang); fehlgeschlagene Logins lassen die DB unveraendert.
+  Keine Vermischung: Geschaeftsdaten leben nur in einer DB;
+  Benutzer/Sitzungen/Firmendaten/Einstellungen werden bei jedem Wechsel
+  echt -> demo gespiegelt (nie zurueck). Regressionstests: `test/demo.test.ts`
+  (6 Faelle). Live-Check NAS 31.12. bestanden: festgefahrenene Lauder-Sitzung
+  heilt zur echten DB (2045 Kunden), `demo`/`demo` in die Demo-DB (3 Kunden).
   Login-Grossschreibung behoben (JS-Handler ueberspringt `data-gross="aus"` +
   Feld-Attribute `autoCapitalize=none` etc.). Service-Worker auf network-first
   (v195) — Deployments sofort sichtbar.

@@ -1,7 +1,7 @@
 # HandwerksPro
 
 Selbstgebaute Handwerker-Software als modularer Monolith (Kernel + austauschbare Module).
-Stand: **Version 1.4.0** (31.12.2026) – läuft lokal, wird von einer Person genutzt.
+Stand: **Version 1.4.1** (31.12.2026) – läuft lokal, wird von einer Person genutzt.
 
 ## Kernidee
 

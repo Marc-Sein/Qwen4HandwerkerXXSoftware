@@ -84,7 +84,13 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
     if (req.url === "/api/health" || req.url === "/api/auth/login" || req.url === "/api/auth/dev-login") return;
 
     const token = req.cookies[SITZUNGS_COOKIE] ?? "";
-    const benutzer = token.length > 0 ? await benutzerVonToken(db, token) : null;
+    // Bulletproof-Self-Heal (31.12.2026): Sitzung in BEIDEN DBs auflösen und das
+    // Ziel auf das aufgelöste Konto umschalten. Eine alte Sitzung, ein Neustart
+    // oder ein manueller Schalter können die App damit nicht mehr dauerhaft auf
+    // der falschen DB halten — jede Anfrage leitet den Modus aus dem Konto ab.
+    const benutzer = token.length > 0
+      ? (opts.demo ? await opts.demo.holeBenutzerVonToken(token) : await benutzerVonToken(db, token))
+      : null;
     if (!benutzer) {
       await reply.code(401).send({ fehler: "Nicht angemeldet" });
       return;
@@ -127,10 +133,12 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
     }
     const name = parsed.data.name ?? "";
     const passwort = parsed.data.passwort ?? "";
-    // Konto-gesteuerter Demo-Modus (Nutzer-Wunsch 31.12.2026): Anmeldung mit dem
-    // Demo-Konto startet direkt den Demo-Modus; ein normaler Account kehrt in die
-    // echte DB zurueck. Damit genuegt "ausloggen + demo/demo anmelden" — der
-    // vorgelagerte Settings-Schritt entfaellt.
+    // Konto-gesteuerter Demo-Modus (Haertelung 31.12.2026): Wechsel VOR der
+    // Validierung — das Demo-Konto existiert nur in der Demo-DB, der Login muss
+    // also dort nachschlagen. Bei Fehler rueckgaengig: ein fehlgeschlagener
+    // Login laesst die DB unveraendert. (Self-Heal fuer authentifizierten
+    // Verkehr uebernimmt der Auth-Hook.)
+    const zielVorher = opts.demo ? opts.demo.holeZiel() : null;
     if (opts.demo) await opts.demo.stelleAufKontoUm(name);
     const ergebnis =
       passwort.length > 0
@@ -139,8 +147,12 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
           ? await loginOhnePasswort(db, name)
           : null;
     if (!ergebnis) {
+      if (opts.demo && zielVorher && opts.demo.holeZiel() !== zielVorher) {
+        opts.demo.wechsle(zielVorher);
+      }
       return reply.code(401).send({ fehler: "Name oder Passwort falsch" });
     }
+    // Ziel-DB passt jetzt zum angemeldeten Konto — kein weiterer Wechsel noetig.
     await logAudit(db, {
       benutzer: ergebnis.benutzer.name,
       aktion: "LOGIN",
@@ -159,6 +171,8 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
   // Passworteingabe — legt eine echte Sitzung fuer den ersten ADMIN an.
   if (process.env.NODE_ENV !== "production") {
     app.get("/api/auth/dev-login", async (req, reply) => {
+      // Dev-Login loggt den ersten echten ADMIN ein -> echte DB (kein Demo-Konto).
+      if (opts.demo) await opts.demo.deaktiviere();
       const zeile = await db.one<{ id: number; name: string; rolle: string }>(
         `SELECT id, name, rolle FROM benutzer WHERE rolle = 'ADMIN' ORDER BY id LIMIT 1`,
       );
@@ -202,6 +216,21 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
   });
 
   app.get("/api/auth/me", async (req) => req.benutzer);
+
+  // ---- Demo-/Trainee-Modus (konto-gesteuert, Haertelung 31.12.2026) ----
+  // Der Auth-Hook gilt automatisch fuer alle /api/-Routen — nur Angemeldete
+  // schalten. Das Ziel-DB folgt dem angemeldeten Konto (Self-Heal im Auth-Hook):
+  // demo/demo => Demo-DB, alle anderen Konten => echte DB.
+  if (opts.demo) {
+    const demo = opts.demo;
+    app.get("/api/demo", async () => demo.status());
+    app.post("/api/demo", async (req) => {
+      const koerper = (req.body ?? {}) as { aktiv?: boolean };
+      if (koerper.aktiv) return demo.aktiviere();
+      return demo.deaktiviere();
+    });
+    app.post("/api/demo/zuruecksetzen", async () => demo.zuruecksetzen());
+  }
 
   // ---- Einstellungen & Firmendaten (Kernel-Dienst) ----
   app.get("/api/einstellungen/firma", async () => holeFirmendaten(db));

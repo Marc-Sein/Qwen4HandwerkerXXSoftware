@@ -105,16 +105,9 @@ export async function main(): Promise<void> {
 
   // Demo-Verwaltung mitgeben: das Login wechselt konto-gesteuer selbst thaetig
   // (demo/demo -> Demo-Modus, normaler Account -> echte DB). Kein Settings-Schritt.
+  // Die Demo-Routen (/api/demo, /api/demo/zuruecksetzen) registriert buildServer
+  // (Haertelung 31.12.2026) — Auth-Hook + Self-Heal gelten dort automatisch.
   const { app, events } = await buildServer({ db, module: moduleListe, demo });
-
-  // Demo-Modus-Routen (der Auth-Hook gilt automatisch fuer alle /api/-Routen).
-  app.get("/api/demo", async () => demo.status());
-  app.post("/api/demo", async (req) => {
-    const koerper = (req.body ?? {}) as { aktiv?: boolean };
-    if (koerper.aktiv) return demo.aktiviere();
-    return demo.deaktiviere();
-  });
-  app.post("/api/demo/zuruecksetzen", async () => demo.zuruecksetzen());
 
   startEventLoop(db, events, 5000);
 

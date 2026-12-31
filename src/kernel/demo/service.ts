@@ -1,24 +1,39 @@
 /**
- * Kernel — Demo-/Trainee-Modus (Nutzer-Wunsch 31.12.2026).
+ * Kernel — Demo-/Trainee-Modus (Nutzer-Wunsch 31.12.2026, HAERTLUNG 31.12.2026).
  *
- * Eine separate Demo-Datenbank, auf die die ganze App umschaltet, wenn der
- * Demo-Modus aktiv ist. Alles funktioniert normal (Kunden, Rechnungen, Kasse,
- * Mahnwesen …), aber es wird nichts Echtes gespeichert: alle Schreib-
- * Operationen gehen in die Demo-DB, die echte DB bleibt unangetastet.
+ * INVARIANTE (bulletproof): **Das angemeldete Konto bestimmt die Datenbank.**
+ *   - Anmeldung mit dem Demo-Konto (demo/demo)  =>  Demo-DB
+ *   - Alle anderen Konten                       =>  echte DB
+ *
+ * Durchgesetzt wird das nicht nur beim Login, sondern bei JEDEM authentifizierten
+ * Anfrage (Auth-Hook in server.ts -> holeBenutzerVonToken). Damit kann weder eine
+ * alte Sitzung, noch ein Server-Neustart, noch ein manueller Schalter die App
+ * dauerhaft auf der falschen DB halten — die naechste Anfrage leitet den Modus
+ * aus dem Konto neu ab. Das ist die Bulletproof-Garantie gegen Vermischung.
+ *
+ * Sitzungen werden in BEIDEN Datenbanken aufgelöst: eine Sitzung, die waehrend
+ * aktiv war, die andere DB gerade die Ziel war, wird trotzdem gefunden (keine
+ * falschen 401er, kein erzwungener Re-Login).
+ *
+ * KEINE VERMISCHUNG: Geschaeftsdaten (Kunden, Rechnungen, Kasse, Mahnwesen, …)
+ * leben immer nur in GENAU einer DB. Nur Identitaets-/Konsistenzdaten — Benutzer,
+ * Sitzungen, Firmendaten, Einstellungen — werden bei jedem Wechsel in die Demo-DB
+ * von echt nach demo gespiegelt (idempotent, INSERT OR IGNORE), damit Anmeldung
+ * und Optik konsistent bleiben. Die Spieglung laeuft nur echt -> demo, nie
+ * demo -> echt: Geschaeftsdaten der Demo landen nie in der echten DB.
  *
  * Die Demo-DB wird frisch aufgesetzt (Migrationen) und geimpft mit:
  *  - Demo-Anmeldedaten:      demo / demo
- *  - ein paar Beispieldaten (2 Demonstrations-Kunden)
- *  - Uebernahme aus der echten DB (nur Konsistenz, KEINE Geschaeftsdaten):
- *    Benutzer, Sitzungen, Firmendaten, Einstellungen — damit Anmeldung und
- *    Optik konsistent bleiben und der aktive Login erhalten bleibt.
+ *  - ein paar Beispieldaten (2 Demonstrations-Kunden) — nur wenn leer
+ *  - Konsistenz-Daten aus der echten DB (Benutzer, Sitzungen, Firmendaten,
+ *    Einstellungen).
  */
 import { rm } from "node:fs/promises";
 import type { Db } from "../db/driver.js";
 import { nowIso } from "../db/driver.js";
 import { createSqliteDb } from "../db/sqlite.js";
 import { runMigrations, type Migration } from "../db/migrate.js";
-import { legeBenutzerAn } from "../auth/service.js";
+import { benutzerVonToken, legeBenutzerAn, type Benutzer } from "../auth/service.js";
 import { demoDbPfad } from "../pfade.js";
 
 export interface DemoStatus {
@@ -31,12 +46,23 @@ export interface DemoVerwaltung {
   deaktiviere(): Promise<DemoStatus>;
   zuruecksetzen(): Promise<DemoStatus>;
   /**
-   * Konto-gesteuerter Moduswechsel (Nutzer-Wunsch 31.12.2026): beim Anmelden
-   * mit dem Demo-Konto direkt in den Demo-Modus wechseln; ein normaler Account
-   * kehrt in die echte DB zurueck. So genuegt "ausloggen + als demo/demo
-   * anmelden" — kein vorgelagertes Settings-Umschalten.
+   * Konto-gesteuerter Moduswechsel: Demo-Konto => Demo-DB, alle anderen Konten
+   * => echte DB. Wird beim Login (vor der Validierung — das Demo-Konto existiert
+   * nur in der Demo-DB) und bei jeder Anfrage (Auth-Hook, Self-Heal) aufgerufen.
    */
   stelleAufKontoUm(name: string): Promise<DemoStatus>;
+  /** Aktuelles Ziel-DB (fuer den Login-Handler: Rueckweg bei fehlgeschlagenem Login). */
+  holeZiel(): Db;
+  /** Ziel-DB direkt setzen (Rueckweg bei fehlgeschlagenem Login). */
+  wechsle(ziel: Db): void;
+  /**
+   * Robuste Sitzung_Auflösung (bulletproof): zuerst das aktuelle Ziel, dann die
+   * andere DB. Nach erfolgreicher Auflösung wird das Ziel auf das Konto
+   * umgeschaltet — jede Anfrage heilt damit die DB selbst.
+   */
+  holeBenutzerVonToken(token: string): Promise<Benutzer | null>;
+  /** Demo-DB-Schliessen (Tests / Sauberes-Abschalten). */
+  schliessen(): Promise<void>;
 }
 
 const DEMO_NAME = "demo";
@@ -50,10 +76,22 @@ export function schaffeDemoVerwaltung(opts: {
 }): DemoVerwaltung {
   let demoDb: Db | null = null;
 
-  /** Demo-DB mit Trainee-Zugang + Beispieldaten + Konsistenz-Daten fuellen. */
-  async function seed(db: Db): Promise<void> {
+  /** Demo-DB holen oder anlegen (Migrationen idempotent; OHNE Seed). */
+  async function holeDemoDb(): Promise<Db> {
+    if (!demoDb) {
+      demoDb = createSqliteDb(demoDbPfad());
+      await runMigrations(demoDb, opts.migrationen);
+    }
+    return demoDb;
+  }
+
+  /**
+   * Identitaets-/Konsistenzdaten echt -> demo spiegeln (idempotent).
+   * Laeuft bei jedem echten Wechsel in die Demo-DB — so koennen alle echten
+   * Benutzer sich auch in der Demo anmelden und die Optik bleibt gleich.
+   */
+  async function syncKonsistenz(db: Db): Promise<void> {
     const real = opts.realDb;
-    // Benutzer + Sitzungen + Firmendaten + Einstellungen uebernehmen.
     const benutzer = await real.all<Record<string, unknown>>("SELECT * FROM benutzer");
     for (const b of benutzer) {
       await db.run(
@@ -85,12 +123,15 @@ export function schaffeDemoVerwaltung(opts: {
         [e.schluessel, e.wert, e.geaendert_am],
       );
     }
-    // Demo-Anmeldedaten (demo / demo).
+    // Demo-Konto existiert NUR in der Demo-DB (nicht in der echten Benutzerliste).
     const vorhanden = await db.one<{ id: number }>("SELECT id FROM benutzer WHERE name = ?", [DEMO_NAME]);
     if (!vorhanden) {
       await legeBenutzerAn(db, { name: DEMO_NAME, passwort: DEMO_PASSWORT, rolle: "ADMIN" });
     }
-    // Ein paar Beispieldaten, damit man sofort etwas tun kann.
+  }
+
+  /** Beispieldaten — nur wenn die Demo-DB leer ist (frisch zurueckgesetzt). */
+  async function seedBeispiele(db: Db): Promise<void> {
     const kunden = await db.one<{ n: number | string }>("SELECT COUNT(*) AS n FROM kunde");
     if (Number(kunden?.n ?? 0) === 0) {
       await db.run(
@@ -104,13 +145,6 @@ export function schaffeDemoVerwaltung(opts: {
     }
   }
 
-  async function demoAnlegen(): Promise<Db> {
-    const db = createSqliteDb(demoDbPfad());
-    await runMigrations(db, opts.migrationen);
-    await seed(db);
-    return db;
-  }
-
   async function dateiLoeschen(): Promise<void> {
     const pfad = demoDbPfad();
     await Promise.all([
@@ -120,32 +154,51 @@ export function schaffeDemoVerwaltung(opts: {
     ]);
   }
 
+  /** Wechsel in die Demo-DB: holen/anlegen + Konsistenz spiegeln + Beispiele. */
+  async function wechselZuDmo(): Promise<DemoStatus> {
+    const db = await holeDemoDb();
+    await syncKonsistenz(db);
+    await seedBeispiele(db);
+    opts.wechsle(db);
+    return { aktiv: true };
+  }
+
+  async function stelleAufKontoUmImpl(name: string): Promise<DemoStatus> {
+    const istDemo = name.trim().toLowerCase() === DEMO_NAME;
+    const aktiv = opts.holeZiel() !== opts.realDb;
+    if (istDemo && !aktiv) return wechselZuDmo();
+    if (!istDemo && aktiv) {
+      opts.wechsle(opts.realDb);
+      return { aktiv: false };
+    }
+    return { aktiv };
+  }
+
+  async function holeBenutzerVonTokenImpl(token: string): Promise<Benutzer | null> {
+    if (!token) return null;
+    // 1) Aktuelles Ziel.
+    let benutzer = await benutzerVonToken(opts.holeZiel(), token);
+    // 2) Andere DB — die Sitzung kann waehrenddessen in der anderen angelegt
+    //    worden sein (sonst faelschliches 401 und erzwungener Re-Login).
+    if (!benutzer) {
+      const andereDb = opts.holeZiel() === opts.realDb ? await holeDemoDb() : opts.realDb;
+      benutzer = await benutzerVonToken(andereDb, token);
+    }
+    // 3) Self-Heal: Ziel passt zum aufgelösten Konto.
+    if (benutzer) await stelleAufKontoUmImpl(benutzer.name);
+    return benutzer;
+  }
+
   return {
     status(): DemoStatus {
       return { aktiv: opts.holeZiel() !== opts.realDb };
     },
     async aktiviere(): Promise<DemoStatus> {
-      if (!demoDb) demoDb = await demoAnlegen();
-      opts.wechsle(demoDb);
-      return { aktiv: true };
+      return wechselZuDmo();
     },
     async deaktiviere(): Promise<DemoStatus> {
       opts.wechsle(opts.realDb);
       return { aktiv: false };
-    },
-    async stelleAufKontoUm(name: string): Promise<DemoStatus> {
-      const istDemo = name.trim().toLowerCase() === DEMO_NAME;
-      const aktiv = opts.holeZiel() !== opts.realDb;
-      if (istDemo && !aktiv) {
-        if (!demoDb) demoDb = await demoAnlegen();
-        opts.wechsle(demoDb);
-        return { aktiv: true };
-      }
-      if (!istDemo && aktiv) {
-        opts.wechsle(opts.realDb);
-        return { aktiv: false };
-      }
-      return { aktiv };
     },
     async zuruecksetzen(): Promise<DemoStatus> {
       const warAktiv = opts.holeZiel() !== opts.realDb;
@@ -154,11 +207,26 @@ export function schaffeDemoVerwaltung(opts: {
         demoDb = null;
       }
       await dateiLoeschen();
-      if (warAktiv) {
-        demoDb = await demoAnlegen();
-        opts.wechsle(demoDb);
+      if (warAktiv) return wechselZuDmo();
+      return { aktiv: false };
+    },
+    stelleAufKontoUm(name: string): Promise<DemoStatus> {
+      return stelleAufKontoUmImpl(name);
+    },
+    holeZiel(): Db {
+      return opts.holeZiel();
+    },
+    wechsle(ziel: Db): void {
+      opts.wechsle(ziel);
+    },
+    holeBenutzerVonToken(token: string): Promise<Benutzer | null> {
+      return holeBenutzerVonTokenImpl(token);
+    },
+    async schliessen(): Promise<void> {
+      if (demoDb) {
+        await demoDb.close().catch(() => {});
+        demoDb = null;
       }
-      return { aktiv: warAktiv };
     },
   };
 }
