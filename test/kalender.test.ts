@@ -98,6 +98,129 @@ describe("Modul Kalender", () => {
     expect(ohneTitel.statusCode).toBe(400);
   });
 
+  it("legt Termin mit kunde-Block an — Kunde entsteht automatisch (K-Nummer, Event, Audit)", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: {
+        kunde: {
+          vorname: "Sara",
+          nachname: "Säger",
+          strasse: "Feldweg",
+          hsnummer: "3",
+          plz: "12345",
+          ort: "Potsdam",
+          telefon: "+49 170 1234567",
+          email: "sara@example.de",
+        },
+        titel: "Schornsteinfeftung",
+        beginn: "2027-02-01T10:00",
+        ende: "2027-02-01T11:00",
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const body = res.json();
+    expect(typeof body.kundeId).toBe("number");
+    expect(body.kundeNeu).toBe(true);
+    expect(body.kundeNummer).toMatch(/^K-\d{4}$/);
+
+    // Der Kunde ist im Kundenmodul auffindbar — keine doppelte Eingabe noetig.
+    const gefunden = await app.inject({
+      method: "GET",
+      url: "/api/kunden?name=S%C3%A4ger",
+      headers: { cookie },
+    });
+    expect(gefunden.statusCode).toBe(200);
+    const liste = gefunden.json() as Array<{ id: number; nummer: string }>;
+    expect(liste).toHaveLength(1);
+    expect(liste[0]!.id).toBe(body.kundeId);
+    expect(liste[0]!.nummer).toBe(body.kundeNummer);
+
+    // Audit + Outbox: Kunde wurde ueber den Termin angelegt.
+    const audit = await db.all<{ aktion: string }>("SELECT aktion FROM audit_log");
+    expect(audit.some((e) => e.aktion === "KUNDEN_ANLEGEN")).toBe(true);
+    const outbox = await db.all<{ event_typ: string }>("SELECT event_typ FROM outbox");
+    expect(outbox.some((e) => e.event_typ === "KundeAngelegt")).toBe(true);
+  });
+
+  it("identische Kundendaten erneut — bestehender Kunde wird zugeordnet, kein Duplikat", async () => {
+    const kundeDaten = {
+      vorname: "Sara",
+      nachname: "Säger",
+      strasse: "Feldweg",
+      hsnummer: "3",
+      plz: "12345",
+      ort: "Potsdam",
+      telefon: "+49 170 1234567",
+    };
+    const erste = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: { kunde: kundeDaten, titel: "A", beginn: "2027-02-01T10:00", ende: "2027-02-01T11:00" },
+    });
+    expect(erste.statusCode).toBe(201);
+    expect((erste.json() as { kundeNeu: boolean }).kundeNeu).toBe(true);
+
+    // Gleiches Telefon in anderer Schreibweise (+49/0) => gleicher Kunde.
+    const zweite = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: {
+        kunde: { ...kundeDaten, telefon: "0170 1234567" },
+        titel: "B",
+        beginn: "2027-03-01T10:00",
+        ende: "2027-03-01T11:00",
+      },
+    });
+    expect(zweite.statusCode).toBe(201);
+    const zweiteBody = zweite.json() as { kundeId: number; kundeNeu: boolean };
+    expect(zweiteBody.kundeNeu).toBe(false);
+    expect(zweiteBody.kundeId).toBe((erste.json() as { kundeId: number }).kundeId);
+
+    const kunden = await app.inject({
+      method: "GET",
+      url: "/api/kunden?name=S%C3%A4ger",
+      headers: { cookie },
+    });
+    expect((kunden.json() as unknown[]).length).toBe(1);
+  });
+
+  it("ohne kundeId und ohne kunde => 400", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: { titel: "X", beginn: "2027-02-01T10:00", ende: "2027-02-01T11:00" },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("Termin auf anderen Kunden umbuchen (PUT mit kundeId)", async () => {
+    const zweiter = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { nachname: "Zweiter" },
+    });
+    expect(zweiter.statusCode).toBe(201);
+    const zweiterId = (zweiter.json() as { id: number }).id;
+
+    const id = await legeTerminAn({ kundeId, titel: "X", beginn: "2027-02-01T09:00", ende: "2027-02-01T10:00" });
+    const umbuchung = await app.inject({
+      method: "PUT",
+      url: `/api/termine/${id}`,
+      headers: { cookie },
+      payload: { kundeId: zweiterId, titel: "X" },
+    });
+    expect(umbuchung.statusCode).toBe(200);
+
+    const termin = await app.inject({ method: "GET", url: `/api/termine/${id}`, headers: { cookie } });
+    expect(termin.json().kunde_nachname).toBe("Zweiter");
+  });
+
   it("Zeitbereichs-Abfrage (von/bis) filtert korrekt", async () => {
     await legeTerminAn({ kundeId, titel: "Morgen", beginn: "2026-12-23T09:00", ende: "2026-12-23T10:00" });
     await legeTerminAn({ kundeId, titel: "Übermorgen", beginn: "2026-12-24T09:00", ende: "2026-12-24T10:00" });

@@ -1,4 +1,4 @@
-/** E-Mail — Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
+﻿/** E-Mail — Board nach Klassifikation, Detail-Ansicht, Antwort-Entwurf, Sendungen. */
 import { useEffect, useState } from "react";
 import {
   Ban,
@@ -193,7 +193,7 @@ export default function EmailView(_props: AnsichtProps) {
       <section className="rounded-2xl border border-line bg-surface shadow-card">
         <div className="flex items-center gap-3 px-4 py-3.5">
           <Inbox size={14} className="flex-none text-muted" />
-          <span className="min-w-0 flex-1 text-[12.5px] text-muted">
+          <span className="min-w-0 flex-1 text-sm text-muted">
             Eingehende Mails werden gefiltert: Kundenstamm-Absender zu den Kundenanfragen, Promo-Woerter zur Werbung, Betreff Rechnung/Buchhaltung/Avis oder Whitelist-Absender zur Buchhaltung, alles andere zu Sonstiges.
           </span>
           <Button variante="sekundaer" icon={RefreshCw} lade={syncLaeuft} onClick={synchronisieren}>
@@ -220,10 +220,10 @@ export default function EmailView(_props: AnsichtProps) {
                     type="button"
                     onClick={() => setOffenKategorien((o) => ({ ...o, [kat.wert]: !o[kat.wert] }))}
                     aria-expanded={offen}
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl px-4 py-3.5 text-left text-[15px] font-semibold tracking-tight os-spring hover:bg-surface-soft"
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl px-4 py-3.5 text-left text-base font-semibold tracking-tight os-spring hover:bg-surface-soft"
                   >
                     <kat.icon size={14} className="text-muted" /> {kat.titel}
-                    <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{liste.length}</span>
+                    <span className="rounded-full bg-surface-soft px-2 py-0.5 text-2xs text-muted">{liste.length}</span>
                     {offen ? (
                       <ChevronUp size={16} className="ml-auto text-muted" />
                     ) : (
@@ -243,7 +243,7 @@ export default function EmailView(_props: AnsichtProps) {
                 {offen && (
                   <div className="max-h-64 overflow-y-auto px-4 pb-3">
                     {liste.length === 0 ? (
-                      <p className="py-2 text-[13px] text-muted">
+                      <p className="py-2 text-sm text-muted">
                         {kat.wert === "SONSTIGES"
                           ? "Nichts Unsortiertes — jede Mail ist durch einen Filter gegangen."
                           : "Leer."}
@@ -253,19 +253,19 @@ export default function EmailView(_props: AnsichtProps) {
                         {liste.map((m) => (
                           <li
                             key={m.id}
-                            className={cx("flex items-center gap-3 py-2 text-[12.5px]", m.gesperrt === 1 && "opacity-60")}
+                            className={cx("flex items-center gap-3 py-2 text-sm", m.gesperrt === 1 && "opacity-60")}
                           >
                             <button onClick={() => setDetailId(m.id)} className="min-w-0 flex-1 truncate text-left">
                               <span className="font-medium">{m.betreff || "(ohne Betreff)"}</span>
                               <span className="text-muted"> · von {m.von} · {datum(m.empfangen_am)}</span>
                             </button>
                             {m.erledigt === 1 && (
-                              <span className="flex-none rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-300">
+                              <span className="flex-none rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">
                                 Erledigt
                               </span>
                             )}
                             {m.gesperrt === 1 && (
-                              <span className="flex-none rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+                              <span className="flex-none rounded-full bg-surface px-2 py-0.5 text-2xs font-semibold text-muted">
                                 Gesperrt
                               </span>
                             )}
@@ -304,10 +304,10 @@ export default function EmailView(_props: AnsichtProps) {
           type="button"
           onClick={() => setSendungenOffen((o) => !o)}
           aria-expanded={sendungenOffen}
-          className="flex w-full items-center gap-2 px-4 py-3.5 text-left text-[15px] font-semibold tracking-tight os-spring hover:bg-surface-soft rounded-2xl"
+          className="flex w-full items-center gap-2 px-4 py-3.5 text-left text-base font-semibold tracking-tight os-spring hover:bg-surface-soft rounded-2xl"
         >
           <Send size={14} className="text-accent" /> Sendungen
-          <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">{sendungen.length}</span>
+          <span className="rounded-full bg-surface-soft px-2 py-0.5 text-2xs text-muted">{sendungen.length}</span>
           {sendungenOffen ? (
             <ChevronUp size={16} className="ml-auto text-muted" />
           ) : (
@@ -317,11 +317,11 @@ export default function EmailView(_props: AnsichtProps) {
         {sendungenOffen && (
         <div className="max-h-64 overflow-y-auto p-4 pt-1">
           {sendungen.length === 0 ? (
-            <p className="text-[13px] text-muted">Keine Sendungen.</p>
+            <p className="text-sm text-muted">Keine Sendungen.</p>
           ) : (
             <ul className="divide-y divide-line">
               {sendungen.map((s) => (
-                <li key={s.id} className="flex items-center gap-3 py-2 text-[12.5px]">
+                <li key={s.id} className="flex items-center gap-3 py-2 text-sm">
                   <span className="min-w-0 flex-1 truncate">
                     <span className="font-medium">{s.betreff}</span>
                     <span className="text-muted"> · an {s.an}</span>
@@ -461,26 +461,26 @@ function MailDetail({
         <div className="flex flex-col gap-4">
           <div className="rounded-xl border border-line bg-surface-soft p-4">
             <div className="flex items-center gap-2">
-              <p className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-tight">
+              <p className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight">
                 {String(detail.betreff) || "(ohne Betreff)"}
               </p>
               {Number(detail.erledigt) === 1 && (
-                <span className="flex-none rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-300">
+                <span className="flex-none rounded-full bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">
                   Erledigt
                 </span>
               )}
             </div>
-            <p className="mt-1.5 text-[12.5px] text-muted">Von: {String(detail.von)}</p>
-            <p className="text-[12.5px] text-muted">Empfangen: {datum(String(detail.empfangen_am))}</p>
+            <p className="mt-1.5 text-sm text-muted">Von: {String(detail.von)}</p>
+            <p className="text-sm text-muted">Empfangen: {datum(String(detail.empfangen_am))}</p>
           </div>
-          <pre className="max-h-[45vh] min-h-40 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 text-[13.5px] leading-relaxed">
+          <pre className="max-h-[45vh] min-h-40 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 text-sm leading-relaxed">
             {String(detail.body_text ?? "(kein Text)")}
           </pre>
           <div className="flex items-center gap-3">
             <Button icon={Mail} onClick={() => onAntworten(id)}>
               Antworten
             </Button>
-            <span className="text-[11.5px] text-muted">
+            <span className="text-xs text-muted">
               Legt einen editierbaren Antwort-Entwurf an und oeffnet ihn zum Pruefen und Senden.
             </span>
           </div>

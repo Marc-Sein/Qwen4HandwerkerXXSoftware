@@ -1,4 +1,4 @@
-/** Buchhaltung — Bank-Direktanbindung (FinTS), Drag&Drop-CSV-Import, Vorschläge bestätigen, manuelle Zuordnung. */
+﻿/** Buchhaltung — Bank-Direktanbindung (FinTS), Drag&Drop-CSV-Import, Vorschläge bestätigen, manuelle Zuordnung. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, FileUp, Landmark, Link2, UploadCloud } from "lucide-react";
 import { api } from "../api";
@@ -174,7 +174,7 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
     <div className="flex flex-col gap-4">
       {/* Bank-Direktanbindung (FinTS) */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="flex items-center gap-2 px-4 pt-4 text-[15px] font-semibold tracking-tight">
+        <h2 className="flex items-center gap-2 px-4 pt-4 text-base font-semibold tracking-tight">
           <Landmark size={15} className="text-accent" /> Bank (Direktanbindung)
         </h2>
         <div className="flex flex-wrap items-center gap-3 p-4 pt-3">
@@ -182,7 +182,7 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
             <Skeleton anzahl={1} hoehe="h-8" />
           ) : bankStatus.konfiguriert ? (
             <>
-              <p className="min-w-0 flex-1 text-[12.5px] text-muted">
+              <p className="min-w-0 flex-1 text-sm text-muted">
                 FinTS-Zugang hinterlegt ({bankStatus.host}) — „Umsätze abrufen" holt die letzten 30 Tage und ordnet sie automatisch vor.
               </p>
               <Button icon={Landmark} lade={bankImportLaeuft} onClick={() => void bankImportieren()}>
@@ -190,7 +190,7 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
               </Button>
             </>
           ) : (
-            <p className="min-w-0 flex-1 text-[12.5px] text-muted">
+            <p className="min-w-0 flex-1 text-sm text-muted">
               {bankStatus.hinweis ?? "Keine Bank konfiguriert."}
             </p>
           )}
@@ -216,8 +216,8 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
         )}
       >
         <UploadCloud size={26} className="text-accent" />
-        <p className="text-[14px] font-semibold">Kontoauszug hierher ziehen</p>
-        <p className="text-[12.5px] text-muted">CSV mit Datum, Empfänger, Zweck und Betrag — Spaltennamen werden erkannt.</p>
+        <p className="text-sm font-semibold">Kontoauszug hierher ziehen</p>
+        <p className="text-sm text-muted">CSV mit Datum, Empfänger, Zweck und Betrag — Spaltennamen werden erkannt.</p>
         <input
           ref={dateiFeld}
           type="file"
@@ -236,9 +236,9 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
 
       {/* E-Rechnungs-Empfang (ZUGFeRD/Factur-X) */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">E-Rechnungen</h2>
+        <h2 className="px-4 pt-4 text-base font-semibold tracking-tight">E-Rechnungen</h2>
         <div className="flex flex-wrap items-center gap-3 p-4 pt-3">
-          <p className="min-w-0 flex-1 text-[12.5px] text-muted">
+          <p className="min-w-0 flex-1 text-sm text-muted">
             ZUGFeRD/Factur-X (XML oder PDF) importieren — das Original bleibt unverändert (GoBD),
             erkannte Felder sind Vorschläge.
           </p>
@@ -265,21 +265,21 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
         </div>
         <div className="px-4 pb-4">
           {eingangsrechnungen.length === 0 ? (
-            <p className="text-[13px] text-muted">Noch keine Eingangsbelege erkannt.</p>
+            <p className="text-sm text-muted">Noch keine Eingangsbelege erkannt.</p>
           ) : (
             <ul className="divide-y divide-line">
               {eingangsrechnungen.map((er) => (
                 <li key={er.id} className="flex flex-wrap items-center gap-3 py-2.5">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">
+                    <span className="block truncate text-sm font-medium">
                       {er.lieferant || "—"} · {er.nummer || "—"}
                     </span>
-                    <span className="block text-[11.5px] text-muted">
+                    <span className="block text-xs text-muted">
                       {datum(er.datum)} · {er.original_dateiname ?? "—"} · {er.format} via {er.quelle}
                     </span>
                   </span>
                   <StatusPill status={er.status} />
-                  <span className="w-24 flex-none text-right tabular-nums text-[13px]">{money(Number(er.brutto))}</span>
+                  <span className="w-24 flex-none text-right tabular-nums text-sm">{money(Number(er.brutto))}</span>
                 </li>
               ))}
             </ul>
@@ -289,9 +289,9 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
 
       {/* Teilzahlung verteilen */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">Teilzahlung verteilen</h2>
+        <h2 className="px-4 pt-4 text-base font-semibold tracking-tight">Teilzahlung verteilen</h2>
         <div className="p-4 pt-3 space-y-3">
-          <label className="block text-[13px] text-muted">Zahlung
+          <label className="block text-sm text-muted">Zahlung
             <select className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" value={verteilenZahlungId ?? ""} onChange={(e) => setVerteilenZahlungId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">— wählen —</option>
               {zahlungen.map((z) => <option key={z.id} value={z.id}>{datum(z.buchungsdatum)} · {z.zweck || z.empfaenger} · {money(z.betrag)}</option>)}
@@ -299,9 +299,9 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
           </label>
           {verteilenZahlungId && (
             <>
-              <p className="text-[12px] text-muted">Beträge je offene Rechnung eintragen — Summe darf den Zahlungsrest nicht überschreiten. Offener Rest je Rechnung wird im Backend geprüft.</p>
+              <p className="text-xs text-muted">Beträge je offene Rechnung eintragen — Summe darf den Zahlungsrest nicht überschreiten. Offener Rest je Rechnung wird im Backend geprüft.</p>
               {offeneRechnungen.map((r) => (
-                <label key={r.id} className="flex flex-wrap items-center gap-2 text-[13px]">
+                <label key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{r.nummer}</span>
                   <span className="text-muted">{r.kunde_nachname}, {r.kunde_vorname}</span>
                   <input className="ml-auto w-32 rounded-lg border border-line bg-surface px-3 py-2 text-right tabular-nums" placeholder="0,00" value={verteilenBetraege[r.id] ?? ""} onChange={(e) => setVerteilenBetraege((m) => ({ ...m, [r.id]: e.target.value }))} />
@@ -320,22 +320,22 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
 
       {/* Vorschläge & Bestätigungen */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">Zuordnungen & Vorschläge</h2>
+        <h2 className="px-4 pt-4 text-base font-semibold tracking-tight">Zuordnungen & Vorschläge</h2>
         <div className="p-4 pt-3">
           {laden ? (
             <Skeleton anzahl={2} hoehe="h-12" />
           ) : zuordnungen.length === 0 ? (
-            <p className="text-[13px] text-muted">Noch keine Zuordnungen.</p>
+            <p className="text-sm text-muted">Noch keine Zuordnungen.</p>
           ) : (
             <ul className="divide-y divide-line">
               {zuordnungen.map((z) => (
                 <li key={z.id} className="flex flex-wrap items-center gap-3 py-2.5">
-                  <span className="w-28 flex-none font-semibold text-[13px]">{z.rechnung_nummer ?? "—"}</span>
-                  <span className="min-w-0 flex-1 text-[12.5px] text-muted">
+                  <span className="w-28 flex-none font-semibold text-sm">{z.rechnung_nummer ?? "—"}</span>
+                  <span className="min-w-0 flex-1 text-sm text-muted">
                     {datum(z.buchungsdatum)} · {z.empfaenger || "—"} · {z.zweck || "—"}
                   </span>
                   <StatusPill status={z.bestaetigt === 1 ? "BESTAETIGT" : "VORGESCHLAGEN"} />
-                  <span className="text-[12px] text-muted">{zuordnungArtLabel(z.art)}</span>
+                  <span className="text-xs text-muted">{zuordnungArtLabel(z.art)}</span>
                   <span className="w-24 flex-none text-right tabular-nums">{money(z.betrag)}</span>
                   {admin && z.bestaetigt !== 1 && (
                     <Button
@@ -388,16 +388,16 @@ function ManuelleZuordnung({
 
   return (
     <section className="rounded-2xl border border-line bg-surface shadow-card">
-      <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">Offene Buchungen — manuell zuordnen</h2>
+      <h2 className="px-4 pt-4 text-base font-semibold tracking-tight">Offene Buchungen — manuell zuordnen</h2>
       <div className="p-4 pt-3">
         {zahlungen.length === 0 ? (
-          <p className="text-[13px] text-muted">Alle Eingänge sind zugeordnet.</p>
+          <p className="text-sm text-muted">Alle Eingänge sind zugeordnet.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {zahlungen.map((z) => (
               <li key={z.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-soft p-2.5">
-                <span className="w-24 flex-none text-[12.5px] tabular-nums">{datum(z.buchungsdatum)}</span>
-                <span className="min-w-0 flex-1 text-[12.5px]">
+                <span className="w-24 flex-none text-sm tabular-nums">{datum(z.buchungsdatum)}</span>
+                <span className="min-w-0 flex-1 text-sm">
                   <span className="font-medium">{z.empfaenger || "Unbekannt"}</span>
                   <span className="text-muted"> · {z.zweck || "—"}</span>
                 </span>
@@ -405,7 +405,7 @@ function ManuelleZuordnung({
                 {admin && (
                   <>
                     <select
-                      className={cx(eingabeKlasse, "h-8 w-44 text-[12.5px]")}
+                      className={cx(eingabeKlasse, "h-8 w-44 text-sm")}
                       value={wahl[z.id]?.rechnungId ?? ""}
                       onChange={(e) => setWahl((w) => ({ ...w, [z.id]: { ...w[z.id], rechnungId: e.target.value } }))}
                     >

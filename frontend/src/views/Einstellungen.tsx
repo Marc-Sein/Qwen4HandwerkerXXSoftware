@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Einstellungen — Akkordeon-Liste: alle Bereiche sind standardmaessig
  * eingeklappt und werden per Klick aufgeklappt.
  * EINE Wahrheit (v1.3.0): alle Werte liegen in der Datenbank, .env ist nur
@@ -23,7 +23,7 @@ import {
 import type { AnsichtProps } from "./types";
 
 const downloadLinkKlasse =
-  "rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium";
+  "rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-sm font-medium";
 
 interface Firma {
   name: string;
@@ -240,7 +240,7 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
       <Abschnitt titel="Darstellung" untertitel="Darstellungsdichte und Demo-Modus">
         <div className="flex flex-col gap-4">
           <div>
-            <p className="text-[12.5px] text-muted">Darstellungsdichte — gilt für dieses Gerät.</p>
+            <p className="text-sm text-muted">Darstellungsdichte — gilt für dieses Gerät.</p>
             <div className="mt-2">
               <DichteKontrolle />
             </div>
@@ -277,7 +277,7 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
       {/* Druck & NAS */}
       <Abschnitt titel="Drucker & NAS" untertitel="Netzwerkdrucker, alle Ordner, CalDAV, Backups">
         {ordnerPfade && (
-          <div className="mb-3 rounded-xl border border-line bg-surface-soft px-3 py-2 text-[12px] text-muted">
+          <div className="mb-3 rounded-xl border border-line bg-surface-soft px-3 py-2 text-xs text-muted">
             <p className="mb-1 font-medium text-ink-soft">Alle Ordner liegen unter der Daten-Wurzel — ein Ordner, alles drin:</p>
             <p className="break-all">Wurzel: <span className="text-ink-soft">{ordnerPfade.wurzel}</span></p>
             <p className="break-all">Backups: {ordnerPfade.backups} · Rechnungen: {ordnerPfade.rechnungen} · Drucke: {ordnerPfade.drucksachen}</p>
@@ -461,7 +461,7 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
           <a href="/api/export/datev" className={downloadLinkKlasse}>DATEV-CSV</a>
           <a href="/api/export/euer" className={downloadLinkKlasse}>EÜR-CSV</a>
         </div>
-        <p className="mt-2 text-[12px] text-muted">
+        <p className="mt-2 text-xs text-muted">
           Steuer-CSV: USt-Zusammenfassung + Rechnungsdetail. DATEV-CSV: Buchungssätze mit
           Kontenzuordnung — in DATEV einmalig als Importvorlage zuordnen. EÜR-CSV:
           Einnahmen/Ausgaben je Monat nach Zu-/Ausfluss-Prinzip aus den importierten
@@ -485,7 +485,7 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
       </Abschnitt>
 
       {/* KI */}
-      <Abschnitt titel="QWen4" untertitel="KI-Provider, Modell, Base-URL und API-Key">
+      <Abschnitt titel="Qwen4" untertitel="KI-Provider, Modell, Base-URL und API-Key">
         <KiForm
           admin={admin}
           laeuft={speichernLaeuft}
@@ -513,7 +513,7 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
           }}
         />
         <div className="mt-4 flex items-center gap-2">
-          <h3 className="flex-1 text-[13px] font-semibold">Aktuelle Hinweise</h3>
+          <h3 className="flex-1 text-sm font-semibold">Aktuelle Hinweise</h3>
           {admin && (
             <Button
               klein
@@ -539,13 +539,13 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
         </div>
         <div className="mt-2 flex flex-col gap-2">
           {hListe.length === 0 ? (
-            <p className="rounded-xl bg-success-soft px-3 py-2 text-[12.5px] text-success">Keine Hinweise — alles im grünen Bereich.</p>
+            <p className="rounded-xl bg-success-soft px-3 py-2 text-sm text-success">Keine Hinweise — alles im grünen Bereich.</p>
           ) : (
             hListe.map((h) => (
               <div
                 key={h.code}
                 className={cx(
-                  "rounded-xl border px-3 py-2 text-[12.5px]",
+                  "rounded-xl border px-3 py-2 text-sm",
                   h.dringlichkeit === "HOCH"
                     ? "border-danger/40 bg-danger-soft text-danger"
                     : h.dringlichkeit === "MITTEL"
@@ -566,43 +566,43 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
           <Skeleton anzahl={2} hoehe="h-12" />
         ) : elster ? (
           <>
-            <dl className="grid grid-cols-1 gap-2 text-[13px] sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
               <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
-                <dt className="text-[11px] text-muted">Systemart</dt>
+                <dt className="text-2xs text-muted">Systemart</dt>
                 <dd className="text-ink">{elster.systemart}</dd>
               </div>
               <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
-                <dt className="text-[11px] text-muted">Anzahl Systeme</dt>
+                <dt className="text-2xs text-muted">Anzahl Systeme</dt>
                 <dd className="text-ink tabular-nums">{elster.anzahlSysteme}</dd>
               </div>
               <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
-                <dt className="text-[11px] text-muted">Kassen-Seriennummer</dt>
+                <dt className="text-2xs text-muted">Kassen-Seriennummer</dt>
                 <dd className="text-ink">{elster.kassenSeriennummer}</dd>
               </div>
               <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
-                <dt className="text-[11px] text-muted">TSE</dt>
+                <dt className="text-2xs text-muted">TSE</dt>
                 <dd className="text-ink">
                   {elster.tseAnbieter}
                   {elster.tseZertifiziert ? " (zertifiziert)" : " (nicht zertifiziert)"}
                 </dd>
               </div>
               <div className="rounded-xl border border-line bg-surface-soft px-3 py-2 sm:col-span-2">
-                <dt className="text-[11px] text-muted">TSE-Seriennummer</dt>
+                <dt className="text-2xs text-muted">TSE-Seriennummer</dt>
                 <dd className="text-ink">{elster.tseSeriennummer}</dd>
               </div>
               <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
-                <dt className="text-[11px] text-muted">Anschaffung</dt>
+                <dt className="text-2xs text-muted">Anschaffung</dt>
                 <dd className="text-ink">{elster.anschaffungDatum}</dd>
               </div>
               <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
-                <dt className="text-[11px] text-muted">Außerbetriebnahme</dt>
+                <dt className="text-2xs text-muted">Außerbetriebnahme</dt>
                 <dd className="text-ink">{elster.ausserbetriebnahmeDatum}</dd>
               </div>
             </dl>
-            <p className="mt-3 text-[12px] text-muted">{elster.hinweis}</p>
+            <p className="mt-3 text-xs text-muted">{elster.hinweis}</p>
           </>
         ) : (
-          <p className="text-[13px] text-muted">Keine Meldedaten vorhanden.</p>
+          <p className="text-sm text-muted">Keine Meldedaten vorhanden.</p>
         )}
       </Dialog>
 
@@ -611,10 +611,10 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
         {ausfallLade ? (
           <Skeleton anzahl={2} hoehe="h-12" />
         ) : ausfallZeiträume.length === 0 ? (
-          <p className="text-[13px] text-muted">Keine Ausfall-Zeiträume dokumentiert.</p>
+          <p className="text-sm text-muted">Keine Ausfall-Zeiträume dokumentiert.</p>
         ) : (
           <>
-            <p className="text-[13px] text-muted">
+            <p className="text-sm text-muted">
               Zeiträume, in denen die TSE nicht erreichbar war — dokumentiert nach BMF-Vorgaben
               (GoBD: kein Löschen).
             </p>
@@ -622,13 +622,13 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
               {ausfallZeiträume.map((z) => (
                 <li key={z.id} className="rounded-xl border border-line bg-surface-soft px-3 py-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] text-ink tabular-nums">
+                    <span className="text-sm text-ink tabular-nums">
                       {datum(z.ausfallBeginn)} {zeit(z.ausfallBeginn)}
                       {z.offen ? " — laufend" : ` bis ${datum(z.ausfallEnde)} ${zeit(z.ausfallEnde)}`}
                     </span>
                     <StatusPill status={z.offen ? "OFFEN" : "ABGESCHLOSSEN"} />
                   </div>
-                  <p className="mt-1 text-[12px] text-muted">
+                  <p className="mt-1 text-xs text-muted">
                     {z.anzahlBetroffeneVorgaenge} betroffene Vorgänge
                     {z.meldung ? ` — ${z.meldung}` : ""}
                   </p>
@@ -667,12 +667,12 @@ function Abschnitt({
           aria-hidden
         />
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold tracking-tight text-ink">{titel}</span>
-          {untertitel && <span className="block truncate text-[11.5px] text-muted">{untertitel}</span>}
+          <span className="block text-sm font-semibold tracking-tight text-ink">{titel}</span>
+          {untertitel && <span className="block truncate text-xs text-muted">{untertitel}</span>}
         </span>
         <span
           className={cx(
-            "rounded-full px-2 py-0.5 text-[10.5px] font-medium",
+            "rounded-full px-2 py-0.5 text-2xs font-medium",
             offen ? "bg-accent-soft text-accent-ink" : "bg-surface-soft text-muted",
           )}
         >
@@ -715,7 +715,7 @@ function FirmaForm({
 
   return (
     <form
-      className="grid grid-cols-2 gap-3"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
         onSpeichern({ ...felder, kleinunternehmer: felder.kleinunternehmer === "1" }, "Firmendaten gespeichert.");
@@ -754,7 +754,7 @@ function FirmaForm({
             <option value="klein">Kleinunternehmer (§ 19 UStG) — Rechnungen ohne USt</option>
           </select>
         </Feld>
-        <p className="mt-1 text-[12px] text-muted">
+        <p className="mt-1 text-xs text-muted">
           Umsatzsteuerpflichtig: USt-Satz 0 ist gesperrt. Kleinunternehmer: alle Positionen werden automatisch auf 0 % gesetzt.
         </p>
       </div>
@@ -762,7 +762,7 @@ function FirmaForm({
         {admin ? (
           <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button>
         ) : (
-          <span className="text-[12px] text-muted">Nur Admin kann ändern.</span>
+          <span className="text-xs text-muted">Nur Admin kann ändern.</span>
         )}
       </div>
     </form>
@@ -774,11 +774,11 @@ function MitarbeiterListe({ admin }: { admin: boolean }) {
   const laden = () => api<Array<{ id: number; name: string; rolle: string; fachrolle: string; aktiv: number }>>("/api/auth/benutzer").then(setListe).catch(() => {});
   useEffect(() => { laden(); }, []);
   return (
-    <ul className="divide-y divide-border">
+    <ul className="divide-y divide-line">
       {liste.map((b) => (
         <li key={b.id} className="flex flex-wrap items-center gap-2 py-2">
           <span className="font-medium">{b.name}</span>
-          <span className="text-[12px] text-muted">{b.rolle} · {b.aktiv ? "aktiv" : "inaktiv"}</span>
+          <span className="text-xs text-muted">{b.rolle} · {b.aktiv ? "aktiv" : "inaktiv"}</span>
           <select className={eingabeKlasse} disabled={!admin} value={b.fachrolle} aria-label={`Fachrolle von ${b.name}`} onChange={async (e) => { try { await api(`/api/auth/benutzer/${b.id}/fachrolle`, "PUT", { fachrolle: e.target.value }); laden(); } catch { /* toast handled globally */ } }}>
             <option value="BUERO">Büro / Verkauf</option>
             <option value="AUSSENDIENST">Außendienst / Techniker</option>
@@ -967,7 +967,7 @@ function BulkForm({
 
   return (
     <form
-      className="grid grid-cols-2 gap-3"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
         const f = pruefen();
@@ -1000,11 +1000,11 @@ function BulkForm({
         </Feld>
       )}
       <div className="col-span-2 flex items-end justify-end gap-2">
-        {hinweis ? <p className="flex-1 text-[11.5px] text-muted">{hinweis}</p> : <span className="flex-1" />}
+        {hinweis ? <p className="flex-1 text-xs text-muted">{hinweis}</p> : <span className="flex-1" />}
         {admin ? (
           <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button>
         ) : (
-          <span className="text-[12px] text-muted">Nur Admin kann ändern.</span>
+          <span className="text-xs text-muted">Nur Admin kann ändern.</span>
         )}
       </div>
     </form>
@@ -1035,7 +1035,7 @@ function KiForm({
   );
   return (
     <form
-      className="grid grid-cols-2 gap-3"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
         onSpeichern(felder);
@@ -1061,8 +1061,8 @@ function KiForm({
         </Feld>
       </div>
       <div className="col-span-2 flex items-end justify-end gap-2">
-        <p className="flex-1 text-[11.5px] text-muted">Alle Werte liegen in der Datenbank (EINE Wahrheit).</p>
-        {admin ? <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button> : <span className="text-[12px] text-muted">Nur Admin kann ändern.</span>}
+        <p className="flex-1 text-xs text-muted">Alle Werte liegen in der Datenbank (EINE Wahrheit).</p>
+        {admin ? <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button> : <span className="text-xs text-muted">Nur Admin kann ändern.</span>}
       </div>
     </form>
   );
@@ -1072,7 +1072,7 @@ function DichteKontrolle() {
   const [dichte, setDichte] = useState<string>(() => document.documentElement.getAttribute("data-density") === "kompakt" ? "kompakt" : "normal");
   return (
     <div className="flex items-center gap-3">
-      <span className="flex-1 text-[13px]">Darstellungsdichte</span>
+      <span className="flex-1 text-sm">Darstellungsdichte</span>
       <Segmented
         wert={dichte}
         ariaLabel="Darstellungsdichte"
@@ -1139,8 +1139,8 @@ function DemoKontrolle({
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium">Demo-Modus</p>
-          <p className="mt-0.5 text-[11.5px] text-muted">
+          <p className="text-sm font-medium">Demo-Modus</p>
+          <p className="mt-0.5 text-xs text-muted">
             Alles funktioniert — aber es wird nichts Echtes gespeichert (getrennte Demo-Datenbank).
             Die Anmeldung <b>demo</b>&thinsp;/&thinsp;<b>demo</b> wechselt automatisch hinein; ein normaler
             Account kehrt zur echten DB zurueck. Der Schalter ist nur fuer manuelles Umschalten.
@@ -1150,7 +1150,7 @@ function DemoKontrolle({
       </div>
       {demoModus && (
         <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5">
-          <p className="text-[12.5px] text-accent-ink">
+          <p className="text-sm text-accent-ink">
             <b>Anmeldung:</b> Name <b>demo</b> · Passwort <b>demo</b>. Damit kann geübt und ausprobiert
             werden, ohne die echten Daten zu berühren.
           </p>
@@ -1162,7 +1162,7 @@ function DemoKontrolle({
         </div>
       )}
       {!admin && (
-        <p className="text-[11.5px] text-muted">Nur Admin kann den Demo-Modus umschalten.</p>
+        <p className="text-xs text-muted">Nur Admin kann den Demo-Modus umschalten.</p>
       )}
     </div>
   );

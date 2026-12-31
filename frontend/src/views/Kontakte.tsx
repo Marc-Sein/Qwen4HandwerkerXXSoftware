@@ -1,4 +1,4 @@
-/** Kontakte (AUSBAU-PLAN Phase 2) — Geschaeftskontakte-Kartei im
+﻿/** Kontakte (AUSBAU-PLAN Phase 2) — Geschaeftskontakte-Kartei im
  *  Visitenkarten-Stil: Vertreter, Industrie-Ansprechpartner,
  *  Transportunternehmen, Kollegen. Bewusst getrennt vom Kundenstamm.
  *  Manuelle Anlage per Eingabefeldern, Foto per Handy-Kamera (Upload als
@@ -184,8 +184,8 @@ export default function Kontakte(_props: AnsichtProps) {
   return (
     <div className="flex flex-col gap-3">
       <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-        <h2 className="text-[15px] font-semibold tracking-tight">Kontakte</h2>
-        <p className="mt-1 max-w-xl text-[12.5px] text-muted">
+        <h2 className="text-base font-semibold tracking-tight">Kontakte</h2>
+        <p className="mt-1 max-w-xl text-sm text-muted">
           Geschaeftskontakte — Vertreter, Industrie-Ansprechpartner,
           Transportunternehmen, Kollegen. Eigene Kartei, bewusst getrennt vom
           Kundenstamm. Foto per Handy-Kamera haengen, Werte per Eingabefeld
@@ -310,10 +310,10 @@ export default function Kontakte(_props: AnsichtProps) {
                   className="min-w-0 flex-1 text-left"
                   onClick={() => setFormular(k)}
                 >
-                  <span className="block truncate text-[13px] font-semibold">
+                  <span className="block truncate text-sm font-semibold">
                     {k.firma || k.person || "—"}
                   </span>
-                  <span className="block truncate text-[11.5px] text-muted">
+                  <span className="block truncate text-xs text-muted">
                     {[k.person, k.telefon, k.ort].filter(Boolean).join(" · ")}
                   </span>
                 </button>

@@ -1,4 +1,4 @@
-/** Dashboard — Morgenscockpit: heute, Geld, Überfälliges, offene Buchungen. */
+﻿/** Dashboard — Morgenscockpit: heute, Geld, Überfälliges, offene Buchungen. */
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
@@ -99,7 +99,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
         aktionen={
           <button
             onClick={() => navigate("termine", { tag: heuteLokal() })}
-            className="flex items-center gap-1 text-[12.5px] font-medium text-accent hover:underline"
+            className="flex items-center gap-1 text-sm font-medium text-accent hover:underline"
           >
             Im Kalender öffnen <ArrowUpRight size={13} />
           </button>
@@ -113,12 +113,12 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
           <div className="flex flex-col gap-2">
             {faelligeNotizen.length > 0 && (
               <div className="flex flex-col gap-1 rounded-lg border border-line bg-surface-soft px-3 py-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Notizen faellig</span>
+                <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Notizen faellig</span>
                 {faelligeNotizen.map((n) => (
                   <button
                     key={n.id}
                     type="button"
-                    className="truncate text-left text-[13px] hover:underline"
+                    className="truncate text-left text-sm hover:underline"
                     onClick={() => navigate("notizen")}
                   >
                     {n.text}
@@ -131,13 +131,13 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
             {heuteTermine.map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-2.5">
                 <AmpelDot farbe={t.farbe} />
-                <span className="w-12 flex-none text-[13px] font-semibold tabular-nums">{zeit(t.beginn)}</span>
+                <span className="w-12 flex-none text-sm font-semibold tabular-nums">{zeit(t.beginn)}</span>
                 <button
                   className="min-w-0 flex-1 text-left"
                   onClick={() => navigate("termine", { tag: String(t.beginn).slice(0, 10) })}
                 >
-                  <span className="block truncate text-[13.5px] font-medium text-ink">{t.titel}</span>
-                  <span className="block truncate text-[12px] text-muted">
+                  <span className="block truncate text-sm font-medium text-ink">{t.titel}</span>
+                  <span className="block truncate text-xs text-muted">
                     {t.kunde_vorname} {t.kunde_nachname} · {ampelLabel(t.farbe)}
                   </span>
                 </button>
@@ -152,7 +152,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
                         toast(err instanceof Error ? err.message : "Fehler", true);
                       }
                     }}
-                    className="rounded-lg border border-line bg-surface-soft px-2.5 py-1 text-[12px] font-medium hover:bg-bg-soft"
+                    className="rounded-lg border border-line bg-surface-soft px-2.5 py-1 text-xs font-medium hover:bg-bg-soft"
                   >
                     Erledigt
                   </button>
@@ -238,9 +238,9 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
                   onClick={() => navigate("mahnwesen", { fokus: String(r.id) })}
                   className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-surface-soft rounded-xl px-2"
                 >
-                  <span className="w-28 flex-none font-semibold text-[13px]">{r.nummer ?? "—"}</span>
-                  <span className="min-w-0 flex-1 truncate text-[13px]">{r.kunde}</span>
-                  <span className="flex-none text-[12px] text-danger">
+                  <span className="w-28 flex-none font-semibold text-sm">{r.nummer ?? "—"}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm">{r.kunde}</span>
+                  <span className="flex-none text-xs text-danger">
                     {ueberfaelligText(r.tageUeberfaellig)} · fällig {datum(r.faellig)}
                   </span>
                   <span className="w-24 flex-none text-right font-semibold tabular-nums">{money(r.offen)}</span>
@@ -257,14 +257,14 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
           {!daten ? (
             <Skeleton anzahl={1} hoehe="h-16" />
           ) : daten.faelligBald.length === 0 ? (
-            <p className="py-3 text-[13px] text-muted">Nichts fällig in den nächsten 14 Tagen.</p>
+            <p className="py-3 text-sm text-muted">Nichts fällig in den nächsten 14 Tagen.</p>
           ) : (
             <ul className="divide-y divide-line">
               {daten.faelligBald.map((r) => (
                 <li key={r.id} className="flex items-center gap-3 py-2.5">
-                  <span className="w-28 flex-none font-semibold text-[13px]">{r.nummer ?? "—"}</span>
-                  <span className="min-w-0 flex-1 truncate text-[13px]">{r.kunde}</span>
-                  <span className="flex-none text-[12px] text-muted">
+                  <span className="w-28 flex-none font-semibold text-sm">{r.nummer ?? "—"}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm">{r.kunde}</span>
+                  <span className="flex-none text-xs text-muted">
                     fällig {datum(r.faellig)} ({ueberfaelligText(r.tageBisFaellig)})
                   </span>
                   <span className="w-24 flex-none text-right tabular-nums">{money(r.offen)}</span>
@@ -278,7 +278,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
         <Karte
           titel="Offene Buchungen"
           aktionen={
-            <button onClick={() => navigate("buchhaltung")} className="text-[12.5px] font-medium text-accent hover:underline">
+            <button onClick={() => navigate("buchhaltung")} className="text-sm font-medium text-accent hover:underline">
               Jetzt zuordnen
             </button>
           }
@@ -286,15 +286,15 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
           {!daten ? (
             <Skeleton anzahl={1} hoehe="h-16" />
           ) : daten.offeneBuchungen.length === 0 ? (
-            <p className="py-3 text-[13px] text-muted">Alle Eingänge sind zugeordnet.</p>
+            <p className="py-3 text-sm text-muted">Alle Eingänge sind zugeordnet.</p>
           ) : (
             <ul className="divide-y divide-line">
               {daten.offeneBuchungen.map((z) => (
                 <li key={z.id} className="flex items-center gap-3 py-2.5">
                   <Inbox size={15} className="flex-none text-muted" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px]">{z.empfaenger}</span>
-                    <span className="block truncate text-[12px] text-muted">
+                    <span className="block truncate text-sm">{z.empfaenger}</span>
+                    <span className="block truncate text-xs text-muted">
                       {datum(z.buchungsdatum)} · {z.zweck || "—"}
                     </span>
                   </span>
@@ -327,19 +327,19 @@ function Kpi({
   return (
     <button
       onClick={onClick}
-      className="rounded-2xl border border-line bg-surface p-4 text-left shadow-card transition hover:-translate-y-0.5 hover:shadow-pop"
+      className="rounded-2xl border border-line bg-surface p-4 text-left shadow-card transition hover:border-line-strong"
     >
-      <span className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+      <span className="mb-2 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-muted">
         <Icon size={13} /> {titel}
       </span>
       <span
         className={
-          ton === "danger" ? "block text-[22px] font-semibold text-danger" : "block text-[22px] font-semibold tracking-tight"
+          ton === "danger" ? "block text-xl font-semibold text-danger" : "block text-xl font-semibold tracking-tight"
         }
       >
         {wert}
       </span>
-      {untertitel && <span className="mt-0.5 block text-[12px] text-muted">{untertitel}</span>}
+      {untertitel && <span className="mt-0.5 block text-xs text-muted">{untertitel}</span>}
     </button>
   );
 }

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Lager — eine Maske, zwei Zwecke (Nutzer-Wunsch 29.12.2026, wie Kunden):
  * Die Felder links filtern live serverseitig über die GESAMTE Datenbank
  * (UND-Verknüpfung) und sind gleichzeitig die Eingabefelder für "Neuer
@@ -381,7 +381,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
   }
 
   return (
-    <div className="flex h-[calc(100vh-6.5rem)] min-h-[480px] flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* Eine Maske, zwei Zwecke, geteilt in links (Eingabefelder) und rechts
           (Artikel / Suchergebnisse) — wie beim Kunden-Modul. */}
       <section className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:grid-cols-2 md:divide-x md:divide-y-0">
@@ -414,7 +414,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
                 </>
               )}
             </div>
-            <p className="mt-2 text-[12.5px] text-muted">
+            <p className="mt-2 text-sm text-muted">
               Jedes ausgefüllte Feld filtert die gesamte Datenbank (UND-Verknüpfung;
               Preise, Bestände und Sollbestand filtern als Untergrenze). Klick auf einen
               Treffer rechts füllt die Felder zum Bearbeiten. "Neuer Artikel" legt
@@ -473,7 +473,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
         {/* ---- Rechts: Artikel bzw. Suchergebnisse ---- */}
         <div className="flex min-h-0 flex-col overflow-hidden">
           <div className="flex-none border-b border-line px-3 py-2">
-            <span className="text-[12.5px] font-semibold text-muted">
+            <span className="text-sm font-semibold text-muted">
               {laden ? "Suche läuft …" : `${artikeln?.length ?? 0} Artikel`}
             </span>
           </div>
@@ -506,27 +506,27 @@ export default function LagerView({ admin, query }: AnsichtProps) {
                         className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-surface-soft"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] font-semibold text-ink">{a.bezeichnung}</span>
-                          <span className="block truncate text-[11.5px] text-muted">
+                          <span className="block truncate text-sm font-semibold text-ink">{a.bezeichnung}</span>
+                          <span className="block truncate text-xs text-muted">
                             {a.sku}
                             {a.kategori ? ` · ${a.kategori}` : ""}
                             {a.lieferant ? ` · ${a.lieferant}` : ""}
                           </span>
                         </span>
                         <span className="flex-none text-right">
-                          <span className={cx("block text-[13px] font-semibold tabular-nums", niedrig ? "text-danger" : "text-ink")}>
+                          <span className={cx("block text-sm font-semibold tabular-nums", niedrig ? "text-danger" : "text-ink")}>
                             {a.bestand}
                           </span>
-                          <span className="block text-[11px] tabular-nums text-muted">{money(a.verkaufspreis)}</span>
+                          <span className="block text-2xs tabular-nums text-muted">{money(a.verkaufspreis)}</span>
                         </span>
                         <span className="flex flex-none flex-col items-end gap-1">
                           {niedrig && (
-                            <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[10.5px] font-medium text-danger">
+                            <span className="rounded-full bg-danger-soft px-2 py-0.5 text-2xs font-medium text-danger">
                               niedrig
                             </span>
                           )}
                           {a.aktiv === 0 && (
-                            <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[10.5px] font-medium text-muted">
+                            <span className="rounded-full bg-surface-soft px-2 py-0.5 text-2xs font-medium text-muted">
                               archiviert
                             </span>
                           )}
@@ -591,7 +591,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
             </Feld>
           </div>
         </div>
-        <p className="mt-2 text-[12px] text-muted">
+        <p className="mt-2 text-xs text-muted">
           Eingang und Korrektur erhöhen den Bestand, Ausgang mindert ihn. Bei Ausgang unter 0 wird
           gebucht abgelehnt (Bestandssperre).
         </p>
@@ -602,19 +602,19 @@ export default function LagerView({ admin, query }: AnsichtProps) {
         </div>
       </Dialog>
 
-      <div className="rounded-lg border border-border bg-surface p-4">
+      <div className="rounded-lg border border-line bg-surface p-4">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold">Bestellungen</h2>
-          <span className="text-[12px] text-muted">Automatisch aus Mindestbestand, gruppiert je Lieferant (z. B. Unielektro, Zajadacz)</span>
-          <button type="button" className="ml-auto text-[13px] font-medium text-accent-ink" onClick={() => void autoNachbestellen()}>Nachbestellen</button>
+          <span className="text-xs text-muted">Automatisch aus Mindestbestand, gruppiert je Lieferant (z. B. Unielektro, Zajadacz)</span>
+          <button type="button" className="ml-auto text-sm font-medium text-accent-ink" onClick={() => void autoNachbestellen()}>Nachbestellen</button>
         </div>
         {bestellungen.length === 0 ? <Leerzustand icon={Boxes} titel="Keine Bestellungen" text="„Nachbestellen“ erzeugt Bestellungen für Artikel unter Mindestbestand." /> : (
           <ul className="mt-3 divide-y divide-line">
             {bestellungen.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center gap-2 py-2">
                 <span className="font-medium">{b.lieferant}</span>
-                <span className="text-[12px] text-muted">{b.positionen} Positionen · {b.gesamt_menge} Stück · {b.status} · {datum(b.erstellt_am)}</span>
-                {b.status === "OFFEN" && <button type="button" className="ml-auto text-[13px] font-medium text-accent-ink" onClick={() => void eingang(b.id)}>Eingang buchen</button>}
+                <span className="text-xs text-muted">{b.positionen} Positionen · {b.gesamt_menge} Stück · {b.status} · {datum(b.erstellt_am)}</span>
+                {b.status === "OFFEN" && <button type="button" className="ml-auto text-sm font-medium text-accent-ink" onClick={() => void eingang(b.id)}>Eingang buchen</button>}
               </li>
             ))}
           </ul>
@@ -635,12 +635,12 @@ export default function LagerView({ admin, query }: AnsichtProps) {
           <ul className="divide-y divide-line">
             {historie.map((b) => (
               <li key={b.id} className="flex items-center gap-3 py-2.5">
-                <span className="w-32 flex-none text-[12px] tabular-nums text-muted">
+                <span className="w-32 flex-none text-xs tabular-nums text-muted">
                   {datum(b.erstellt_am)} {zeit(b.erstellt_am)}
                 </span>
                 <span
                   className={cx(
-                    "flex-none rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    "flex-none rounded-full px-2 py-0.5 text-2xs font-medium",
                     b.typ === "EINGANG" && "bg-success-soft text-success",
                     b.typ === "AUSGANG" && "bg-danger-soft text-danger",
                     b.typ === "KORREKTUR" && "bg-accent-soft text-accent-ink",
@@ -649,15 +649,15 @@ export default function LagerView({ admin, query }: AnsichtProps) {
                   {BEWEGUNG_TITEL[b.typ]}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] text-ink">{b.grund || b.notiz || "—"}</span>
-                  <span className="block text-[11.5px] text-muted">
+                  <span className="block truncate text-sm text-ink">{b.grund || b.notiz || "—"}</span>
+                  <span className="block text-xs text-muted">
                     {b.benutzer}
                     {b.referenz_typ ? ` · refs ${b.referenz_typ}` : ""}
                   </span>
                 </span>
                 <span
                   className={cx(
-                    "flex-none text-[14px] font-semibold tabular-nums",
+                    "flex-none text-sm font-semibold tabular-nums",
                     b.typ === "AUSGANG" ? "text-danger" : "text-success",
                   )}
                 >

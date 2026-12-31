@@ -1,4 +1,4 @@
-/** HandwerksPro — App-Shell: Theme, Login, Navigation, globale Suche. */
+﻿/** HandwerksPro — App-Shell: Theme, Login, Navigation, globale Suche. */
 import { useEffect, useRef, useState } from "react";
 import {
   BellRing,
@@ -58,10 +58,10 @@ import KiView from "./views/Ki";
 import EmailView from "./views/Email";
 import EinstellungenView from "./views/Einstellungen";
 
-type Theme = "hell" | "dunkel";
+
 type Dichte = "komfortabel" | "kompakt";
 
-const KI_EINTRAG = { name: "ki", titel: "QWen4", icon: Sparkles };
+const KI_EINTRAG = { name: "ki", titel: "Qwen4", icon: Sparkles };
 /** Werkzeug-Eintraege: leben jetzt als eigene Gruppe direkt unter Logistik
  *  in der Hauptnavigation (Nutzer-Wunsch 29.12.2026), nicht mehr unten. */
 const WERKZEUG = [
@@ -112,7 +112,7 @@ const TITEL: Record<string, string> = {
   ...Object.fromEntries(NAV.flatMap((g) => g.eintraege.map((e) => [e.name, e.titel]))),
   // Einstellungen lives als Zahnrad neben dem Benutzer (Sidebar-Fuß / Handy-Menü).
   einstellungen: "Einstellungen",
-  // QWen4 lives separat unten in der Seitenleiste (Nutzer-Wunsch 29.12.2026).
+  // Qwen4 lives separat unten in der Seitenleiste (Nutzer-Wunsch 29.12.2026).
   ki: KI_EINTRAG.titel,
   dashboard: "Dashboard",
   email: "E-Mail",
@@ -125,37 +125,23 @@ const TITEL: Record<string, string> = {
  *  Titel der Kopfzeile (Nutzer-Wunsch 29.12.2026: kein doppelter Titel,
  *  kein Datum; Beschreibung direkt unter dem Titel). */
 const BESCHREIBUNG: Record<string, string> = {
-  dashboard:
-    "Kennzahlen, Heute-Termine, überfällige und bald fällige Rechnungen sowie offene Buchungen auf einen Blick.",
-  termine: "Kalender mit Terminen — anlegen, bearbeiten, abhaken; farbig markiert für den schnellen Überblick.",
-  kunden:
-    "Kundenstamm — suchen oder direkt aus der Maske als neuer Kunde anlegen; Zahlungen und offene Posten je Kunde. Pflicht: Nachname, Straße, PLZ und Telefon.",
-  notizen:
-    "Notizen — der Zettel fuer Dinge ausserhalb von Kalender und Rechnung; abhaken, faelligkeitsdaten erscheinen im Dashboard.",
-  kontakte:
-    "Kontakte — Geschaeftskontakte-Kartei (Vertreter, Industrie-Ansprechpartner, Transportunternehmer, Kollegen) mit Visitenkarten-Fotos.",
-  lager:
-    "Artikelkatalog und Bestandsführung — Einkaufspreise, Wareneingang, Warenausgang und Inventur; Bestandsabzug beim Kassen-Verkauf passiert automatisch.",
-  baustellen:
-    "Baustellen — eigene Einheit je Kunde und Adresse; Termine und Rechnungen hängen über die Termine an der Baustelle. So bleibt sichtbar, was an einer Baustelle läuft und was schon abgerechnet ist.",
-  email: "E-Mail-Versand — Rechnungsversand, Monatsend-Export an den Steuerberater, Vorlagen und Anhänge.",
-  rechnungen:
-    "Rechnungen schreiben — DIN 5008, E-Rechnung, PDF für den Fensterumschlag; finalisieren und drucken in einem Rutsch.",
-  buchhaltung:
-    "Zahlungen automatisch gleicht — Eingänge Rechnungen zuordnen und manuelle Zuordnungen erfassen.",
-  kasse: "Kasse — Verkauf mit TSE, Kassen-Einträge, Kassensturz; die Dokumentation lebt im Kassenbuch.",
-  kassenbuch:
-    "Dokumentation der Kasse — Kassen-Vorgänge (Operationen), Kassen-Journal (Barzahlungen), Tages- und Monatsabschluss, DSFinV-K-Export.",
-  mahnwesen: "Mahnwesen — automatische Mahnstufen für überfällige Rechnungen und Mahn-Hinweise je Kunde.",
-  ki: "QWen4 — beantwortet Fragen zur Software und hilft bei Texten, Kalkulationen und Planungen.",
-  einstellungen:
-    "Firma, Benutzer, Theme und System — Zugangsdaten direkt eintippen, keine .env nötig.",
+  dashboard: "Kennzahlen, Heute-Termine und fällige Rechnungen auf einen Blick.",
+  termine: "Termine anlegen, bearbeiten und abhaken — farbig markiert.",
+  kunden: "Kunden suchen oder direkt als neuen Kunden anlegen.",
+  notizen: "Zettel für Dinge außerhalb von Kalender und Rechnung.",
+  kontakte: "Geschäftskontakte-Kartei mit Visitenkarten-Fotos.",
+  lager: "Artikelkatalog und Bestandsführung, Wareneingang und -ausgang.",
+  baustellen: "Baustellen je Kunde und Adresse mit Terminen und Rechnungen.",
+  email: "Rechnungsversand, Export an den Steuerberater, Vorlagen.",
+  rechnungen: "Rechnungen schreiben, finalisieren und drucken.",
+  buchhaltung: "Zahlungseingänge automatisch Rechnungen zuordnen.",
+  kasse: "Verkauf mit TSE, Kassensturz; Dokumentation im Kassenbuch.",
+  kassenbuch: "Kassen-Journal, Tages- und Monatsabschluss, DSFinV-K-Export.",
+  mahnwesen: "Automatische Mahnstufen für überfällige Rechnungen.",
+  ki: "Qwen4 beantwortet Fragen und hilft bei Texten und Kalkulationen.",
+  einstellungen: "Firma, Benutzer und System — Zugangsdaten direkt eintippen.",
 };
 
-function themeInit(): Theme {
-  // Produktentscheidung: einheitlich dunkel auf allen Modulen (OS-Optik).
-  return "dunkel";
-}
 
 function dichteInit(): Dichte {
   try {
@@ -168,18 +154,9 @@ function dichteInit(): Dichte {
 export default function App() {
   const [benutzer, setBenutzer] = useState<Benutzer | null>(null);
   const [geladen, setGeladen] = useState(false);
-  const [theme, setTheme] = useState<Theme>(themeInit);
   const [dichte, setDichte] = useState<Dichte>(dichteInit);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme === "dunkel" ? "dark" : "light";
-    try {
-      localStorage.setItem("hp-theme", theme === "dunkel" ? "dark" : "light");
-    } catch {
-      /* egal */
-    }
-  }, [theme]);
-
+  useEffect(() => { document.documentElement.dataset.theme = "dark"; }, []);
   useEffect(() => {
     document.documentElement.dataset.density = dichte;
     try {
@@ -210,8 +187,6 @@ export default function App() {
       {benutzer ? (
         <Shell
           benutzer={benutzer}
-          theme={theme}
-          setTheme={setTheme}
           dichte={dichte}
           setDichte={setDichte}
           onLogout={async () => {
@@ -262,7 +237,7 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-4">
-      <div className="glanz grid w-full max-w-4xl overflow-hidden rounded-[24px] border border-white/10 bg-surface/70 shadow-pop backdrop-blur-2xl md:grid-cols-2">
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-[24px] border border-line bg-surface/70 shadow-pop backdrop-blur-2xl md:grid-cols-2">
         <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#202d3d] via-[#172333] to-[#0f1826] p-8 text-ink md:flex">
           <div
             className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgb(255_159_10/0.35),transparent)] blur-2xl"
@@ -272,8 +247,8 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
             className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgb(100_210_255/0.25),transparent)] blur-2xl"
             aria-hidden
           />
-          <div className="relative flex items-center gap-2 text-[15px] font-semibold">
-            <span className="glanz flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
+          <div className="relative flex items-center gap-2 text-base font-semibold">
+            <span className="glanz flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#ffb340] to-[#ff9f0a] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
               <HardHat size={17} />
             </span>
             HandwerksPro
@@ -282,13 +257,13 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
             <p className="text-2xl font-semibold leading-snug tracking-tight">
               Vom Termin zur bezahlten Rechnung — in einem Rutsch.
             </p>
-            <ul className="mt-5 space-y-2 text-sm text-white/85">
+            <ul className="mt-5 space-y-2 text-sm text-ink-soft">
               <li>• Kalender als Startbildschirm mit Ampelsystem</li>
               <li>• Rechnung schreiben, finalisieren, drucken</li>
               <li>• Buchhaltung gleicht Zahlungen automatisch ab</li>
             </ul>
           </div>
-          <p className="text-xs text-white/60">Selbst gehostet auf Ihrem NAS — Ihre Daten bleiben bei Ihnen.</p>
+          <p className="text-xs text-muted">Selbst gehostet auf Ihrem NAS — Ihre Daten bleiben bei Ihnen.</p>
         </div>
         <form onSubmit={senden} className="flex flex-col gap-4 bg-surface p-8">
           <h1 className="text-xl font-semibold tracking-tight">Anmelden</h1>
@@ -325,7 +300,7 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
             />
           </Feld>
           {devOhnePasswort && (
-            <p className="text-[11.5px] text-muted">
+            <p className="text-xs text-muted">
               Entwicklungsmodus: Anmeldung ohne Passwort moeglich — leer lassen und auf
               „Anmelden" klicken.
             </p>
@@ -343,15 +318,11 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
 
 function Shell({
   benutzer,
-  theme,
-  setTheme,
   dichte,
   setDichte,
   onLogout,
 }: {
   benutzer: Benutzer;
-  theme: Theme;
-  setTheme: (t: Theme) => void;
   dichte: Dichte;
   setDichte: (d: Dichte) => void;
   onLogout: () => void;
@@ -416,13 +387,13 @@ function Shell({
           ueber den Button oben rechts (Nutzer-Wunsch 29.12.2026). */}
       <aside
         className={cx(
-          "kein-druck vibrant sticky top-0 hidden h-screen flex-none flex-col border-r border-white/8 md:flex",
+          "kein-druck vibrant sticky top-0 hidden h-screen flex-none flex-col border-r border-line md:flex",
           sidebarKlein ? "w-16" : "w-52",
         )}
       >
         <div
           className={cx(
-            "flex items-center gap-2 px-4 pb-2.5 pt-3 text-[15px] font-semibold tracking-tight",
+            "flex items-center gap-2 px-4 pb-2.5 pt-3 text-base font-semibold tracking-tight",
             sidebarKlein && "justify-center px-1",
           )}
         >
@@ -444,7 +415,7 @@ function Shell({
           {NAV.map((gruppe) => (
             <div key={gruppe.gruppe} className="mb-2 mt-4">
               {!sidebarKlein && (
-                <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <p className="px-2 pb-0.5 text-2xs font-semibold uppercase tracking-wider text-muted">
                   {gruppe.gruppe}
                 </p>
               )}
@@ -457,7 +428,7 @@ function Shell({
                   aria-label={sidebarKlein ? e.titel : undefined}
                   title={sidebarKlein ? e.titel : undefined}
                   className={cx(
-                    "mb-0 flex items-center rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
+                    "mb-0.5 flex items-center rounded-full px-2.5 py-2 text-base font-medium os-spring",
                     sidebarKlein ? "justify-center" : "gap-2",
                     route.name === e.name
                       ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
@@ -473,44 +444,43 @@ function Shell({
         </nav>
         {/* Werkzeug-Gruppe lebt in der Hauptnavigation unter Logistik
             (Nutzer-Wunsch 29.12.2026) — kein eigener Block mehr unten. */}
-        <div className="border-t border-white/8 p-2.5">
+        <div className="border-t border-line p-2.5">
           <div className={cx("flex items-center gap-1.5 px-1", sidebarKlein && "justify-center px-0")}>
             <Avatar name={benutzer.name} />
             {!sidebarKlein && (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold">{benutzer.name}</p>
-                <p className="text-[11px] text-muted">{rolleLabel(benutzer.rolle)}</p>
+                <p className="truncate text-sm font-semibold">{benutzer.name}</p>
+                <p className="text-2xs text-muted">{rolleLabel(benutzer.rolle)}</p>
               </div>
             )}
           </div>
-          {/* Alle vier Symbole als Icons, nebeneinander, ganz unten — keine
-              Ueberlappung mehr mit dem Namen (Nutzer-Bug 29.12.2026). */}
-          {!sidebarKlein && (
-            <div className="mt-2 flex items-center justify-evenly gap-1 px-1">
-              <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
-              <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
-              <a
-                href="#einstellungen"
-                aria-label="Einstellungen"
-                title="Einstellungen"
-                className={cx(
-                  "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
-                  route.name === "einstellungen"
-                    ? "bg-accent-soft text-accent-ink shadow-[0_0_16px_-4px_rgb(255_159_10/0.7)]"
-                    : "text-muted hover:bg-surface-soft hover:text-ink",
-                )}
-              >
-                <Settings size={17} />
-              </a>
-              <IconButton label="Details" icon={Info} onClick={() => setDetailsOffen(true)} />
-            </div>
-          )}
+          {/* Alle vier Symbole als Icons ganz unten — auch im Symbol-Modus
+              (eingeklappt) bleiben sie erreichbar, sonst verliert man
+              Suche/Abmelden/Einstellungen. */}
+          <div className={cx("mt-2 flex items-center gap-1 px-1", sidebarKlein ? "flex-col justify-center px-0" : "justify-evenly")}>
+            <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
+            <IconButton label="Abmelden" icon={LogOut} onClick={onLogout} />
+            <a
+              href="#einstellungen"
+              aria-label="Einstellungen"
+              title="Einstellungen"
+              className={cx(
+                "inline-flex h-9 w-9 flex-none items-center justify-center rounded-full os-spring",
+                route.name === "einstellungen"
+                  ? "bg-accent-soft text-accent-ink shadow-[0_0_16px_-4px_rgb(255_159_10/0.7)]"
+                  : "text-muted hover:bg-surface-soft hover:text-ink",
+              )}
+            >
+              <Settings size={17} />
+            </a>
+            <IconButton label="Details" icon={Info} onClick={() => setDetailsOffen(true)} />
+          </div>
         </div>
       </aside>
 
       {/* Hauptbereich */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="kein-druck vibrant sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-white/8 px-3 md:px-5">
+        <header className="kein-druck vibrant sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line px-3 md:px-5">
           <button
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-surface-soft md:hidden"
             aria-label="Navigation öffnen"
@@ -519,7 +489,15 @@ function Shell({
             <Menu size={18} />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[16px] font-semibold tracking-tight">{titel}</h1>
+            <h1 className="truncate text-base font-semibold tracking-tight">{titel}</h1>
+          </div>
+          <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
+          <div className="hidden items-center gap-2 md:flex">
+            <Avatar name={benutzer.name} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold leading-tight">{benutzer.name}</p>
+              <p className="truncate text-2xs leading-tight text-muted">{rolleLabel(benutzer.rolle)}</p>
+            </div>
           </div>
         </header>
 
@@ -527,9 +505,9 @@ function Shell({
             Resthoehe deterministisch (Kalender). Auf Desktop scrollt main
             intern (Kopf/Seitenleiste bleiben fix), mobil bleibt es wie
             bisher auf Seitenebene. */}
-        <main className="flex min-h-0 flex-1 flex-col px-3 pb-24 pt-4 md:px-5 md:pb-8 md:overflow-y-auto">
+        <main className="flex min-h-0 flex-1 flex-col px-3 pb-28 pt-4 md:px-5 md:pb-8 md:overflow-y-auto">
           {demoModus && (
-            <div className="mb-3 flex items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-3 py-2 text-[12.5px] text-accent-ink">
+            <div className="mb-3 flex items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-3 py-2 text-sm text-accent-ink">
               <FlaskConical size={15} className="flex-none" />
               <span className="min-w-0">
                 <b>Demo-Modus aktiv</b> — es wird nichts Echtes gespeichert. Anmeldung:{" "}
@@ -537,7 +515,9 @@ function Shell({
               </span>
             </div>
           )}
-          <p className="mb-3 text-[13px] text-muted">{BESCHREIBUNG[route.name] ?? ""}</p>
+          {BESCHREIBUNG[route.name] && (
+            <p className="mb-3 text-sm text-muted">{BESCHREIBUNG[route.name]}</p>
+          )}
           <Ansichten
             route={route}
             benutzer={benutzer}
@@ -549,14 +529,14 @@ function Shell({
 
         {/* Mobile-Bottom-Navigation — das Handy fokussiert auf den Kalender */}
         <nav
-          className="kein-druck fixed inset-x-0 bottom-0 z-30 flex h-16 items-stretch justify-around border-t border-white/10 bg-surface/75 px-2 backdrop-blur-2xl md:hidden"
+          className="kein-druck fixed inset-x-0 bottom-0 z-30 flex h-[calc(4rem+env(safe-area-inset-bottom,0px))] items-stretch justify-around border-t border-white/10 bg-surface/75 px-2 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-2xl md:hidden"
           aria-label="Schnellnavigation"
         >
           <a
             href="#termine"
             aria-current={route.name === "termine" ? "page" : undefined}
             className={cx(
-              "flex flex-col items-center justify-center gap-0.5 px-5 text-[10.5px] font-medium os-spring",
+              "flex flex-col items-center justify-center gap-0.5 px-5 text-2xs font-medium os-spring",
               route.name === "termine"
                 ? "text-accent drop-shadow-[0_0_7px_rgb(255_159_10/0.9)]"
                 : "text-muted",
@@ -567,7 +547,7 @@ function Shell({
           </a>
           <button
             onClick={() => setSucheOffen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 px-4 text-[10.5px] font-medium text-muted os-spring"
+            className="flex flex-col items-center justify-center gap-0.5 px-4 text-2xs font-medium text-muted os-spring"
             aria-label="Suchen"
           >
             <Search size={21} />
@@ -575,7 +555,7 @@ function Shell({
           </button>
           <button
             onClick={() => setMenueOffen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 px-4 text-[10.5px] font-medium text-muted os-spring"
+            className="flex flex-col items-center justify-center gap-0.5 px-4 text-2xs font-medium text-muted os-spring"
             aria-label="Mehr"
           >
             <MoreHorizontal size={21} />
@@ -588,15 +568,15 @@ function Shell({
           <div className="fade-ein fixed inset-0 z-40 md:hidden">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMenueOffen(false)} aria-hidden />
             <div className="vibrant sheet-ein absolute inset-y-0 left-0 w-72 overflow-y-auto border-r border-white/10 p-4 shadow-pop">
-              <div className="mb-2.5 flex items-center gap-2 text-[15px] font-semibold">
-                <span className="glanz flex h-7 w-7 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#ffb340] to-[#ff375f] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
+              <div className="mb-2.5 flex items-center gap-2 text-base font-semibold">
+                <span className="glanz flex h-7 w-7 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#ffb340] to-[#ff9f0a] text-[#100a02] shadow-[0_0_18px_-4px_rgb(255_159_10/0.8)]">
                   <HardHat size={14} />
                 </span>
                 HandwerksPro
               </div>
               {NAV.map((gruppe) => (
                 <div key={gruppe.gruppe} className="mb-2 mt-4">
-                  <p className="px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <p className="px-2 pb-0.5 text-2xs font-semibold uppercase tracking-wider text-muted">
                     {gruppe.gruppe}
                   </p>
                   {gruppe.eintraege.map((e) => (
@@ -605,7 +585,7 @@ function Shell({
                       href={`#${e.name}`}
                       onClick={() => setMenueOffen(false)}
                       className={cx(
-                        "mb-0 flex items-center gap-2 rounded-full px-2.5 py-1 text-[17px] font-medium os-spring",
+                        "mb-0.5 flex items-center gap-2 rounded-full px-2.5 py-2 text-base font-medium os-spring",
                         route.name === e.name
                           ? "bg-accent text-[#100a02] shadow-[0_4px_16px_-4px_rgb(255_159_10/0.8)]"
                           : "text-ink-soft hover:bg-surface-soft",
@@ -617,9 +597,9 @@ function Shell({
                   ))}
                 </div>
               ))}
-              <div className="border-t border-white/8 pt-2.5">
+              <div className="border-t border-line pt-2.5">
                 <div className="flex items-center gap-2 px-2">
-                  <p className="flex-1 text-[12px] text-muted">
+                  <p className="flex-1 text-xs text-muted">
                     {benutzer.name} · {rolleLabel(benutzer.rolle)}
                   </p>
                 </div>
@@ -664,11 +644,11 @@ function Shell({
       </div>
 
       <Dialog offen={detailsOffen} onSchliessen={() => setDetailsOffen(false)} titel="Details" breite="sm:max-w-md">
-        <div className="space-y-3 text-[13px] leading-relaxed text-ink-soft">
+        <div className="space-y-3 text-sm leading-relaxed text-ink-soft">
           <p>
             HandwerksPro ist das Büro-Werkzeug für das Handwerk: Termine und Kalender, Kundenzettel,
             Rechnungen als Brief — samt E-Rechnung, PDF für den Fensterumschlag, Mahnwesen und
-            Buchhaltung. E-Mail und QWen4 übernehmen den Rest.
+            Buchhaltung. E-Mail und Qwen4 übernehmen den Rest.
           </p>
           <p>
             Autor: Qwen — die KI, die diese Software Zeile für Zeile gebaut hat. Keine Installation
@@ -857,9 +837,9 @@ function GlobaleSuche({ offen, onSchliessen }: { offen: boolean; onSchliessen: (
           >
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium text-ink">{t.titel}</span>
-              <span className="block truncate text-[12px] text-muted">{t.untertitel}</span>
+              <span className="block truncate text-xs text-muted">{t.untertitel}</span>
             </span>
-            <span className="flex-none rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">
+            <span className="flex-none rounded-full bg-surface-soft px-2 py-0.5 text-2xs text-muted">
               {t.gruppe}
             </span>
           </button>

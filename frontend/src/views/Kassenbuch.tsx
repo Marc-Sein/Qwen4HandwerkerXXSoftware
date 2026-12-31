@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Kassenbuch — Dokumentation der Kasse: Kassen-Vorgänge (Operationen),
  * Kassen-Journal (Barzahlungen), Tages- und Monatsabschluss sowie
  * DSFinV-K-Export. Einträge (Einnahme/Ausgabe) machst du in der Kasse.
@@ -162,26 +162,27 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
           }
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <div className="text-[11px] text-muted">Vorgänge</div>
-              <div className="text-[18px] font-semibold tabular-nums">{tagesabschluss.vorgaenge}</div>
+            <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+              <div className="text-2xs text-muted">Vorgänge</div>
+              <div className="text-lg font-semibold tabular-nums">{tagesabschluss.vorgaenge}</div>
             </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <div className="text-[11px] text-muted">Netto</div>
-              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.netto)}</div>
+            <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+              <div className="text-2xs text-muted">Netto</div>
+              <div className="text-lg font-semibold tabular-nums">{money(tagesabschluss.netto)}</div>
             </div>
-            <div className="rounded-xl border border-white/8 bg-surface-soft px-3 py-2">
-              <div className="text-[11px] text-muted">USt</div>
-              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.ust)}</div>
+            <div className="rounded-xl border border-line bg-surface-soft px-3 py-2">
+              <div className="text-2xs text-muted">USt</div>
+              <div className="text-lg font-semibold tabular-nums">{money(tagesabschluss.ust)}</div>
             </div>
             <div className="rounded-xl border border-accent/30 bg-accent-soft px-3 py-2">
-              <div className="text-[11px] text-muted">Brutto</div>
-              <div className="text-[18px] font-semibold tabular-nums">{money(tagesabschluss.brutto)}</div>
+              <div className="text-2xs text-muted">Brutto</div>
+              <div className="text-lg font-semibold tabular-nums">{money(tagesabschluss.brutto)}</div>
             </div>
           </div>
-          <table className="mt-3 w-full text-[13px]">
+          <div className="overflow-x-auto">
+          <table className="mt-3 w-full min-w-[360px] text-sm">
             <thead>
-              <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+              <tr className="border-b border-line text-left text-2xs uppercase tracking-wider text-muted">
                 <th className="px-2 py-1.5">Zahlungsart</th>
                 <th className="w-20 px-2 py-1.5 text-right">Anzahl</th>
                 <th className="w-28 px-2 py-1.5 text-right">Summe</th>
@@ -197,8 +198,9 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
               ))}
             </tbody>
           </table>
+          </div>
           {(tagesabschluss.abgebrochen > 0 || tagesabschluss.storniert > 0) && (
-            <p className="mt-2 text-[12px] text-muted">
+            <p className="mt-2 text-xs text-muted">
               Abgebrochen: {tagesabschluss.abgebrochen} ({money(tagesabschluss.abgebrochenSumme)})
               {" · "}
               Storniert: {tagesabschluss.storniert} ({money(tagesabschluss.storniertSumme)})
@@ -235,15 +237,15 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
                 <li key={v.id} className="flex items-center gap-3 py-2.5">
                   <Icon size={16} className="flex-none text-muted" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] text-ink">
+                    <span className="block truncate text-sm text-ink">
                       {v.positionen_zusammenfassung || `Verkauf #${v.id}`} · {kunde}
                     </span>
-                    <span className="block text-[12px] text-muted">
+                    <span className="block text-xs text-muted">
                       Verkauf #{v.id} · {datum(v.erstellt_am)} · {v.erstellt_von}
                     </span>
                   </span>
                   <StatusPill status={v.status} />
-                  <span className="flex-none text-[14px] font-semibold tabular-nums">
+                  <span className="flex-none text-sm font-semibold tabular-nums">
                     {money(v.brutto)}
                   </span>
                   {v.status === "ABGESCHLOSSEN" && (
@@ -304,25 +306,25 @@ export default function KassenbuchView({ admin }: AnsichtProps) {
           <ul className="divide-y divide-line">
             {daten.eintraege.map((e) => (
               <li key={e.id} className="flex items-center gap-3 py-2.5">
-                <span className="w-24 flex-none text-[13px] tabular-nums text-muted">{datum(e.buchungsdatum)}</span>
+                <span className="w-24 flex-none text-sm tabular-nums text-muted">{datum(e.buchungsdatum)}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] text-ink">
+                  <span className="block truncate text-sm text-ink">
                     {e.zweck || e.empfaenger || "Kassen-Eintrag"}
                   </span>
                   {e.empfaenger && e.zweck && (
-                    <span className="block truncate text-[12px] text-muted">{e.empfaenger}</span>
+                    <span className="block truncate text-xs text-muted">{e.empfaenger}</span>
                   )}
                 </span>
                 {e.zugeordnet && (
-                  <span className="flex-none rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success">
+                  <span className="flex-none rounded-full bg-success-soft px-2 py-0.5 text-2xs font-medium text-success">
                     zugeordnet
                   </span>
                 )}
                 <span
                   className={
                     e.betrag >= 0
-                      ? "flex-none text-[14px] font-semibold tabular-nums text-success"
-                      : "flex-none text-[14px] font-semibold tabular-nums text-danger"
+                      ? "flex-none text-sm font-semibold tabular-nums text-success"
+                      : "flex-none text-sm font-semibold tabular-nums text-danger"
                   }
                 >
                   {e.betrag >= 0 ? "+" : "−"}

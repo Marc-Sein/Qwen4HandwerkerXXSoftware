@@ -1,7 +1,8 @@
-/* HandwerksPro — Design-System (Tailwind v4, Hell + Dunkel ab Tag 1). */
+/* HandwerksPro — Design-System (Tailwind v4, dunkel-only, ruhige Karten).
+   Typo-Skala in rem: die Dichte (komfortabel/kompakt) wirkt über die
+   Root-Fontgröße auf alle Text- und Abstands-Tokens (Tailwind-Abstände
+   sind rem-basiert). Keine Arbitrary-px-Schriftgrößen mehr in den Views. */
 @import "tailwindcss";
-
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
   /* Dunkles Blaugrau-Schema (Nutzer-Vorgabe 28.12.2026): ruhiger, tiefer
@@ -31,55 +32,13 @@
   --danger: #ff375f;
   --danger-soft: #2e0f18;
 
-  /* Glanz von oben, Unterbodenbeleuchtung von unten */
+  /* Ruhige Schatten: nur eine weiche Ablösung, kein Orangen-Glow mehr. */
   --shadow-card:
     inset 0 1px 0 rgb(255 255 255 / 0.06),
-    0 2px 8px rgb(0 0 0 / 0.6),
-    0 18px 40px -18px rgb(0 0 0 / 0.8),
-    0 8px 30px -14px rgb(255 159 10 / 0.22);
+    0 2px 10px rgb(0 0 0 / 0.45);
   --shadow-pop:
     inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 4px 12px rgb(0 0 0 / 0.65),
-    0 28px 70px -20px rgb(0 0 0 / 0.85),
-    0 12px 40px -16px rgb(255 159 10 / 0.3);
-  --ring: rgb(255 159 10 / 0.5);
-}
-
-/* Dunkeltón ist der einzige Modus — einheitlich dunkel auf allen Modulen. */
-[data-theme="dark"] {
-  --bg: #172333;
-  --bg-soft: #121c2a;
-  --surface: #202d3d;
-  --surface-soft: #304158;
-  --ink: #e5eaf0;
-  --ink-soft: #c7d1dc;
-  --muted: #9aa9ba;
-  --line: #344255;
-  --line-strong: #465871;
-
-  --accent: #ff9f0a;
-  --accent-soft: #2a1c07;
-  --accent-ink: #ffb340;
-  --on-accent: #100a02;
-  --neon: #64d2ff;
-  --neon-soft: #0a2530;
-  --amber: #ffd60a;
-  --amber-soft: #2e2a07;
-  --success: #30d158;
-  --success-soft: #0c2a18;
-  --danger: #ff375f;
-  --danger-soft: #2e0f18;
-
-  --shadow-card:
-    inset 0 1px 0 rgb(255 255 255 / 0.06),
-    0 2px 8px rgb(0 0 0 / 0.6),
-    0 18px 40px -18px rgb(0 0 0 / 0.8),
-    0 8px 30px -14px rgb(255 159 10 / 0.22);
-  --shadow-pop:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 4px 12px rgb(0 0 0 / 0.65),
-    0 28px 70px -20px rgb(0 0 0 / 0.85),
-    0 12px 40px -16px rgb(255 159 10 / 0.3);
+    0 8px 28px rgb(0 0 0 / 0.55);
   --ring: rgb(255 159 10 / 0.5);
 }
 
@@ -109,34 +68,58 @@
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
 
+  /* Typo-Skala (rem): 2xs 11px, xs 12px, sm 13px, base 15px, lg 17px,
+     xl 20px, 2xl 26px, 3xl 28px bei 16px Root. Mindestgröße 11px. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 1.3;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 1.3;
+
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI",
     "Helvetica Neue", Arial, sans-serif;
 }
 
-html { color-scheme: dark; }
-html[data-theme="dark"] { color-scheme: dark; }
+html {
+  color-scheme: dark;
+  /* Root-Fontgröße steuert Text- und Abstands-Tokens (rem-basiert). */
+  font-size: 16px;
+}
+
+/* Dichte-Schalter (komfortabel / kompakt): wirkt auf die Root-Fontgröße,
+   damit wirklich alle rem-basierten Größen mitgehen — vorher wirkte die
+   Regel nur auf `body`, waehrend fast alle Schriftgroessen absolute px waren. */
+[data-density="kompakt"] { font-size: 14px; }
 
 body {
   margin: 0;
-  /* Beleuchtung: ambiente Lichtschleier über dem Schwarz */
   background:
-    radial-gradient(1200px 520px at 82% -14%, rgb(255 159 10 / 0.14), transparent 60%),
-    radial-gradient(1000px 460px at 6% -8%, rgb(100 210 255 / 0.09), transparent 55%),
-    radial-gradient(900px 600px at 50% 118%, rgb(255 159 10 / 0.07), transparent 62%),
+    radial-gradient(1200px 520px at 82% -14%, rgb(255 159 10 / 0.10), transparent 60%),
+    radial-gradient(1000px 460px at 6% -8%, rgb(100 210 255 / 0.07), transparent 55%),
     var(--bg);
   background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-sans);
-  /* Saftigere, groessere Grundschrift — die Standard-Schrift war zu fein und
-     anstrengend zu lesen (Nutzer-Wunsch 29.12.2026). */
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* ---- OS-Optik: Vibrancy (Frostglas), Glanz, Unterbodenbeleuchtung, Motion ---- */
+/* ---- OS-Optik: Vibrancy (Frostglas) nur an Shell-Elementen, Glanz nur
+        auf primaeren Buttons. Karten bleiben ruhig (kein Glow mehr). ---- */
 
 .vibrant {
   background: color-mix(in srgb, var(--surface) 74%, transparent);
@@ -154,22 +137,6 @@ body {
   pointer-events: none;
 }
 
-.panel-glow { position: relative; }
-.panel-glow::after {
-  content: "";
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  bottom: -9px;
-  height: 18px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 159 10 / 0.5), rgb(100 210 255 / 0.22) 60%, transparent 82%);
-  filter: blur(14px);
-  opacity: 0.6;
-  pointer-events: none;
-  z-index: -1;
-}
-
 .os-spring {
   transition:
     transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -179,6 +146,8 @@ body {
     color 0.18s ease;
 }
 .os-spring:active { transform: scale(0.965); }
+/* Eingabefelder duerfen beim Klick nie schrumpfen (nur Buttons/Karten). */
+input.os-spring:active, select.os-spring:active, textarea.os-spring:active { transform: none; }
 
 @keyframes sheet-up {
   from { transform: translateY(30px) scale(0.97); opacity: 0; }
@@ -191,9 +160,6 @@ body {
   to { opacity: 1; }
 }
 .fade-ein { animation: fade-in 0.2s ease; }
-
-/* Dichte-Schalter (komfortabel / kompakt) */
-[data-density="kompakt"] body { font-size: 14px; }
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -209,96 +175,48 @@ body {
 *::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
 *::-webkit-scrollbar-track { background: transparent; }
 
-/* Tabellen: dichte, ruhige Zeilen */
+/* Tabellen: einheitliche, ruhige Zeilen. Alle Tabellen nutzen diese Klasse
+   (editierbare Positionszeilen in Kasse/Rechnungen duerfen kompaktere
+   Zellen-Paddings per Klassen auf den <td> selbst setzen). */
 .tabelle { width: 100%; border-collapse: separate; border-spacing: 0; }
 .tabelle th {
-  text-align: left; padding: 8px 12px; font-size: 11px; font-weight: 600;
+  text-align: left; padding: 0.5rem 0.75rem; font-size: 0.6875rem; font-weight: 600;
   letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
   border-bottom: 1px solid var(--line);
   position: sticky; top: 0; background: var(--surface); z-index: 1;
 }
-.tabelle td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13.5px; }
+.tabelle td { padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 0.8125rem; }
 .tabelle tbody tr { transition: background 0.12s ease; }
 .tabelle tbody tr:hover { background: var(--surface-soft); }
 .tabelle .zahl { text-align: right; font-variant-numeric: tabular-nums; }
 
-/* Eingabe-Zeile: Sobald in ein Feld getippt wurde, wird die gesamte Schrift
-   der Zeile schwarz — nur die USt-Zelle bleibt in der usualen Farbe, sie ist
-   "nicht so wichtig" (Nutzer-Wunsch 29.12.2026). */
-tr[data-befuellt="1"] td:not(.ustZelle),
-tr[data-befuellt="1"] td:not(.ustZelle) *,
-tr[data-befuellt="1"] input::placeholder {
-  color: #000;
-}
-
-/* Das Vorschlags-Dropdown beim Tippen bleibt in seinen eigenen hellen
-   Farben (nicht schwarz), auch in befuellten Zeilen — die Specificity
-   liegt ueber der Schwarzwrite-Regel (Nutzer-Wunsch 29.12.2026). */
-tr[data-befuellt="1"] td:not(.ustZelle) .comboDrop,
-tr[data-befuellt="1"] td:not(.ustZelle) .comboDrop * {
-  color: #e5eaf0;
-}
-tr[data-befuellt="1"] td:not(.ustZelle) .comboDrop .text-muted {
-  color: #9aa9ba;
-}
-
-/* Der Hintergrund der ausgefuellten Felder aendert sich mit: dunkles,
-   entsaeftigtes Graublau (#AAB8C8) statt des dunklen Eingabe-Hintergrunds —
-   schwarze Schrift bleibt gut lesbar, keine blendenden weissen Flaechen,
-   leer vs. ausgefuellt klar unterscheidbar, dunkles Design bleibt erhalten
-   (Nutzer-Vorschlag 29.12.2026). Auch die Summe-Zelle bekommt den neuen
-   Hintergrund (Nutzer-Nachtrag 29.12.2026) — rund wie die Eingabefelder
-   (rounded-xl = 0.75rem), damit nichts eckig wirkt. */
-tr[data-befuellt="1"] input {
-  background: #aab8c8;
-}
-tr[data-befuellt="1"] .summeZelle {
-  background: #aab8c8;
-  border-radius: 0.75rem;
-}
-
-/* Schwebende Feld-Beschriftung: Caption innen im Feld, hebt sich beim Tippen/Fokus an die Kante */
+/* Schwebende Feld-Beschriftung: Das Label steht IMMER als Chip auf der
+   Oberkante des Feldes — nie innen in der Mitte, nie ueber der ersten
+   Textzeile. Damit entfällt der Gehoben-/Fokus-Zustand komplett. */
 .feld { position: relative; }
 .feld > .feld-label {
   position: absolute;
-  left: 13px;
-  top: 50%;
+  left: 0.625rem;
+  top: 0;
   translate: 0 -50%;
-  font-size: 13.5px;
+  padding: 0 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 6px;
+  background: var(--surface);
   color: var(--muted);
   pointer-events: none;
-  max-width: calc(100% - 26px);
+  max-width: calc(100% - 1.25rem);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition:
-    top 0.16s ease, left 0.16s ease, translate 0.16s ease,
-    font-size 0.16s ease, color 0.16s ease, padding 0.16s ease,
-    background-color 0.16s ease;
+  transition: color 0.16s ease;
 }
-/* Textarea-Labels starten innen oben (Platzhalter-Lage). Die gehobene Lage
-   (Chip an der Oberkante, wie bei Inputs — Nutzer-Wunsch 31.12.2026) darf von
-   dieser Regel nicht uebertönt werden: vorher gewinnt diesehoehere
-   Specificity und der Chip deckte die erste Textzeile ab. :not(...) hebt die
-   gehobene Lage wieder auf die gleiche Ebene wie .feld-label-gehoben. */
-.feld > textarea ~ .feld-label:not(.feld-label-gehoben),
-.feld:has(> textarea) > .feld-label:not(.feld-label-gehoben) { top: 14px; }
 .feld:focus-within > .feld-label { color: var(--accent); }
-.feld > .feld-label-gehoben {
-  top: 0;
-  left: 9px;
-  translate: 0 -50%;
-  padding: 0 5px;
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 6px;
-  background: var(--surface);
-}
-.feld:focus-within > .feld-label-gehoben { color: var(--accent); }
 
 /* "Heute"-Markierung im Kalender — dezenter Blaugrau-Ton (Nutzer-Vorgabe
-   28.12.2026; ersetzt den Blau/Gruen-Edelstein). Ruhig, leicht heller als
-   die Zelle, mit feinem Rahmen — kein Blau/Gruen, kein Glow. */
+   28.12.2026). Ruhig, leicht heller als die Zelle, mit feinem Rahmen. */
 .heute-glas {
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--surface-soft) 46%, transparent), color-mix(in srgb, var(--surface-soft) 26%, transparent));

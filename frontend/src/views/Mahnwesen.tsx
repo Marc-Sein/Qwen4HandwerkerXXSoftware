@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Mahnwesen — Rechnungsliste (Pool überfällener/offener Rechnungen), eine
  * Mahnkandidaten-Arbeitsliste ("Liste der Schande": Mahnung eskalieren),
  * "Beim Anwalt" (Festgefahrne ab Stufe 3 + Mahnfrist) und das Mahnungen-Register.
@@ -350,10 +350,10 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
       {/* Mahnkandidaten — Liste der Schande: EINE Arbeitsliste. Wer eine Mahnung
           bekommen hat; rote Zeile = Mahnfrist abgelaufen ( jetzt eskalieren). */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">
+        <h2 className="px-4 pt-4 text-base font-semibold tracking-tight">
           Mahnkandidaten — Liste der Schande ({mahnkandidaten.length})
         </h2>
-        <p className="px-4 pt-1 text-[12px] text-muted">
+        <p className="px-4 pt-1 text-xs text-muted">
           Wer eine Mahnung bekommen hat. Rote Zeile: Mahnfrist abgelaufen — jetzt eskalieren oder zum Anwalt.
         </p>
         <div className="p-4 pt-3">
@@ -375,20 +375,20 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                     f.reif ? "border-danger/40 bg-danger-soft" : "border-line bg-surface-soft",
                   )}
                 >
-                  <span className="text-[13.5px] font-semibold">{f.kundeName}</span>
-                  <span className="text-[12.5px] text-muted">{f.nummer ?? `Rechnung #${f.rechnungId}`}</span>
+                  <span className="text-sm font-semibold">{f.kundeName}</span>
+                  <span className="text-sm text-muted">{f.nummer ?? `Rechnung #${f.rechnungId}`}</span>
                   <StufenZeile stufe={f.mahnstufe} />
                   {f.reif ? (
-                    <span className="text-[11px] font-medium text-danger">
+                    <span className="text-2xs font-medium text-danger">
                       {tageSeither(f.letzteDatum)} Tage ohne Zahlung
                     </span>
                   ) : (
-                    <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted">
+                    <span className="rounded-full bg-surface px-2 py-0.5 text-2xs text-muted">
                       {f.mahnstufe > 0 ? `Mahnung am ${datum(f.letzteDatum)}` : "Vorschlag liegt bereit"}
                     </span>
                   )}
                   <span className="flex-1" />
-                  <span className="text-[13px] font-semibold tabular-nums">{money(f.offenerBetrag)}</span>
+                  <span className="text-sm font-semibold tabular-nums">{money(f.offenerBetrag)}</span>
                   {admin && f.handlungsbereit && (
                     <Button
                       klein
@@ -405,7 +405,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                     </Button>
                   )}
                   {admin && !f.handlungsbereit && (
-                    <span className="text-[11px] text-muted">ab {datum(abIso(f.letzteDatum))}</span>
+                    <span className="text-2xs text-muted">ab {datum(abIso(f.letzteDatum))}</span>
                   )}
                 </li>
               ))}
@@ -416,17 +416,17 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
 
       {/* Beim Anwalt — Festgefahrne: dritte Mahnung done + Mahnfrist abgelaufen. */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">
+        <h2 className="px-4 pt-4 text-base font-semibold tracking-tight">
           Beim Anwalt ({beimAnwalt.length})
         </h2>
-        <p className="px-4 pt-1 text-[12px] text-muted">
+        <p className="px-4 pt-1 text-xs text-muted">
           Dritte Mahnung ist älter und die Mahnfrist abgelaufen — Akte kann an den Mahnungsanwalt.
         </p>
         <div className="p-4 pt-3">
           {laden ? (
             <Skeleton anzahl={1} hoehe="h-12" />
           ) : beimAnwalt.length === 0 ? (
-            <p className="text-[13px] text-muted">
+            <p className="text-sm text-muted">
               Niemand ist beim Anwalt — Festgefahrne erscheinen hier nach der dritten Mahnung.
             </p>
           ) : (
@@ -436,14 +436,14 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
                   key={f.rechnungId}
                   className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/40 bg-danger-soft px-3 py-2"
                 >
-                  <span className="text-[13.5px] font-semibold">{f.kundeName}</span>
-                  <span className="text-[12.5px] text-muted">{f.nummer ?? `Rechnung #${f.rechnungId}`}</span>
+                  <span className="text-sm font-semibold">{f.kundeName}</span>
+                  <span className="text-sm text-muted">{f.nummer ?? `Rechnung #${f.rechnungId}`}</span>
                   <StufenZeile stufe={f.mahnstufe} />
-                  <span className="text-[11px] font-medium text-danger">
+                  <span className="text-2xs font-medium text-danger">
                     Letzte Mahnung am {datum(f.letzteDatum)} · {tageSeither(f.letzteDatum)} Tage
                   </span>
                   <span className="flex-1" />
-                  <span className="text-[13px] font-semibold tabular-nums">{money(f.offenerBetrag)}</span>
+                  <span className="text-sm font-semibold tabular-nums">{money(f.offenerBetrag)}</span>
                   {admin && (
                     <Button
                       klein
@@ -469,25 +469,25 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
 
       {/* Mahnungen-Register (Verlauf + Verwaltung). */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">Mahnungen ({mahnungen.length})</h2>
+        <h2 className="px-4 pt-4 text-base font-semibold tracking-tight">Mahnungen ({mahnungen.length})</h2>
         <div className="p-4 pt-3">
           {laden ? (
             <Skeleton anzahl={1} hoehe="h-16" />
           ) : mahnungen.length === 0 ? (
-            <p className="text-[13px] text-muted">Noch keine Mahnungen.</p>
+            <p className="text-sm text-muted">Noch keine Mahnungen.</p>
           ) : (
             <ul className="flex flex-col gap-3">
               {mahnungen.map((m) => (
                 <li key={m.id} className="rounded-xl border border-line bg-surface-soft p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-[13.5px]">{m.nummer ?? "—"}</span>
+                    <span className="font-semibold text-sm">{m.nummer ?? "—"}</span>
                     <StatusPill status={m.status} />
                     <StufenZeile stufe={m.stufe} />
-                    <span className="text-[12.5px] text-muted">{m.kunde_name} · Frist {datum(m.frist_ab)}</span>
+                    <span className="text-sm text-muted">{m.kunde_name} · Frist {datum(m.frist_ab)}</span>
                     <span className="flex-1" />
                     <a
                       href={`/api/druck/mahnung/${m.id}/pdf`}
-                      className="rounded-xl border border-line bg-surface px-3 py-1.5 text-[12.5px] font-medium"
+                      className="rounded-xl border border-line bg-surface px-3 py-1.5 text-sm font-medium"
                     >
                       PDF
                     </a>
@@ -635,7 +635,7 @@ function StufenZeile({ stufe }: { stufe: number }) {
           className={cx("h-1.5 w-6 rounded-full", s <= stufe ? "bg-amber" : "bg-line")}
         />
       ))}
-      <span className="ml-1 text-[11px] text-muted">Stufe {stufe}</span>
+      <span className="ml-1 text-2xs text-muted">Stufe {stufe}</span>
     </span>
   );
 }

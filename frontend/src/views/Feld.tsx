@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Außendienst-Sheet (Handy): Wer einen Termin antippt, bekommt Zeit­erfassung
  * (Start/Stopp mit laufender Uhr), Notizen für die Rechnung (Material /
  * Beschreibung / Sonstiges) und die Schnellschritte "Rechnung aus Notizen"
@@ -223,18 +223,18 @@ export function FeldSheet({
     <Dialog offen onSchliessen={onSchliessen} titel={termin.titel} breite="sm:max-w-md">
       <div className="flex flex-col gap-4">
         {/* Kundendaten + Route */}
-        <div className="rounded-2xl border border-white/8 bg-surface-soft/60 p-3">
+        <div className="rounded-2xl border border-line bg-surface-soft/60 p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[13.5px] font-semibold">
+            <p className="text-sm font-semibold">
               {termin.kunde_vorname} {termin.kunde_nachname}
             </p>
             <StatusPill status={termin.status} />
           </div>
-          <p className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted">
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
             <MapPin size={13} />
             {termin.ort_adresse || "keine Adresse hinterlegt"}
           </p>
-          <p className="mt-1 text-[12.5px] text-muted">
+          <p className="mt-1 text-sm text-muted">
             {new Date(termin.beginn).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })} ·{" "}
             {zeit(termin.beginn)}–{zeit(termin.ende)}
           </p>
@@ -243,7 +243,7 @@ export function FeldSheet({
               href={`https://maps.google.com/?q=${encodeURIComponent(termin.ort_adresse)}`}
               target="_blank"
               rel="noreferrer"
-              className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-neon"
+              className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-neon"
             >
               <Navigation size={13} /> Route öffnen
             </a>
@@ -251,11 +251,11 @@ export function FeldSheet({
         </div>
 
         {/* Zeiterfassung */}
-        <section className="rounded-2xl border border-white/8 bg-surface-soft/60 p-3">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Zeiterfassung</p>
+        <section className="rounded-2xl border border-line bg-surface-soft/60 p-3">
+          <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted">Zeiterfassung</p>
           {laufend ? (
             <div className="flex items-center gap-3">
-              <span className="glanz flex h-12 flex-none items-center justify-center rounded-2xl bg-success-soft px-4 text-[19px] font-semibold tabular-nums text-success shadow-[0_0_20px_-4px_rgb(48_209_88/0.85)]">
+              <span className="glanz flex h-12 flex-none items-center justify-center rounded-2xl bg-success-soft px-4 text-lg font-semibold tabular-nums text-success shadow-[0_0_20px_-4px_rgb(48_209_88/0.85)]">
                 {dauerText(Math.max(0, Math.round((now - new Date(laufend.begunn).getTime()) / 60000)))}
               </span>
               <Button variante="gefahr" icon={Square} lade={busy} onClick={stop} className="h-12 flex-1">
@@ -263,14 +263,14 @@ export function FeldSheet({
               </Button>
             </div>
           ) : (
-            <Button icon={Play} lade={busy} onClick={start} className="h-12 w-full text-[15px]">
+            <Button icon={Play} lade={busy} onClick={start} className="h-12 w-full text-base">
               Zeit starten
             </Button>
           )}
           {zeiten.length > 0 && (
             <ul className="mt-3 flex flex-col gap-1.5">
               {zeiten.map((z) => (
-                <li key={z.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface px-2.5 py-1.5 text-[12.5px]">
+                <li key={z.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface px-2.5 py-1.5 text-sm">
                   <span className="tabular-nums text-ink-soft">
                     {zeit(z.begunn)}
                     {z.beendet ? `–${zeit(z.beendet)}` : " · läuft"}
@@ -282,7 +282,7 @@ export function FeldSheet({
                   <span className="font-semibold text-accent-ink">{dauerText(z.dauer_minuten)}</span>
                 </li>
               ))}
-              <li className="flex items-center justify-between px-2.5 text-[12px] text-muted">
+              <li className="flex items-center justify-between px-2.5 text-xs text-muted">
                 <span>Gesamt heute</span>
                 <span className="font-semibold text-ink">{dauerText(gesamtMinuten)}</span>
               </li>
@@ -291,8 +291,8 @@ export function FeldSheet({
         </section>
 
         {/* Notizen für die Rechnung */}
-        <section className="rounded-2xl border border-white/8 bg-surface-soft/60 p-3">
-          <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+        <section className="rounded-2xl border border-line bg-surface-soft/60 p-3">
+          <p className="mb-2 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-muted">
             <Package size={13} /> Notiz für die Rechnung
           </p>
           <Segmented
@@ -332,10 +332,10 @@ export function FeldSheet({
             <ul className="mt-3 flex flex-col gap-1.5">
               {notizen.map((n) => (
                 <li key={n.id} className="flex items-start gap-2 rounded-xl bg-surface px-2.5 py-2">
-                  <span className={`mt-0.5 flex-none rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${ART_PILL[n.art] ?? ART_PILL.SONSTIGES}`}>
+                  <span className={`mt-0.5 flex-none rounded-full px-2 py-0.5 text-2xs font-semibold ${ART_PILL[n.art] ?? ART_PILL.SONSTIGES}`}>
                     {ART_TITEL[n.art] ?? n.art}
                   </span>
-                  <span className="min-w-0 flex-1 text-[12.5px] text-ink-soft">
+                  <span className="min-w-0 flex-1 text-sm text-ink-soft">
                     {n.text}
                     {n.preis !== null && n.preis !== undefined && (
                       <span className="ml-1 font-semibold text-accent-ink">

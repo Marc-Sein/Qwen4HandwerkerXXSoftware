@@ -1,4 +1,4 @@
-/** Notizen (AUSBAU-PLAN Phase 1) — der Zettel fuer Dinge, die weder im
+﻿/** Notizen (AUSBAU-PLAN Phase 1) — der Zettel fuer Dinge, die weder im
  *  Terminkalender noch in der Rechnung stehen: Schnelleingabe (Text + Enter),
  *  optional Faelligkeitsdatum und Kundenbezug, Erledigt-Haken, Loeschen.
  *  Unerledigte Notizen mit Datum heute/vergangen erscheinen im Dashboard. */
@@ -87,8 +87,8 @@ export default function Notizen(_props: AnsichtProps) {
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-      <h2 className="text-[15px] font-semibold tracking-tight">Notizen</h2>
-      <p className="mt-1 max-w-xl text-[12.5px] text-muted">
+      <h2 className="text-base font-semibold tracking-tight">Notizen</h2>
+      <p className="mt-1 max-w-xl text-sm text-muted">
         Dinge, die weder im Terminkalender noch in der Rechnung stehen —
         einmal tippen, abhaken, fertig. Optional mit Faelligkeitsdatum
         (erscheint dann im Dashboard) und Kundenbezug.
@@ -150,15 +150,15 @@ export default function Notizen(_props: AnsichtProps) {
               >
                 <Check size={15} />
               </button>
-              <span className={cx("flex-1 text-[13px]", n.erledigt === 1 && "line-through")}>
+              <span className={cx("flex-1 text-sm", n.erledigt === 1 && "line-through")}>
                 {n.text}
                 {n.kunde_id ? (
-                  <span className="ml-2 text-[11px] text-muted">
+                  <span className="ml-2 text-2xs text-muted">
                     ({n.vorname ?? ""} {n.nachname ?? ""})
                   </span>
                 ) : null}
                 {n.datum ? (
-                  <span className="ml-2 text-[11px] font-semibold text-danger">{datum(n.datum)}</span>
+                  <span className="ml-2 text-2xs font-semibold text-danger">{datum(n.datum)}</span>
                 ) : null}
               </span>
               <IconButton label="Loeschen" icon={Trash2} onClick={() => loesche(n)} />

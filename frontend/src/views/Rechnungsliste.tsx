@@ -1,4 +1,4 @@
-/** Rechnungsliste — nur Überfällig und Offen (Entwürfe und Bezahlte bleiben
+﻿/** Rechnungsliste — nur Überfällig und Offen (Entwürfe und Bezahlte bleiben
  *  verborgen), umgeschaltet per Multi-Button; mit Detail-Drawer (lebt im Mahnwesen). */
 import { useEffect, useState } from "react";
 import { FileText, Printer } from "lucide-react";
@@ -65,7 +65,7 @@ export function Rechnungsliste({
   return (
     <section className="rounded-2xl border border-line bg-surface shadow-card">
       <div className="flex flex-wrap items-center gap-2 p-2.5">
-        <p className="text-[13px] font-semibold tracking-tight">Rechnungen</p>
+        <p className="text-sm font-semibold tracking-tight">Rechnungen</p>
         <Segmented
           wert={gruppe}
           ariaLabel="Rechnungsgruppe"
@@ -74,7 +74,7 @@ export function Rechnungsliste({
         />
         <span className="flex-1" />
         {!laden && (
-          <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] text-muted">
+          <span className="rounded-full bg-surface-soft px-2 py-0.5 text-2xs text-muted">
             {listen.length}
           </span>
         )}
@@ -272,7 +272,7 @@ function RechnungDrawer({
           </Button>
           <a
             href={`/api/druck/rechnung/${id}/pdf`}
-            className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+            className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-sm font-medium"
           >
             PDF
           </a>
@@ -280,13 +280,13 @@ function RechnungDrawer({
             <>
               <a
                 href={`/api/export/zugferd/${id}`}
-                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-sm font-medium"
               >
                 ZUGFeRD
               </a>
               <a
                 href={`/api/export/rechnungen/${id}/e-rechnung`}
-                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-sm font-medium"
               >
                 E-Rechnung
               </a>
@@ -304,7 +304,7 @@ function RechnungDrawer({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 text-[13px]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
           <p>
             <span className="text-muted">Rechnungsdatum:</span> {datum(String(rechnungDaten.datum ?? ""))}
           </p>
@@ -320,6 +320,7 @@ function RechnungDrawer({
           </p>
         </div>
 
+        <div className="overflow-x-auto">
         <table className="tabelle mt-4">
           <thead>
             <tr>
@@ -342,8 +343,9 @@ function RechnungDrawer({
             ))}
           </tbody>
         </table>
+        </div>
 
-        <div className="mt-3 flex justify-end gap-6 text-[13.5px]">
+        <div className="mt-3 flex justify-end gap-6 text-sm">
           <p>
             <span className="text-muted">Netto:</span> <span className="font-semibold">{money(Number(rechnungDaten.netto))}</span>
           </p>
@@ -357,7 +359,7 @@ function RechnungDrawer({
         </div>
 
         {rechnungDaten.notiz ? (
-          <p className="mt-3 rounded-xl bg-surface-soft p-3 text-[13px] whitespace-pre-line">{String(rechnungDaten.notiz)}</p>
+          <p className="mt-3 rounded-xl bg-surface-soft p-3 text-sm whitespace-pre-line">{String(rechnungDaten.notiz)}</p>
         ) : null}
       </Dialog>
 

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * PLZ<->Ort-Autoverstaendigung (Nutzer-Wunsch 30.12.2026).
  * - PLZ eintippen (5 Stellen) -> Ort wird automatisch aus dem Verzeichnis
  *   gefuellt (nur wenn das Ort-Feld leer ist).
@@ -89,13 +89,13 @@ export function PlzAutofill({
       </Feld>
       {offen && vorschlaege.length > 0 && (
         <div className="w-full rounded-xl border border-line bg-surface shadow-card">
-          <p className="px-3 pt-2 text-[11px] text-muted">PLZ-Vorschlaege — klicken zum Uebernehmen:</p>
+          <p className="px-3 pt-2 text-2xs text-muted">PLZ-Vorschlaege — klicken zum Uebernehmen:</p>
           <div className="flex flex-wrap gap-1 p-2">
             {vorschlaege.map((v) => (
               <button
                 key={v.plz}
                 type="button"
-                className="rounded-lg border border-line px-2 py-1 text-[12.5px] hover:bg-surface-soft"
+                className="rounded-lg border border-line px-2 py-1 text-sm hover:bg-surface-soft"
                 onClick={() => {
                   setze("plz", v.plz);
                   setOffen(false);

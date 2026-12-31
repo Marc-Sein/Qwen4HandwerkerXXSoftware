@@ -1,4 +1,4 @@
-/** Rechnungen — das Schreibprogramm: das Blatt in Vollansicht, wie in einem Textverarbeitungsprogramm.
+﻿/** Rechnungen — das Schreibprogramm: das Blatt in Vollansicht, wie in einem Textverarbeitungsprogramm.
  *  Seit 23.12.2026 dasselbe Blatt fuer Angebote (umschaltbar) — "fast identisch,
  *  arbeitstechnisch zusammen gehoert" (Entscheidung des Nutzers). */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -80,7 +80,7 @@ export default function Rechnungen({ query }: AnsichtProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[15px] font-semibold tracking-tight">{titel}</p>
+        <p className="text-base font-semibold tracking-tight">{titel}</p>
         <Segmented
           wert={art}
           ariaLabel="Rechnung oder Angebot"
@@ -650,7 +650,7 @@ function RechnungsEditor({
   return (
     <>
       {historieDiff && (
-        <div className="rounded-2xl border border-line bg-surface p-3 shadow-card text-[13px]">
+        <div className="rounded-2xl border border-line bg-surface p-3 shadow-card text-sm">
           <strong>Angebots-Snapshot:</strong> {historieDiff.geaendert} Position(en) geändert, {historieDiff.hinzugefuegt} hinzugefügt, {historieDiff.entfernt} entfernt — gegenüber dem Angebot bei der Umwandlung.
         </div>
       )}
@@ -686,7 +686,7 @@ function RechnungsEditor({
                 <button
                   key={k.id}
                   type="button"
-                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] hover:bg-surface-soft"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-surface-soft"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     setKundeId(String(k.id));
@@ -729,28 +729,28 @@ function RechnungsEditor({
       )}
 
       {/* Das Blatt: die Rechnung selbst — wie in einem Textverarbeitungsprogramm */}
-      <div className="glanz panel-glow flex min-h-[640px] flex-col rounded-[20px] border border-line bg-surface px-5 py-5 sm:px-9 sm:py-7">
+      <div className="flex min-h-[40rem] flex-col rounded-2xl border border-line bg-surface px-5 py-5 sm:px-9 sm:py-7">
         {/* Briefkopf wie im PDF-Output: Firmenname gross rechts,
             Kontaktzeile zentriert darunter, Akzentlinie, Titel zentriert
             (Nutzer-Wunsch 29.12.2026 — Vorschau soll der Ausgabe ahneln). */}
         <div>
-          <p className="text-right text-[26px] font-bold leading-8 tracking-tight text-ink">
+          <p className="text-right text-2xl font-bold leading-8 tracking-tight text-ink">
             {firma?.name ?? ""}
           </p>
-          <p className="mt-1 text-center text-[11px] text-muted">{firmaKontakt}</p>
+          <p className="mt-1 text-center text-2xs text-muted">{firmaKontakt}</p>
           <div className="mt-3 h-[2px] rounded-full bg-accent" />
-          <p className="mt-3 text-center text-[15px] font-semibold tracking-tight">{dokWort}</p>
+          <p className="mt-3 text-center text-base font-semibold tracking-tight">{dokWort}</p>
         </div>
 
         {/* Anschriftfeld links (fürs Fenster im Umschlag) + Informationsblock rechts */}
-        <div className="mt-5 flex flex-wrap gap-6">
-          <div className="w-[45%] min-w-[220px]">
-            <p className="text-[11px] text-muted">
+        <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:gap-6">
+          <div className="w-full sm:w-[45%] sm:min-w-[220px]">
+            <p className="text-2xs text-muted">
               {[firma?.name, firma?.strasse, `${firma?.plz ?? ""} ${firma?.ort ?? ""}`.trim()].filter(Boolean).join(" · ")}
             </p>
-            <p className="mt-3 text-[13px] font-semibold">{kunde ? `${kunde.vorname} ${kunde.nachname}` : ""}</p>
+            <p className="mt-3 text-sm font-semibold">{kunde ? `${kunde.vorname} ${kunde.nachname}` : ""}</p>
             {kundeZeilen.map((z, i) => (
-              <p key={i} className="text-[12.5px] text-muted">
+              <p key={i} className="text-sm text-muted">
                 {z}
               </p>
             ))}
@@ -759,7 +759,7 @@ function RechnungsEditor({
               linksbuendig untereinander; Datum zuerst, Nr./Verwendungszweck
               bold — wie im PDF-Output (Nutzer-Wunsch 29.12.2026). */}
           <div className="ml-auto">
-            <div className="inline-block space-y-0.5 text-left text-[12px] text-muted">
+            <div className="inline-block space-y-0.5 text-left text-xs text-muted">
               <p>
                 {art === "ANGEBOT" ? "Angebotsdatum" : "Rechnungsdatum"}:{" "}
                 <span className="text-ink">{datum ? datum.split("-").reverse().join(".") : ""}</span>
@@ -786,12 +786,12 @@ function RechnungsEditor({
         {/* Betreff-Eingabe (3-5 Woerter, Groesse passend); leer bleibt die
             Auto-Zeile aus Position 1 als Platzhalter sichtbar und wird
             dann auch gedruckt (Nutzer-Wunsch 29.12.2026). */}
-        <p className="mt-5 flex items-center gap-1 text-[14px] font-semibold tracking-tight">
+        <p className="mt-5 flex items-center gap-1 text-sm font-semibold tracking-tight">
           <span className="whitespace-nowrap">
             {dokWort}{nummer ? ` Nr. ${nummer}` : ""} —
           </span>
           <input
-            className="w-[240px] bg-transparent text-[14px] font-semibold outline-none placeholder:font-normal placeholder:text-muted/60"
+            className="min-w-[12rem] flex-1 rounded-lg border border-line bg-surface-soft px-2 py-1 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-[color:var(--ring)]"
             placeholder={erstePos?.beschreibung ?? "Betreff"}
             value={betreff}
             disabled={!schreibbar}
@@ -799,9 +799,9 @@ function RechnungsEditor({
           />
         </p>
 
-        <table className="mt-3 w-full border-collapse text-[12.5px]">
+        <div className="overflow-x-auto"><table className="mt-3 w-full min-w-[560px] border-collapse text-sm">
           <thead>
-            <tr className="border-b border-line text-[10.5px] uppercase tracking-wider text-muted">
+            <tr className="border-b border-line text-2xs uppercase tracking-wider text-muted">
               {/* Toggle vor jeder Zeile: Arbeit <-> Material (Nutzer-
                   Wunsch 29.12.2026). */}
               <th className="w-[74px] text-left font-medium" />
@@ -854,7 +854,7 @@ function RechnungsEditor({
                 </td>
                 <td className="py-1 pr-2">
                   <input
-                    className="w-full bg-transparent text-[12.5px] outline-none placeholder:text-muted/50"
+                    className="w-full bg-transparent text-sm outline-none placeholder:text-muted/50"
                     placeholder={p.posArt === "ARBEIT" ? "Arbeitsleistung" : "Leistung"}
                     value={p.beschreibung}
                     disabled={!schreibbar}
@@ -863,7 +863,7 @@ function RechnungsEditor({
                 </td>
                 <td className="py-1">
                   <input
-                    className="w-full bg-transparent text-center text-[12.5px] outline-none"
+                    className="w-full bg-transparent text-center text-sm outline-none"
                     inputMode="decimal"
                     placeholder={p.posArt === "ARBEIT" ? "0,00" : ""}
                     value={p.menge}
@@ -876,7 +876,7 @@ function RechnungsEditor({
                     USt-Faktor (Nutzer-Wunsch 29.12.2026). */}
                 <td className="py-1">
                   <input
-                    className="w-full bg-transparent text-center text-[12.5px] outline-none"
+                    className="w-full bg-transparent text-center text-sm outline-none"
                     inputMode="decimal"
                     placeholder="0,00"
                     value={
@@ -900,13 +900,13 @@ function RechnungsEditor({
                   {/* Prozentzeichen pro Zeile direkt hinter dem Wert. */}
                   <span className="flex items-center justify-center gap-0.5">
                     <input
-                      className="w-full bg-transparent text-center text-[12.5px] outline-none"
+                      className="w-full bg-transparent text-center text-sm outline-none"
                       inputMode="numeric"
                       value={p.ustSatz}
                       disabled={!schreibbar}
                       onChange={(e) => setzen(i, "ustSatz", e.target.value)}
                     />
-                    <span className="text-[12.5px] text-muted">%</span>
+                    <span className="text-sm text-muted">%</span>
                   </span>
                 </td>
                 {/* Summe brutto (mit USt) wie im PDF-Output. */}
@@ -926,10 +926,11 @@ function RechnungsEditor({
             ))}
           </tbody>
         </table>
+        </div>
         {schreibbar && (
           <button
             type="button"
-            className="mt-1.5 text-[12px] text-muted transition hover:text-ink"
+            className="mt-1.5 text-xs text-muted transition hover:text-ink"
             onClick={() =>
               setPositionen((ps) => [...ps, { beschreibung: "", menge: "", einzelpreis: "", ustSatz: "19", posArt: "MATERIAL" }])
             }
@@ -944,21 +945,21 @@ function RechnungsEditor({
         <div className="mt-6 flex flex-col items-end">
           <div className="w-[230px] border-t border-line" />
           {!kleinunternehmer && (
-            <p className="mt-1.5 flex w-[230px] justify-between text-[12.5px] text-muted">
+            <p className="mt-1.5 flex w-[230px] justify-between text-sm text-muted">
               <span>USt:</span>
               <span className="tabular-nums text-ink">{money(summen.ust)}</span>
             </p>
           )}
-          <p className="flex w-[230px] justify-between text-[12.5px] text-muted">
+          <p className="flex w-[230px] justify-between text-sm text-muted">
             <span>Netto:</span>
             <span className="tabular-nums text-ink">{money(summen.netto)}</span>
           </p>
-          <p className="mt-3 flex w-[230px] justify-between text-[14px] font-semibold">
+          <p className="mt-3 flex w-[230px] justify-between text-sm font-semibold">
             <span>Gesamtbetrag:</span>
             <span className="tabular-nums">{money(summen.brutto)}</span>
           </p>
           {kleinunternehmer && (
-            <p className="mt-2 text-[11.5px] text-muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+            <p className="mt-2 text-xs text-muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
           )}
         </div>
 
@@ -969,20 +970,20 @@ function RechnungsEditor({
           role="textbox"
           aria-multiline="true"
           aria-label="Rechnungstext"
-          className="mt-5 min-h-[160px] w-full whitespace-pre-wrap text-[13.5px] leading-relaxed outline-none"
+          className="mt-5 min-h-[10rem] w-full whitespace-pre-wrap text-sm leading-relaxed outline-none"
           onInput={(e) => setBriefHtml((e.target as HTMLDivElement).innerHTML)}
         />
 
         {/* Fusseile wie im PDF-Output: Sterne-Hinweis, Linie, zentrierte
             Kontaktzeile, dann die uebrigen Fuszeilen (Nutzer-Wunsch). */}
         <div className="mt-auto pt-6">
-          <p className="text-center text-[11px] text-muted">
+          <p className="text-center text-2xs text-muted">
             <span className="tracking-[0.2em]">★★★★★</span> sind kostenlos.
           </p>
           <div className="mt-2 border-t border-line" />
-          <p className="mt-2 text-center text-[11px] text-muted">{firmaKontakt}</p>
+          <p className="mt-2 text-center text-2xs text-muted">{firmaKontakt}</p>
           {footerZeilen.length > 0 && (
-            <p className="mt-1 text-center text-[11px] text-muted">{footerZeilen.join(" · ")}</p>
+            <p className="mt-1 text-center text-2xs text-muted">{footerZeilen.join(" · ")}</p>
           )}
         </div>
       </div>
@@ -1034,14 +1035,14 @@ function RechnungsEditor({
             <StatusPill status={dokumentStatus} />
             <a
               href={`/api/druck/rechnung/${bearbeitungId ?? ""}/pdf`}
-              className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+              className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-sm font-medium"
             >
               PDF
             </a>
             {nummer && (
               <a
                 href={`/api/export/zugferd/${bearbeitungId ?? ""}`}
-                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+                className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-sm font-medium"
               >
                 ZUGFeRD
               </a>
@@ -1063,15 +1064,15 @@ function RechnungsEditor({
 
       {gutschriften.length > 0 && (
         <section className="rounded-2xl border border-line bg-surface p-3 shadow-card">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Gutschriften</p>
+          <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted">Gutschriften</p>
           <ul className="divide-y divide-line/60">
             {gutschriften.map((g) => (
               <li key={g.id} className="flex items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium text-ink">
+                  <p className="truncate text-sm font-medium text-ink">
                     {g.nummer ?? "Entwurf"} — {g.art === "VOLL" ? "Voll-Gutschrift" : "Teil-Gutschrift"}
                   </p>
-                  <p className="text-[11.5px] text-muted">
+                  <p className="text-xs text-muted">
                     {String(g.datum).slice(0, 10).split("-").reverse().join(".")} · {money(Number(g.brutto))}
                     {g.begruendung ? ` · ${g.begruendung}` : ""}
                   </p>
@@ -1079,7 +1080,7 @@ function RechnungsEditor({
                 <StatusPill status={g.status} />
                 <a
                   href={`/api/druck/gutschrift/${g.id}/pdf`}
-                  className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-[12.5px] font-medium"
+                  className="rounded-xl border border-line bg-surface-soft px-3 py-1.5 text-sm font-medium"
                 >
                   PDF
                 </a>
@@ -1128,7 +1129,7 @@ function RechnungsEditor({
             ]}
             onWaehle={(w) => setGutschriftArt(w === "VOLL" ? "VOLL" : "TEIL")}
           />
-          <p className="text-[12px] text-muted">
+          <p className="text-xs text-muted">
             {gutschriftArt === "VOLL"
               ? "Alle Positionen werden übernommen — die Rechnung wird storniert."
               : "Nur die korrigierten Positionen angeben — die Rechnung bleibt für den Rest offen."}
@@ -1143,7 +1144,7 @@ function RechnungsEditor({
           </Feld>
           {gutschriftArt === "TEIL" && (
             <div className="flex flex-col gap-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Korrigierte Positionen</p>
+              <p className="text-2xs font-semibold uppercase tracking-wider text-muted">Korrigierte Positionen</p>
               {gutschriftPositionen.map((p, i) => (
                 <div key={i} className="flex items-center gap-1.5">
                   <input
@@ -1191,7 +1192,7 @@ function RechnungsEditor({
               ))}
               <button
                 type="button"
-                className="text-[12px] text-muted transition hover:text-ink"
+                className="text-xs text-muted transition hover:text-ink"
                 onClick={() =>
                   setGutschriftPositionen((ps) => [
                     ...ps,
@@ -1205,7 +1206,7 @@ function RechnungsEditor({
           )}
           <Feld label="Notiz">
             <textarea
-              className={`${eingabeKlasse} min-h-[60px]`}
+              className={`${eingabeKlasse} min-h-[3.75rem]`}
               value={gutschriftNotiz}
               onChange={(e) => setGutschriftNotiz(e.target.value)}
             />
@@ -1253,7 +1254,7 @@ function AngebotListe({ onOeffnen }: { onOeffnen: (id: number) => void }) {
   if (eintraege === null) return <Skeleton anzahl={2} hoehe="h-16" />;
   if (eintraege.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-muted">
+      <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
         Noch keine Angebote — oben links auf „Angebot" umschalten und schreiben.
       </p>
     );
@@ -1261,21 +1262,21 @@ function AngebotListe({ onOeffnen }: { onOeffnen: (id: number) => void }) {
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-3 shadow-card">
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Vorhandene Angebote</p>
+      <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted">Vorhandene Angebote</p>
       <ul className="divide-y divide-line/60">
         {eintraege.map((a) => (
           <li key={a.id} className="flex items-center gap-3 py-2">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium text-ink">
+              <p className="truncate text-sm font-medium text-ink">
                 {a.nummer ?? "Entwurf"} — {a.kunde_vorname} {a.kunde_nachname}
               </p>
-              <p className="text-[11.5px] text-muted">
+              <p className="text-xs text-muted">
                 {datum(String(a.datum))}
                 {a.gueltig_bis ? ` · gültig bis ${datum(String(a.gueltig_bis))}` : ""}
                 {a.umgewandelt_in_rechnung ? " · in Rechnung gewandelt" : ""}
               </p>
             </div>
-            <span className="text-[12.5px] font-semibold text-ink">{money(a.brutto)}</span>
+            <span className="text-sm font-semibold text-ink">{money(a.brutto)}</span>
             <StatusPill status={a.status} />
             <Button klein variante="sekundaer" onClick={() => onOeffnen(a.id)}>
               Öffnen

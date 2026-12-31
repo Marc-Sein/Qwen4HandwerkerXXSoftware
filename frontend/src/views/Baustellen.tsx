@@ -50,7 +50,7 @@ export default function BaustellenView(_props: AnsichtProps) {
 
   return (
     <div className="space-y-4">
-      <form className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-surface p-4" onSubmit={(e) => { e.preventDefault(); void anlegen(); }}>
+      <form className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-line bg-surface p-4" onSubmit={(e) => { e.preventDefault(); void anlegen(); }}>
         <Feld label="Kunde">
           <select className={eingabeKlasse} value={form.kundeId} onChange={(e) => setForm((f) => ({ ...f, kundeId: e.target.value }))}>
             <option value="">— wählen —</option>
@@ -64,16 +64,16 @@ export default function BaustellenView(_props: AnsichtProps) {
         <div className="col-span-2 flex justify-end"><Button type="submit" icon={Plus}>Baustelle anlegen</Button></div>
       </form>
 
-      <div className="rounded-lg border border-border bg-surface p-4">
+      <div className="rounded-lg border border-line bg-surface p-4">
         <h2 className="flex items-center gap-2 text-sm font-semibold"><Building2 size={16} /> Baustellen</h2>
         {liste.length === 0 ? <Leerzustand icon={Building2} titel="Keine Baustellen" text="Noch keine Baustellen. Lege oben eine an — Termine verknüpfst du im Kalender." /> : (
-          <ul className="mt-3 divide-y divide-border">
+          <ul className="mt-3 divide-y divide-line">
             {liste.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center gap-2 py-2">
                 <span className="font-medium">{b.name}</span>
-                <span className="text-muted text-[12px]">{b.strasse} {b.plz} {b.ort}</span>
-                <span className="text-[12px] text-muted">{b.termin_anzahl} Termine · {b.rechnung_anzahl} Rechnungen</span>
-                <button type="button" className="ml-auto text-red-400" aria-label={`Baustelle ${b.name} löschen`} onClick={() => void loeschen(b.id)}><Trash2 size={16} /></button>
+                <span className="text-muted text-xs">{b.strasse} {b.plz} {b.ort}</span>
+                <span className="text-xs text-muted">{b.termin_anzahl} Termine · {b.rechnung_anzahl} Rechnungen</span>
+                <button type="button" className="ml-auto text-danger" aria-label={`Baustelle ${b.name} löschen`} onClick={() => void loeschen(b.id)}><Trash2 size={16} /></button>
               </li>
             ))}
           </ul>

@@ -130,6 +130,126 @@ function vollName(k: KundeZeile): string {
   return [k.anrede, k.vorname, k.nachname].filter((t) => t.length > 0).join(" ").trim();
 }
 
+/* ---------------------------------------------------------------------------
+ * Kunde finden oder anlegen — fuer Module, die beim Anlegen eines Vorgangs
+ * Kundendaten mitgeben (Kalender "Neuer Termin": eine Eingabe, kein zweiter
+ * Weg durch das Kundenmodul). Gleiche Regeln wie die Kunden-Suche:
+ * 1) Telefonnummer (normalisiert: 0049/+49/Bindestriche/Leerstellen)
+ * 2) ohne Telefonnummer: Name + Strasse + PLZ
+ * Sonst wird ein neuer Kunde angelegt — exakt wie POST /api/kunden
+ * (K-Nummer, Event KundeAngelegt ueber die Outbox). Laeuft auf dem tx des
+ * aufrufenden Vorgangs, damit Termin und Kunde gemeinsam entstehen.
+ * --------------------------------------------------------------------------- */
+
+export interface KundeEingabe {
+  anrede?: string;
+  vorname?: string;
+  nachname: string;
+  strasse?: string;
+  hsnummer?: string;
+  plz?: string; ort?: string;
+  telefon?: string;
+  email?: string;
+}
+
+/** Vergleichsnormierung fuer die Zuordnung (nur Matching, nie Speicherung). */
+export function normText(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Telefon auf Vergleichsform: nur Ziffern, 00 -> 0, 49... -> 0... */
+export function telefonKanonisch(raw: string): string {
+  let d = raw.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("49") && d.length >= 11) d = `0${d.slice(2)}`;
+  return d;
+}
+
+export async function findeOderLegeKunde(
+  tx: Db,
+  daten: KundeEingabe,
+  wer: string,
+): Promise<{ id: number; nummer: string; neu: boolean }> {
+  const telefonNeu = telefonKanonisch(daten.telefon ?? "");
+  const nachname = normText(daten.nachname ?? "");
+  const vorname = normText(daten.vorname ?? "");
+  const strasse = normText([daten.strasse ?? "", daten.hsnummer ?? ""].filter(Boolean).join(" "));
+  const plz = (daten.plz ?? "").trim();
+
+  const alle = await tx.all<{
+    id: number;
+    nummer: string;
+    vorname: string;
+    nachname: string;
+    strasse: string;
+    hsnummer: string;
+    plz: string;
+    telefon: string;
+  }>("SELECT id, nummer, vorname, nachname, strasse, hsnummer, plz, telefon FROM kunde");
+
+  // 1) Starkes Signal: Telefonnummer.
+  if (telefonNeu.length > 0) {
+    for (const k of alle) {
+      if (telefonKanonisch(k.telefon ?? "") === telefonNeu) {
+        return { id: k.id, nummer: k.nummer, neu: false };
+      }
+    }
+  } else if (nachname.length > 0 && strasse.length > 0) {
+    // 2) Ohne Telefonnummer: Name + Strasse + PLZ muessen zusammenfallen.
+    for (const k of alle) {
+      const kStrasse = normText([k.strasse ?? "", k.hsnummer ?? ""].filter(Boolean).join(" "));
+      if (
+        normText(k.nachname ?? "") === nachname &&
+        normText(k.vorname ?? "") === vorname &&
+        kStrasse === strasse &&
+        (k.plz ?? "").trim() === plz
+      ) {
+        return { id: k.id, nummer: k.nummer, neu: false };
+      }
+    }
+  }
+
+  // 3) Neu anlegen — identisch zum POST /api/kunden (K-Nummer + Outbox-Event).
+  const maxZeile = await tx.one<{ max: number | null }>(
+    `SELECT MAX(CAST(SUBSTR(nummer, 3) AS INTEGER)) AS max FROM kunde WHERE nummer LIKE 'K-%'`,
+  );
+  const nextNummer = (Number(maxZeile?.max ?? 0) || 0) + 1;
+  const kundeNummer = `K-${String(nextNummer).padStart(4, "0")}`;
+  const inserted = await tx.one<{ id: number }>(
+    `INSERT INTO kunde (nummer, anrede, vorname, nachname, strasse, hsnummer, plz, ort, telefon, email,
+                        erstellt_am, erstellt_von)
+     VALUES (${placeholders(tx.dialect, 12)})
+     RETURNING id`,
+    [
+      kundeNummer,
+      daten.anrede ?? "",
+      daten.vorname ?? "",
+      daten.nachname,
+      daten.strasse ?? "",
+      daten.hsnummer ?? "",
+      daten.plz ?? "",
+      daten.ort ?? "",
+      daten.telefon ?? "",
+      daten.email ?? "",
+      nowIso(),
+      wer,
+    ],
+  );
+  const neueId = inserted?.id ?? 0;
+  // Transactional-Outbox: Event im selben Transaktionsschritt (Plan Kap. 3.1)
+  await enqueueEvent(tx, EVENTS.KUNDEN_ANGELEGT, {
+    kundeId: neueId,
+    name: [daten.vorname ?? "", daten.nachname].filter(Boolean).join(" ").trim(),
+  });
+  return { id: neueId, nummer: kundeNummer, neu: true };
+}
+
 export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit } = ctx;
 

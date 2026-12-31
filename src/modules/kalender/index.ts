@@ -25,6 +25,7 @@ import {
   kalenderClientAusUmgebung,
   type KalenderClient,
 } from "../../kernel/caldav/service.js";
+import { findeOderLegeKunde } from "../kunden/index.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kalender.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kalender_caldav.js";
@@ -35,18 +36,44 @@ import { name as migration0006Name, sql as migration0006Sql } from "./migrations
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
-const TerminAnlegenSchema = z.object({
-  kundeId: z.coerce.number().int().positive(),
-  titel: z.string().min(1).max(200),
-  beschreibung: z.string().max(2000).optional(),
-  beginn: z.string().regex(ISO_DATUM, "ISO-Datum erwartet (z. B. 2026-12-23T14:00)"),
-  ende: z.string().regex(ISO_DATUM, "ISO-Datum erwartet (z. B. 2026-12-23T16:00)"),
-  ortAdresse: z.string().max(200).optional(),
+/** Kundendaten-Beimischung beim Anlegen eines Termins (siehe POST /api/termine).
+ *  Dieselben Felder wie der Kunden-Dialog (Schlankschnitt: anrede/bemerkungen/
+ *  vip/vuid bleiben dem Kundenmodul vorbehalten). */
+const KundeImTerminSchema = z.object({
+  vorname: z.string().max(80).optional(),
+  nachname: z.string().min(1).max(80),
+  strasse: z.string().max(120).optional(),
+  hsnummer: z.string().max(20).optional(),
+  plz: z.string().max(10).optional(),
+  ort: z.string().max(80).optional(),
+  telefon: z.string().max(40).optional(),
+  email: z.string().max(120).optional(),
 });
 
-const TERMIN_AENDERN_FELDER = ["titel", "beschreibung", "beginn", "ende", "ortAdresse", "status"] as const;
+const TerminAnlegenSchema = z
+  .object({
+    // Kunde auf zwei Wegen — beide fuehren auf dieselbe kunde-Tabelle:
+    // - kundeId: bestehender Kunde (Auswahl ueber die Suche)
+    // - kunde:   Kundendaten werden serverseitig gefunden oder, falls neu,
+    //   angelegt (findeOderLegeKunde) — keine doppelte Eingabe im Kundenmodul.
+    // Sind beide gesetzt, gewinnt kundeId.
+    kundeId: z.coerce.number().int().positive().optional(),
+    kunde: KundeImTerminSchema.optional(),
+    titel: z.string().min(1).max(200),
+    beschreibung: z.string().max(2000).optional(),
+    beginn: z.string().regex(ISO_DATUM, "ISO-Datum erwartet (z. B. 2026-12-23T14:00)"),
+    ende: z.string().regex(ISO_DATUM, "ISO-Datum erwartet (z. B. 2026-12-23T16:00)"),
+    ortAdresse: z.string().max(200).optional(),
+  })
+  .refine((b) => b.kundeId !== undefined || b.kunde !== undefined, {
+    message: "kundeId oder kunde erforderlich",
+    path: ["kunde"],
+  });
+
+const TERMIN_AENDERN_FELDER = ["titel", "beschreibung", "beginn", "ende", "ortAdresse", "status", "kundeId"] as const;
 
 const TerminAendernSchema = z.object({
+  kundeId: z.coerce.number().int().positive().optional(),
   titel: z.string().min(1).max(200).optional(),
   beschreibung: z.string().max(2000).optional(),
   beginn: z.string().regex(ISO_DATUM).optional(),
@@ -209,11 +236,15 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
   });
 
   // ---- Anlegen (ADMIN) ----
+  // Kunde-Zuordnung auf zwei Wegen (siehe TerminAnlegenSchema): kundeId oder
+  // kunde-Block. Der kunde-Block durchläuft findeOderLegeKunde (Kundenmodul):
+  // gleicher Kunde => wird zugeordnet, neuer => wird angelegt (K-Nummer +
+  // KundeAngelegt-Event). Termin und ggf. Kunde entstehen in EINER Transaktion.
   app.post("/api/termine", async (req, reply) => {
     const parsed = TerminAnlegenSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({
-        fehler: "Pflichtangaben fehlen/ungültig (kundeId, titel, beginn, ende)",
+        fehler: "Pflichtangaben fehlen/ungültig (titel, beginn, ende; kundeId oder kunde)",
         details: parsed.error.issues.map((i) => ({ feld: i.path.join("."), fehler: i.message })),
       });
     }
@@ -221,34 +252,62 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     if (t.ende <= t.beginn) {
       return reply.code(400).send({ fehler: "ende muss nach beginn liegen" });
     }
-    const kunde = await db.one<{ id: number }>(
-      `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
-      [t.kundeId],
-    );
-    if (!kunde) {
-      return reply.code(400).send({ fehler: `Kunde ${t.kundeId} existiert nicht` });
+    const wer = req.benutzer?.name ?? "unbekannt";
+
+    if (t.kundeId !== undefined) {
+      const vorhanden = await db.one<{ id: number }>(
+        `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+        [t.kundeId],
+      );
+      if (!vorhanden) {
+        return reply.code(400).send({ fehler: `Kunde ${t.kundeId} existiert nicht` });
+      }
     }
 
-    // Literale 'ROT'/'OFFEN' bewusst ans Ende der Werte-Liste, damit die
-    // 8 Parameter (kunde_id … erstellt_am) korrekt auf ihre Spalten fallen.
-    const inserted = await db.one<{ id: number }>(
-      `INSERT INTO termin (kunde_id, titel, beschreibung, beginn, ende, ort_adresse, erstellt_von, erstellt_am, farbe, status)
-       VALUES (${placeholders(db.dialect, 8)}, 'ROT', 'OFFEN')
-       RETURNING id`,
-      [
-        t.kundeId, t.titel, t.beschreibung ?? "", t.beginn, t.ende, t.ortAdresse ?? "",
-        req.benutzer?.name ?? "unbekannt", new Date().toISOString(),
-      ],
-    );
-    const id = inserted?.id ?? 0;
+    const ergebnis = await db.transaction(async (tx) => {
+      let kundeId: number | undefined = t.kundeId;
+      let kundeNeu = false;
+      let kundeNummer = "";
+      if (kundeId === undefined && t.kunde !== undefined) {
+        const k = await findeOderLegeKunde(tx, t.kunde, wer);
+        kundeId = k.id;
+        kundeNeu = k.neu;
+        kundeNummer = k.nummer;
+      }
+      // Literale 'ROT'/'OFFEN' bewusst ans Ende der Werte-Liste, damit die
+      // 8 Parameter (kunde_id … erstellt_am) korrekt auf ihre Spalten fallen.
+      const inserted = await tx.one<{ id: number }>(
+        `INSERT INTO termin (kunde_id, titel, beschreibung, beginn, ende, ort_adresse, erstellt_von, erstellt_am, farbe, status)
+         VALUES (${placeholders(tx.dialect, 8)}, 'ROT', 'OFFEN')
+         RETURNING id`,
+        [
+          kundeId, t.titel, t.beschreibung ?? "", t.beginn, t.ende, t.ortAdresse ?? "",
+          wer, new Date().toISOString(),
+        ],
+      );
+      return { id: inserted?.id ?? 0, kundeId: kundeId!, kundeNeu, kundeNummer };
+    });
 
     await logAudit({
-      benutzer: req.benutzer?.name ?? "unbekannt",
+      benutzer: wer,
       aktion: "TERMIN_ANLEGEN",
-      objekt: `termin:${id}`,
-      detail: { kundeId: t.kundeId, titel: t.titel, beginn: t.beginn },
+      objekt: `termin:${ergebnis.id}`,
+      detail: { kundeId: ergebnis.kundeId, titel: t.titel, beginn: t.beginn },
     });
-    return reply.code(201).send({ id });
+    if (ergebnis.kundeNeu) {
+      await logAudit({
+        benutzer: wer,
+        aktion: "KUNDEN_ANLEGEN",
+        objekt: `kunde:${ergebnis.kundeId}`,
+        detail: { ueber: "termin", nummer: ergebnis.kundeNummer },
+      });
+    }
+    return reply.code(201).send({
+      id: ergebnis.id,
+      kundeId: ergebnis.kundeId,
+      kundeNeu: ergebnis.kundeNeu,
+      ...(ergebnis.kundeNeu ? { kundeNummer: ergebnis.kundeNummer } : {}),
+    });
   });
 
   // ---- Ändern (ADMIN); Farbe bleibt außen vor (abgeleiteter Zustand) ----
@@ -275,6 +334,17 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     if (neuesEnde <= neuesBeginn) {
       return reply.code(400).send({ fehler: "ende muss nach beginn liegen" });
     }
+    // Umbuchen auf einen anderen Kunden ist erlaubt (kundeId) — der Kunde
+    // muss existieren.
+    if (aenderungen.kundeId !== undefined) {
+      const kunde = await db.one<{ id: number }>(
+        `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
+        [aenderungen.kundeId],
+      );
+      if (!kunde) {
+        return reply.code(400).send({ fehler: `Kunde ${aenderungen.kundeId} existiert nicht` });
+      }
+    }
 
     const feldZuSpalte: Record<(typeof TERMIN_AENDERN_FELDER)[number], string> = {
       titel: "titel",
@@ -283,6 +353,7 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
       ende: "ende",
       ortAdresse: "ort_adresse",
       status: "status",
+      kundeId: "kunde_id",
     };
     const assignments: string[] = [];
     const params: unknown[] = [];

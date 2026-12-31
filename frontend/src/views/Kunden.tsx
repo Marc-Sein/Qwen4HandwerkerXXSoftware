@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Kunden — eine Maske, zwei Zwecke (Nutzer-Wunsch 28.12.2026): Die Felder
  * filtern live serverseitig über die GESAMTE Datenbank (UND-Verknüpfung) und
  * sind gleichzeitig die Eingabefelder für "Neuer Kunde" — der Knopf legt den
@@ -488,7 +488,7 @@ export default function Kunden({ query }: AnsichtProps) {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-stretch">
         <div className="flex min-w-0 flex-col gap-4">
         <div>
-          <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
+          <h2 className="text-base font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
           {/* Knöpfe links (Nutzer-Wunsch): "Neuer Kunde" zuerst, daneben
               "Felder zurücksetzen"; bei gewähltem Kunde "Kunde updaten",
               "Rechnung schreiben" und "Kunde löschen". Der Hinweistext
@@ -608,9 +608,9 @@ export default function Kunden({ query }: AnsichtProps) {
         <div className="hidden md:flex">
           {auswahl ? (
             <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-xl border border-line bg-surface-soft p-4">
-              <h3 className="text-[13px] font-semibold tracking-tight">Karte &amp; Kundenbild</h3>
+              <h3 className="text-sm font-semibold tracking-tight">Karte &amp; Kundenbild</h3>
               {/* Menschlich machen: Wessen Adresse ist das? — Adresse ueber der Karte. */}
-              <p className="text-[12px] text-muted">
+              <p className="text-xs text-muted">
                 {[auswahl.strasse, auswahl.hsnummer].filter(Boolean).join(" ")}
                 {auswahl.plz || auswahl.ort ? ` · ${[auswahl.plz, auswahl.ort].filter(Boolean).join(" ")}` : ""}
               </p>
@@ -632,7 +632,7 @@ export default function Kunden({ query }: AnsichtProps) {
                       style={{ filter: "invert(0.92) hue-rotate(180deg)" }}
                       src={`https://www.openstreetmap.org/export/embed.html?bbox=${karte.lon - 0.004}%2C${karte.lat - 0.0025}%2C${karte.lon + 0.004}%2C${karte.lat + 0.0025}&layer=marker&marker=${karte.lat}%2C${karte.lon}`}
                     />
-                    <p className="mt-1.5 text-[10.5px] text-muted">
+                    <p className="mt-1.5 text-2xs text-muted">
                       © OpenStreetMap-Mitwirkende —{" "}
                       <a
                         href={`https://www.openstreetmap.org/?mlat=${karte.lat}&mlon=${karte.lon}#map=17/${karte.lat}/${karte.lon}`}
@@ -646,7 +646,7 @@ export default function Kunden({ query }: AnsichtProps) {
                   </>
                 )
               ) : (
-                <p className="text-[12.5px] text-muted">
+                <p className="text-sm text-muted">
                   „Karte" druecken: die Adresse wird ueber OpenStreetMap
                   geocodiert und hier als Karte mit Marker gezeigt.
                 </p>
@@ -654,7 +654,7 @@ export default function Kunden({ query }: AnsichtProps) {
               {(() => {
                 const saldo = salden.get(auswahl.id);
                 return saldo ? (
-                  <p className="text-[12.5px]">
+                  <p className="text-sm">
                     Offener Betrag: <span className="font-semibold">{money(saldo.offenerBetrag)}</span>
                     {saldo.ueberfaellig ? <span className="ml-1 text-danger">· ueberfaellig</span> : null}
                   </p>
@@ -662,11 +662,11 @@ export default function Kunden({ query }: AnsichtProps) {
               })()}
               {notizen.length > 0 && (
                 <div className="flex flex-col gap-1">
-                  <h4 className="text-[12px] font-semibold text-muted">Notizen</h4>
+                  <h4 className="text-xs font-semibold text-muted">Notizen</h4>
                   {notizen.map((n) => (
-                    <p key={n.id} className="text-[12.5px]">
+                    <p key={n.id} className="text-sm">
                       <span className={n.erledigt === 1 ? "line-through opacity-60" : ""}>{n.text}</span>
-                      {n.datum ? <span className="ml-1 text-[11px] text-danger">{datum(n.datum)}</span> : null}
+                      {n.datum ? <span className="ml-1 text-2xs text-danger">{datum(n.datum)}</span> : null}
                     </p>
                   ))}
                 </div>
@@ -674,7 +674,7 @@ export default function Kunden({ query }: AnsichtProps) {
             </div>
           ) : (
             <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-line bg-surface-soft p-4">
-              <p className="max-w-xs text-center text-[12.5px] text-muted">
+              <p className="max-w-xs text-center text-sm text-muted">
                 Kunden waehlen: Karte, offene Betraege und Notizen erscheinen hier.
               </p>
             </div>
@@ -687,11 +687,11 @@ export default function Kunden({ query }: AnsichtProps) {
           Trefferliste, Mitte die Vorgänge des gewählten Kunden, rechts das
           Detail des gewählten Vorgangs (Rechnung oder Mahnung). */}
       <section className="rounded-2xl border border-line bg-surface shadow-card">
-        <div className="grid h-full w-full grid-cols-1 divide-x divide-line md:grid-cols-3">
+        <div className="grid h-full w-full grid-cols-1 gap-4 md:grid-cols-3 md:gap-0 md:divide-x md:divide-line">
           {/* ---- Segment 1: Trefferliste ---- */}
           <div className="flex min-h-0 flex-col overflow-hidden">
             <div className="flex-none flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
-              <span className="text-[12.5px] font-semibold text-muted">
+              <span className="text-sm font-semibold text-muted">
                 {laden ? "Suche läuft …" : `${ergebnisse.length} Treffer`}
               </span>
               <div className="flex items-center gap-1" role="group" aria-label="Sortierung">
@@ -701,7 +701,7 @@ export default function Kunden({ query }: AnsichtProps) {
                     onClick={() => sortiere(s.feld)}
                     aria-pressed={sortierung?.feld === s.feld}
                     className={cx(
-                      "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-medium os-spring cursor-pointer",
+                      "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium os-spring cursor-pointer",
                       sortierung?.feld === s.feld
                         ? "bg-accent-soft text-accent-ink"
                         : "text-muted hover:bg-surface-soft",
@@ -743,26 +743,26 @@ export default function Kunden({ query }: AnsichtProps) {
                         >
                           <Avatar name={`${k.vorname} ${k.nachname}`} />
                           <span className="min-w-0 flex-1">
-                            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                            <span className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                               {k.nachname}, {k.vorname}
                               {k.vip === 1 && <Heart size={11} className="fill-danger text-danger" aria-label="VIP" />}
                               {k.vuid && k.vuid.length > 0 && (
                                 <span
-                                  className="flex-none rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink"
+                                  className="flex-none rounded bg-accent-soft px-1.5 py-0.5 text-2xs font-semibold text-accent-ink"
                                   title={`USt-IdNr. ${k.vuid}`}
                                 >
                                   B2B
                                 </span>
                               )}
                             </span>
-                            <span className="block truncate text-[11.5px] text-muted">
+                            <span className="block truncate text-xs text-muted">
                               {[k.strasse, k.hsnummer, k.plz, k.ort].filter(Boolean).join(" ")}
                             </span>
                           </span>
                           {s && s.anzahlOffen > 0 && (
                             <span
                               className={cx(
-                                "flex-none self-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                                "flex-none self-center whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-semibold",
                                 s.ueberfaellig ? "bg-danger-soft text-danger" : "bg-amber-soft text-amber",
                               )}
                             >
@@ -782,13 +782,13 @@ export default function Kunden({ query }: AnsichtProps) {
           {/* ---- Segment 2: Vorgänge des gewählten Kunden ---- */}
           <div className="flex min-h-0 flex-col overflow-hidden">
             <div className="flex-none border-b border-line px-3 py-2">
-              <span className="block truncate text-[12.5px] font-semibold text-muted">
+              <span className="block truncate text-sm font-semibold text-muted">
                 {auswahl ? `Vorgänge — ${auswahl.vorname} ${auswahl.nachname}` : "Vorgänge"}
               </span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-2.5">
               {!auswahl ? (
-                <p className="px-1 text-[12.5px] text-muted">Kunden links auswählen, um die Vorgänge zu sehen.</p>
+                <p className="px-1 text-sm text-muted">Kunden links auswählen, um die Vorgänge zu sehen.</p>
               ) : !vorgaenge ? (
                 <div className="p-1">
                   <Skeleton anzahl={2} hoehe="h-10" />
@@ -802,7 +802,7 @@ export default function Kunden({ query }: AnsichtProps) {
                         <button
                           onClick={() => setVorgangAuswahl({ typ: "rechnung", id: Number(r.id) })}
                           className={cx(
-                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition",
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition",
                             gewaehlt ? "bg-accent-soft text-accent-ink" : "hover:bg-surface-soft",
                           )}
                         >
@@ -821,7 +821,7 @@ export default function Kunden({ query }: AnsichtProps) {
                         <button
                           onClick={() => setVorgangAuswahl({ typ: "mahnung", id: Number(m.id), mahnungDaten: m })}
                           className={cx(
-                            "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition",
+                            "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition",
                             gewaehlt ? "bg-accent-soft" : "hover:bg-surface-soft",
                           )}
                         >
@@ -837,7 +837,7 @@ export default function Kunden({ query }: AnsichtProps) {
                     (vorgaenge.mahnungen ?? []).length === 0 &&
                     (vorgaenge.archiv_rechnungen ?? []).length === 0 &&
                     (vorgaenge.archiv_belege ?? []).length === 0 && (
-                      <li className="px-1 text-[12.5px] text-muted">Keine Vorgänge.</li>
+                      <li className="px-1 text-sm text-muted">Keine Vorgänge.</li>
                     )}
                   {/* Archiv (Altdaten-Import, read-only): alte Rechnungen und
                       Belege des Kunden — klar als "Archiv" gekennzeichnet
@@ -845,7 +845,7 @@ export default function Kunden({ query }: AnsichtProps) {
                   {((vorgaenge.archiv_rechnungen ?? []).length > 0 ||
                     (vorgaenge.archiv_belege ?? []).length > 0) && (
                     <li className="mt-2 border-t border-line pt-2">
-                      <span className="block px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                      <span className="block px-1 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">
                         Archiv (Altdaten)
                       </span>
                     </li>
@@ -862,7 +862,7 @@ export default function Kunden({ query }: AnsichtProps) {
                             setVorgangAuswahl({ typ: "archiv_rechnung", id: Number(a.id), archivDaten: a })
                           }
                           className={cx(
-                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-muted transition",
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-muted transition",
                             gewaehlt ? "bg-accent-soft text-accent-ink" : "hover:bg-surface-soft",
                           )}
                         >
@@ -886,7 +886,7 @@ export default function Kunden({ query }: AnsichtProps) {
                             setVorgangAuswahl({ typ: "archiv_beleg", id: Number(b.id), archivDaten: b })
                           }
                           className={cx(
-                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-muted transition",
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-muted transition",
                             gewaehlt ? "bg-accent-soft text-accent-ink" : "hover:bg-surface-soft",
                           )}
                         >
@@ -906,11 +906,11 @@ export default function Kunden({ query }: AnsichtProps) {
           {/* ---- Segment 3: Detail des gewählten Vorgangs ---- */}
           <div className="flex min-h-0 flex-col overflow-hidden">
             <div className="flex-none border-b border-line px-3 py-2">
-              <span className="text-[12.5px] font-semibold text-muted">Detail</span>
+              <span className="text-sm font-semibold text-muted">Detail</span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-3">
               {!vorgangAuswahl ? (
-                <p className="text-[12.5px] text-muted">Vorgang in der Mitte auswählen, um das Detail zu sehen.</p>
+                <p className="text-sm text-muted">Vorgang in der Mitte auswählen, um das Detail zu sehen.</p>
               ) : vorgangAuswahl.typ === "mahnung" ? (
                 <MahnungDetailAnsicht mahnung={vorgangAuswahl.mahnungDaten} />
               ) : vorgangAuswahl.typ === "archiv_rechnung" || vorgangAuswahl.typ === "archiv_beleg" ? (
@@ -922,7 +922,7 @@ export default function Kunden({ query }: AnsichtProps) {
               ) : rechnungDetail ? (
                 <RechnungDetailAnsicht daten={rechnungDetail} />
               ) : (
-                <p className="text-[12.5px] text-muted">Keine Details verfügbar.</p>
+                <p className="text-sm text-muted">Keine Details verfügbar.</p>
               )}
             </div>
           </div>
@@ -959,9 +959,9 @@ function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
   const r = daten.rechnung;
   const k = daten.kunde;
   return (
-    <div className="flex flex-col gap-3 text-[12.5px]">
+    <div className="flex flex-col gap-3 text-sm">
       <div>
-        <p className="text-[14px] font-semibold text-ink">{String(r.nummer ?? "Entwurf")}</p>
+        <p className="text-sm font-semibold text-ink">{String(r.nummer ?? "Entwurf")}</p>
         <p className="mt-0.5 text-muted">
           Datum {datum(String(r.datum))} · Fällig {datum(String(r.faellig))}
         </p>
@@ -971,16 +971,16 @@ function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
         </div>
       </div>
       <div className="rounded-xl border border-line bg-surface-soft p-2.5">
-        <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Kunde</p>
+        <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted">Kunde</p>
         <p className="font-medium text-ink">{[k.anrede, k.vorname, k.nachname].filter(Boolean).join(" ")}</p>
         <p className="text-muted">{[k.strasse, k.hsnummer, k.plz, k.ort].filter(Boolean).join(" ")}</p>
       </div>
       <div>
-        <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Positionen</p>
+        <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted">Positionen</p>
         {daten.positionen.length === 0 ? (
           <p className="text-muted">Keine Positionen.</p>
         ) : (
-          <table className="w-full text-left text-[12px]">
+          <div className="overflow-x-auto"><table className="w-full min-w-[320px] text-left text-xs">
             <thead>
               <tr className="text-muted">
                 <th className="pb-1 pr-2 font-medium">Beschreibung</th>
@@ -997,7 +997,8 @@ function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         )}
       </div>
       <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-2">
@@ -1008,7 +1009,7 @@ function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
       {r.notiz ? <p className="whitespace-pre-wrap text-muted">Notiz: {String(r.notiz)}</p> : null}
       {daten.termine.length > 0 && (
         <div>
-          <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Termine</p>
+          <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted">Termine</p>
           <ul className="flex flex-col gap-1 text-muted">
             {daten.termine.map((t) => (
               <li key={t.id}>
@@ -1024,10 +1025,10 @@ function RechnungDetailAnsicht({ daten }: { daten: RechnungDetailDaten }) {
 
 /** Rechts-Panel: Detail einer gewählten Mahnung (Angaben aus der Vorgangsliste). */
 function MahnungDetailAnsicht({ mahnung }: { mahnung?: Record<string, unknown> }) {
-  if (!mahnung) return <p className="text-[12.5px] text-muted">Keine Angaben.</p>;
+  if (!mahnung) return <p className="text-sm text-muted">Keine Angaben.</p>;
   return (
-    <div className="flex flex-col gap-2 text-[12.5px]">
-      <p className="text-[14px] font-semibold text-ink">Mahlung {String(mahnung.nummer ?? "")}</p>
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="text-sm font-semibold text-ink">Mahlung {String(mahnung.nummer ?? "")}</p>
       <div className="flex items-center gap-2">
         <StatusPill status={String(mahnung.status)} />
         <span className="text-muted">Stufe {String(mahnung.stufe)}</span>
@@ -1049,11 +1050,11 @@ function ArchivDetailAnsicht({
   typ: "archiv_rechnung" | "archiv_beleg";
   daten?: Record<string, unknown>;
 }) {
-  if (!daten) return <p className="text-[12.5px] text-muted">Keine Angaben.</p>;
+  if (!daten) return <p className="text-sm text-muted">Keine Angaben.</p>;
   if (typ === "archiv_beleg") {
     return (
-      <div className="flex flex-col gap-2 text-[12.5px]">
-        <p className="text-[14px] font-semibold text-ink">Archiv — {String(daten.typ || "Beleg")}</p>
+      <div className="flex flex-col gap-2 text-sm">
+        <p className="text-sm font-semibold text-ink">Archiv — {String(daten.typ || "Beleg")}</p>
         <p className="text-muted">
           Nummer {String(daten.nummer || "—")} · {datum(String(daten.datum))}
         </p>
@@ -1077,9 +1078,9 @@ function ArchivDetailAnsicht({
   const notiz = String(daten.notiz ?? "");
   const zeigeNotiz = notiz !== "" && notiz !== "Import aus Procurator";
   return (
-    <div className="flex flex-col gap-3 text-[12.5px]">
+    <div className="flex flex-col gap-3 text-sm">
       <div>
-        <p className="text-[14px] font-semibold text-ink">
+        <p className="text-sm font-semibold text-ink">
           Archiv-Rechnung {String(daten.alte_nummer ?? "")}
         </p>
         <p className="mt-0.5 text-muted">Datum {datum(String(daten.datum))}</p>
@@ -1090,7 +1091,7 @@ function ArchivDetailAnsicht({
       </div>
       {kunde.vorname || kunde.name ? (
         <div className="rounded-xl border border-line bg-surface-soft p-2.5">
-          <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+          <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted">
             Kunde (Snapshot)
           </p>
           <p className="font-medium text-ink">{[kunde.vorname, kunde.name].filter(Boolean).join(" ")}</p>
@@ -1099,10 +1100,10 @@ function ArchivDetailAnsicht({
       ) : null}
       {positionen.length > 0 && (
         <div>
-          <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+          <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted">
             Positionen (was verkauft wurde)
           </p>
-          <table className="w-full text-left text-[12px]">
+          <div className="overflow-x-auto"><table className="w-full min-w-[320px] text-left text-xs">
             <thead>
               <tr className="text-muted">
                 <th className="pb-1 pr-2 font-medium">Pos.</th>
@@ -1127,7 +1128,8 @@ function ArchivDetailAnsicht({
                 );
               })}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-2">

@@ -1,4 +1,4 @@
-/** Kasse — EINE Maske fuer alles (Nutzer-Wunsch 29.12.2026): jede Zeile ist
+﻿/** Kasse — EINE Maske fuer alles (Nutzer-Wunsch 29.12.2026): jede Zeile ist
  *  umschaltbar zwischen Verkauf, Ruecknahme und Ausgabe. Ein Bezahlvorgang
  *  kann Verkauf + Ruecknahme (TSE-signiert) und Auslagen (Kassenbuch-Buchung)
  *  gleichzeitig regeln; negatives Total = Rueckerstattung an den Kunden.
@@ -106,7 +106,7 @@ function ZahlFeld({
       <input
         className={cx(
           eingabeKlasse,
-          "px-2 py-1 text-[13px] tabular-nums",
+          "px-2 py-1 text-sm tabular-nums",
           suffix ? "pr-6" : undefined,
           zentriert ? "text-center" : undefined,
         )}
@@ -123,18 +123,12 @@ function ZahlFeld({
         placeholder={ausgabe ? "z. B. 25,00" : undefined}
       />
       {suffix ? (
-        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[13px] text-muted">
+        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm text-muted">
           {suffix}
         </span>
       ) : null}
     </div>
   );
-}
-
-/** Zeile gilt als befuellt, sobald irgend ein Feld Inhalt hat — dann wird
- *  die gesamte Schrift der Zeile schwarz (Nutzer-Wunsch 29.12.2026). */
-function befuellt(p: Position): boolean {
-  return p.bezeichnung.trim() !== "" || p.menge !== 1 || p.einzelpreis !== 0;
 }
 
 function istVerkaufsZeile(p: Position): boolean {
@@ -332,10 +326,13 @@ export default function KasseView({ admin }: AnsichtProps) {
   const [rechnungId, setRechnungId] = useState<number | null>(null);
 
   // Combo im Bezeichnungs-Feld: Tippen zeigt Artikel- und Rechnungs-Vorschlaege.
+  // Das Dropdown wird FIXED ausserhalb der scrollenden Tabelle gerendert
+  // (sonst clippt overflow-x-auto es) und an die Feldposition angeheftet.
   const [comboZeile, setComboZeile] = useState(0);
   const [comboOffen, setComboOffen] = useState(false);
   const [comboTreffer, setComboTreffer] = useState<Artikel[]>([]);
   const [comboRechnungen, setComboRechnungen] = useState<RechnungOpt[]>([]);
+  const [comboRect, setComboRect] = useState<{ top: number; left: number; width: number } | null>(null);
 
   const [tse, setTse] = useState<TseStatus | null>(null);
   const [kassensturz, setKassensturz] = useState<KassensturzStatus | null>(null);
@@ -776,7 +773,7 @@ export default function KasseView({ admin }: AnsichtProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-[12px] text-muted">
+      <p className="text-xs text-muted">
         Verkaufs- und Ruecknahme-Zeilen werden signiert (TSE); Ausgabe-Zeilen buchen Geld aus der
         Kasse ohne Signatur. Betraege werden inklusive USt (brutto) eingegeben — Netto und USt rechnet
         die Kasse automatisch daraus. Rechnung: Nummer einfach in das Bezeichnungsfeld tippen.
@@ -805,7 +802,7 @@ export default function KasseView({ admin }: AnsichtProps) {
               const k = kunden.find((x) => x.id === kundeId);
               setKundenText(k ? k.name : "");
             }}
-            className="h-10 w-[17.5rem] rounded-xl border border-white/10 bg-surface-soft px-3 text-sm text-ink os-spring focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
+            className="h-11 w-full max-w-[17.5rem] rounded-xl border border-line bg-surface-soft px-3 text-sm text-ink transition-[border-color,box-shadow] duration-150 focus:border-accent focus:outline-none focus:ring-2 focus:ring-[color:var(--ring)]"
           />
           {kundenOffen && (
             <div className="absolute left-0 right-0 top-11 z-30 max-h-60 overflow-y-auto rounded-xl border border-white/10 bg-surface-soft shadow-lg">
@@ -842,7 +839,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                   >
                     {k.name}
                     {k.nummer ? (
-                      <span className="ml-2 text-[11px] text-muted">{k.nummer}</span>
+                      <span className="ml-2 text-2xs text-muted">{k.nummer}</span>
                     ) : null}
                   </button>
                 ))}
@@ -889,10 +886,10 @@ export default function KasseView({ admin }: AnsichtProps) {
           {/* Positionen — Bezeichnung = Suche + Eingabe in einem Feld; jede
               Zeile ueber den Umschalter-Button umschaltbar. */}
           {positionen.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-white/8">
-              <table className="w-full min-w-[560px] text-[13px]">
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+                  <tr className="border-b border-line text-left text-2xs uppercase tracking-wider text-muted">
                     <th className="w-8 px-2 py-1.5" />
                     <th className="px-2 py-1.5">Bezeichnung</th>
                     <th className="w-28 px-2 py-1.5 text-center">Menge</th>
@@ -906,7 +903,6 @@ export default function KasseView({ admin }: AnsichtProps) {
                   {positionen.map((p, i) => (
                     <tr
                       key={i}
-                      data-befuellt={befuellt(p) ? "1" : undefined}
                       className="border-b border-white/5 last:border-0"
                     >
                       <td className="px-1 py-1">
@@ -934,69 +930,32 @@ export default function KasseView({ admin }: AnsichtProps) {
                         </button>
                       </td>
                       <td className="px-2 py-1">
-                        <div className="relative">
-                          <input
-                            className={cx(eingabeKlasse, "px-2 py-1 text-[13px]")}
-                            value={p.bezeichnung}
-                            placeholder={
-                              p.modus === "ausgabe"
-                                ? "Ausgabe — Zweck / Empfaenger (z. B. Kaffee, Baumarkt)"
-                                : "Bezeichnung — tippen fuer Vorschlaege"
-                            }
-                            onFocus={() => setComboZeile(i)}
-                            onChange={(e) => {
-                              positionAendern(i, "bezeichnung", e.target.value);
-                              setComboZeile(i);
-                              setComboOffen(true);
-                            }}
-                            onBlur={() => window.setTimeout(() => setComboOffen(false), 150)}
-                          />
-                          {p.modus !== "ausgabe" && comboOffen && comboZeile === i && (comboTreffer.length > 0 || comboRechnungen.length > 0) && (
-                            <div className="comboDrop absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-white/10 bg-surface shadow-pop">
-                              {comboTreffer.map((a) => (
-                                <button
-                                  key={a.id}
-                                  onClick={() => vorschlagWaehle(a)}
-                                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-soft"
-                                >
-                                  <span className="min-w-0">
-                                    <span className="block truncate text-[13px] text-ink">{a.bezeichnung}</span>
-                                    <span className="block text-[11.5px] text-muted">{a.sku}</span>
-                                  </span>
-                                  <span className="flex-none text-[13px] font-semibold tabular-nums">
-                                    {money(a.verkaufspreis)}
-                                  </span>
-                                </button>
-                              ))}
-                              {comboRechnungen.length > 0 && (
-                                <>
-                                  <p className="px-3 pb-1 pt-2 text-[11px] uppercase tracking-wider text-muted">
-                                    Offene Rechnungen
-                                  </p>
-                                  {comboRechnungen.map((r) => (
-                                    <button
-                                      key={`rechnung-${r.id}`}
-                                      onClick={() => rechnungWaehleR(r)}
-                                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-soft"
-                                    >
-                                      <span className="min-w-0">
-                                        <span className="block truncate text-[13px] text-ink">{r.nummer}</span>
-                                        <span className="block text-[11.5px] text-muted">{r.kundeName}</span>
-                                      </span>
-                                      <span className="flex-none text-[13px] font-semibold tabular-nums">
-                                        {money(r.brutto)}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                        <input
+                          className={cx(eingabeKlasse, "px-2 py-1 text-sm")}
+                          value={p.bezeichnung}
+                          placeholder={
+                            p.modus === "ausgabe"
+                              ? "Ausgabe — Zweck / Empfaenger (z. B. Kaffee, Baumarkt)"
+                              : "Bezeichnung — tippen fuer Vorschlaege"
+                          }
+                          onFocus={(e) => {
+                            setComboZeile(i);
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setComboRect({ top: r.bottom + 4, left: r.left, width: r.width });
+                          }}
+                          onChange={(e) => {
+                            positionAendern(i, "bezeichnung", e.target.value);
+                            setComboZeile(i);
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setComboRect({ top: r.bottom + 4, left: r.left, width: r.width });
+                            setComboOffen(true);
+                          }}
+                          onBlur={() => window.setTimeout(() => setComboOffen(false), 150)}
+                        />
                       </td>
                       <td className="px-2 py-1">
                         {p.modus === "ausgabe" ? (
-                          <span className="text-[13px] text-muted">—</span>
+                          <span className="text-sm text-muted">—</span>
                         ) : (
                           <ZahlFeld
                             wert={p.menge}
@@ -1014,11 +973,11 @@ export default function KasseView({ admin }: AnsichtProps) {
                           onAendern={(w) => positionAendern(i, "einzelpreis", w)}
                         />
                       </td>
-                      <td className="ustZelle px-2 py-1 text-center text-[13px] tabular-nums text-muted">
+                      <td className="px-2 py-1 text-center text-sm tabular-nums text-muted">
                         {p.modus === "ausgabe" ? "—" : `${p.ustSatz}%`}
                       </td>
                       <td className="px-2 text-center align-middle">
-                        <span className="summeZelle inline-flex h-[37px] w-full items-center justify-center whitespace-nowrap rounded-xl px-2 text-[15px] font-semibold tabular-nums">
+                        <span className="inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-surface-soft px-2 text-base font-semibold tabular-nums">
                           {p.modus === "ausgabe" ? (
                             <span className="text-amber">-{money(p.einzelpreis)}</span>
                           ) : (
@@ -1044,6 +1003,54 @@ export default function KasseView({ admin }: AnsichtProps) {
             </div>
           )}
 
+          {/* Vorschlags-Dropdown FIXED ausserhalb des Scroll-Containers. */}
+          {comboOffen && comboRect && positionen[comboZeile]?.modus !== "ausgabe" && (comboTreffer.length > 0 || comboRechnungen.length > 0) && (
+            <div
+              className="fixed z-40 max-h-60 overflow-y-auto rounded-xl border border-line bg-surface shadow-pop"
+              style={{ top: comboRect.top, left: comboRect.left, width: comboRect.width }}
+            >
+              {comboTreffer.map((a) => (
+                <button
+                  key={a.id}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => vorschlagWaehle(a)}
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-soft"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm text-ink">{a.bezeichnung}</span>
+                    <span className="block text-xs text-muted">{a.sku}</span>
+                  </span>
+                  <span className="flex-none text-sm font-semibold tabular-nums">
+                    {money(a.verkaufspreis)}
+                  </span>
+                </button>
+              ))}
+              {comboRechnungen.length > 0 && (
+                <>
+                  <p className="px-3 pb-1 pt-2 text-2xs uppercase tracking-wider text-muted">
+                    Offene Rechnungen
+                  </p>
+                  {comboRechnungen.map((r) => (
+                    <button
+                      key={`rechnung-${r.id}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => rechnungWaehleR(r)}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-soft"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm text-ink">{r.nummer}</span>
+                        <span className="block text-xs text-muted">{r.kundeName}</span>
+                      </span>
+                      <span className="flex-none text-sm font-semibold tabular-nums">
+                        {money(r.brutto)}
+                      </span>
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Button icon={Plus} onClick={positionFrei} variante="sekundaer">
               Freie Position
@@ -1060,10 +1067,10 @@ export default function KasseView({ admin }: AnsichtProps) {
               {ausgabenSumme > 0 ? (
                 <>
                   <div className="text-right">
-                    <div className="text-[10px] uppercase tracking-wider text-muted">
+                    <div className="text-2xs uppercase tracking-wider text-muted">
                       Ausgaben
                     </div>
-                    <div className="text-[15px] font-normal tabular-nums text-amber">
+                    <div className="text-base font-normal tabular-nums text-amber">
                       -{money(ausgabenSumme)}
                     </div>
                   </div>
@@ -1071,26 +1078,26 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </>
               ) : null}
               <div className="text-right">
-                <div className="text-[10px] uppercase tracking-wider text-muted">Netto</div>
-                <div className="text-[15px] font-normal tabular-nums text-[#aab8c8]">
+                <div className="text-2xs uppercase tracking-wider text-muted">Netto</div>
+                <div className="text-base font-normal tabular-nums text-[#aab8c8]">
                   {money(netto)}
                 </div>
               </div>
               <div className="w-px self-stretch bg-white/10" aria-hidden="true" />
               <div className="text-right">
-                <div className="text-[10px] uppercase tracking-wider text-muted">
+                <div className="text-2xs uppercase tracking-wider text-muted">
                   USt. ({ustStandard} %)
                 </div>
-                <div className="text-[15px] font-normal tabular-nums text-[#aab8c8]">
+                <div className="text-base font-normal tabular-nums text-[#aab8c8]">
                   {money(ust)}
                 </div>
               </div>
               <div className="w-px self-stretch bg-white/10" aria-hidden="true" />
               <div className="w-40 text-center">
-                <div className="text-[10px] uppercase tracking-wider text-muted">
+                <div className="text-2xs uppercase tracking-wider text-muted">
                   Gesamt Brutto
                 </div>
-                <div className="text-[28px] font-bold leading-8 tabular-nums text-accent">
+                <div className="text-3xl font-bold leading-8 tabular-nums text-accent">
                   {money(brutto)}
                 </div>
               </div>
@@ -1106,7 +1113,7 @@ export default function KasseView({ admin }: AnsichtProps) {
             <Button
               onClick={abschlussOeffnen}
               lade={lade}
-              className="relative w-[15.5rem] text-[20px] font-semibold"
+              className="relative w-[15.5rem] text-xl font-semibold"
             >
               {/* Geldschein gross ganz links, Bitcoin-Muenze (mit Kreis) gross
                   ganz rechts — maximal gross, passt gerade in den 40px-Knopf. */}
@@ -1125,7 +1132,7 @@ export default function KasseView({ admin }: AnsichtProps) {
             </Button>
             {tse && (
               <div className="absolute left-0 flex items-center gap-2">
-                <span className="text-[12px] text-muted">TSE:</span>
+                <span className="text-xs text-muted">TSE:</span>
                 {/* Zwei eckige Balken direkt nebeneinander: links Erreichbarkeit,
                     rechts Zertifizierung (Nutzer-Wunsch 29.12.2026). */}
                 <div className="flex">
@@ -1159,10 +1166,10 @@ export default function KasseView({ admin }: AnsichtProps) {
           return (
             <>
               {verkaufsZeilen.length > 0 && (
-                <div className="overflow-hidden rounded-xl border border-white/8">
-                  <table className="w-full text-[15px]">
+                <div className="overflow-x-auto rounded-xl border border-line">
+                  <table className="w-full min-w-[480px] text-base">
                     <thead>
-                      <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
+                      <tr className="border-b border-line text-left text-2xs uppercase tracking-wider text-muted">
                         <th className="px-2 py-1.5">Bezeichnung</th>
                         <th className="w-16 px-2 py-1.5">Menge</th>
                         <th className="w-28 px-2 py-1.5">Betrag Brutto</th>
@@ -1192,7 +1199,7 @@ export default function KasseView({ admin }: AnsichtProps) {
               {ausgaben.length > 0 && (
                 <ul className="mt-3 divide-y divide-line">
                   {ausgaben.map((a, i) => (
-                    <li key={i} className="flex items-center gap-3 py-1.5 text-[13px]">
+                    <li key={i} className="flex items-center gap-3 py-1.5 text-sm">
                       <span className="min-w-0 flex-1 truncate text-ink-soft">Ausgabe: {a.bezeichnung}</span>
                       <span className="flex-none font-semibold tabular-nums text-amber">-{money(a.einzelpreis)}</span>
                     </li>
@@ -1201,15 +1208,15 @@ export default function KasseView({ admin }: AnsichtProps) {
               )}
               {verkaufsZeilen.length > 0 && (
                 <div className="mt-4 flex items-end justify-between gap-4 rounded-xl border border-white/10 bg-surface-soft px-4 py-3">
-                  <div className="text-[12px] text-muted">
+                  <div className="text-xs text-muted">
                     Netto {money(netto)} · USt {money(ust)}
                     {ausgaben.length > 0 ? ` · Ausgaben -${money(ausgabenSumme)}` : ""}
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] uppercase tracking-wider text-muted">
+                    <div className="text-2xs uppercase tracking-wider text-muted">
                       {rueckerstattung ? "Rueckerstattung an Kunde" : "Endpreis"}
                     </div>
-                    <div className="text-[28px] font-semibold tabular-nums">
+                    <div className="text-3xl font-semibold tabular-nums">
                       {money(rueckerstattung ? -brutto : brutto)}
                     </div>
                   </div>
@@ -1231,7 +1238,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                   </Button>
                 </div>
               )}
-              <p className="mt-2 text-[12px] text-muted">
+              <p className="mt-2 text-xs text-muted">
                 Der Verkauf wird gebucht und signiert. Bei EC schickt die Kasse den Betrag an das
                 Zahlungsterminal; ist es offline, bleibt der Verkauf manuell buchbar.
               </p>
@@ -1243,13 +1250,13 @@ export default function KasseView({ admin }: AnsichtProps) {
       {/* ---- Kassensturz (Plan 3.3) — oeffnet als Dialog ueber den Knopf oben ---- */}
       <Dialog offen={kassensturzOffen} onSchliessen={() => setKassensturzOffen(false)} titel="Kassensturz">
         {!kassensturz ? (
-          <p className="text-[13px] text-muted">Kassenstand wird geladen ...</p>
+          <p className="text-sm text-muted">Kassenstand wird geladen ...</p>
         ) : (
           <>
             <div className="flex flex-wrap items-end gap-3">
               <div>
-                <div className="text-[11px] text-muted">Rechnerischer Bargeldbestand</div>
-                <div className="text-[20px] font-semibold tabular-nums">{money(kassensturz.rechnerisch)}</div>
+                <div className="text-2xs text-muted">Rechnerischer Bargeldbestand</div>
+                <div className="text-xl font-semibold tabular-nums">{money(kassensturz.rechnerisch)}</div>
               </div>
               <div className="flex-1" />
               <Feld label="Gezähltes Bargeld (€)" className="w-36">
@@ -1269,7 +1276,7 @@ export default function KasseView({ admin }: AnsichtProps) {
             {kassensturz.kassenstuerze.length > 0 && (
               <ul className="mt-3 divide-y divide-line">
                 {kassensturz.kassenstuerze.map((k) => (
-                  <li key={k.id} className="flex items-center gap-3 py-2 text-[13px]">
+                  <li key={k.id} className="flex items-center gap-3 py-2 text-sm">
                     <span className="flex-none tabular-nums text-muted">{datum(k.stichtag)}</span>
                     <span className="min-w-0 flex-1 truncate text-ink-soft">
                       Gezählt {money(k.gezaeht)} · rechnerisch {money(k.rechnerisch)}
@@ -1326,10 +1333,10 @@ export default function KasseView({ admin }: AnsichtProps) {
 
       {/* ---- DSFinV-K Exportdialog — Knopf neben Kassensturz (aus dem Kassenbuch hierher) ---- */}
       <Dialog offen={dsfinvOffen} onSchliessen={() => setDsfinvOffen(false)} titel="DSFinV-K-Export">
-        <p className="text-[13px] text-muted">
+        <p className="text-sm text-muted">
           Zeitraum waehlen, Datenbestand pruefen und als XLSX exportieren.
         </p>
-        <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Feld label="Von">
             <input
               type="date"
@@ -1353,19 +1360,19 @@ export default function KasseView({ admin }: AnsichtProps) {
           </Button>
         </div>
         {dsfinvBestand && (
-          <div className="mt-4 rounded-xl border border-white/8 bg-surface-soft p-3">
-            <p className="text-[13px] font-semibold text-ink">Datenbestand</p>
-            <dl className="mt-2 grid grid-cols-2 gap-2 text-[13px]">
+          <div className="mt-4 rounded-xl border border-line bg-surface-soft p-3">
+            <p className="text-sm font-semibold text-ink">Datenbestand</p>
+            <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 text-sm">
               <div>
-                <dt className="text-[11px] text-muted">Vorgaenge</dt>
+                <dt className="text-2xs text-muted">Vorgaenge</dt>
                 <dd className="text-ink tabular-nums">{dsfinvBestand.anzahlVorgaenge}</dd>
               </div>
               <div>
-                <dt className="text-[11px] text-muted">Summe</dt>
+                <dt className="text-2xs text-muted">Summe</dt>
                 <dd className="text-ink tabular-nums">{money(dsfinvBestand.summeBrutto)}</dd>
               </div>
               <div>
-                <dt className="text-[11px] text-muted">TSE</dt>
+                <dt className="text-2xs text-muted">TSE</dt>
                 <dd className="text-ink">
                   {dsfinvBestand.tseVollstaendig
                     ? "vollstaendig signiert"
@@ -1373,7 +1380,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] text-muted">Ausfall / Storno</dt>
+                <dt className="text-2xs text-muted">Ausfall / Storno</dt>
                 <dd className="text-ink tabular-nums">
                   {dsfinvBestand.anzahlAusfall} / {dsfinvBestand.anzahlStorniert}
                 </dd>
@@ -1419,7 +1426,7 @@ export default function KasseView({ admin }: AnsichtProps) {
                 <canvas ref={bonCanvasRef} />
               </div>
             ) : (
-              <div className="flex h-[70vh] items-center justify-center rounded-xl bg-white text-[13px] text-muted">
+              <div className="flex h-[70vh] items-center justify-center rounded-xl bg-white text-sm text-muted">
                 Kassenbeleg wird geladen ...
               </div>
             )}
