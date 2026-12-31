@@ -252,6 +252,47 @@ export function Segmented({
   );
 }
 
+/** Kippschalter (An/Aus) — barrierefrei (role="switch"), optisch wie der Rest
+ *  der Bedienelemente (Accent-Farbe when an, gedimmt wenn disabled). */
+export function Schalter({
+  aktiv,
+  onChange,
+  label,
+  disabled,
+}: {
+  aktiv: boolean;
+  onChange: (aktiv: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={aktiv}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={() => onChange(!aktiv)}
+      className={cx(
+        "relative inline-flex h-6 w-11 flex-none items-center rounded-full os-spring",
+        aktiv
+          ? "bg-accent shadow-[0_2px_10px_-2px_rgb(255_159_10/0.7)]"
+          : "border border-white/10 bg-surface-soft",
+        disabled && "cursor-not-allowed opacity-50",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cx(
+          "inline-block h-4 w-4 rounded-full bg-white shadow os-spring",
+          aktiv ? "translate-x-6" : "translate-x-1",
+        )}
+      />
+    </button>
+  );
+}
+
 /* ---------------------------------------------------------------- Dialog & Bestätigung */
 
 export function Dialog({

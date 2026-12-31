@@ -9,4 +9,8 @@ export interface AnsichtProps {
   benutzer: Benutzer;
   query: URLSearchParams;
   admin: boolean;
+  /** Demo-/Trainee-Modus aktiv (nur für das Banner + Einstellungen relevant). */
+  demoModus?: boolean;
+  /** Demo-Modus umschalten (State in der Shell aktualisieren). */
+  onDemoWechsel?: (aktiv: boolean) => void;
 }

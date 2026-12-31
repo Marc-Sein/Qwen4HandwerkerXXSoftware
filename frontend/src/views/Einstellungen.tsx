@@ -16,6 +16,7 @@ import {
   StatusPill,
   cx,
   eingabeKlasse,
+  Schalter,
   Segmented,
   useToast,
 } from "../ui";
@@ -100,7 +101,7 @@ interface AusfallZeitraum {
   offen: boolean;
 }
 
-export default function Einstellungen({ admin }: AnsichtProps) {
+export default function Einstellungen({ admin, demoModus, onDemoWechsel }: AnsichtProps) {
   const toast = useToast();
   const [firma, setFirma] = useState<Firma | null>(null);
   const [einstellungen, setEinstellungen] = useState<Record<string, string>>({});
@@ -231,10 +232,21 @@ export default function Einstellungen({ admin }: AnsichtProps) {
       </Abschnitt>
 
       {/* Darstellung */}
-      <Abschnitt titel="Darstellung" untertitel="Darstellungsdichte — gilt für dieses Gerät">
-        <p className="text-[12.5px] text-muted">Gilt für dieses Gerät.</p>
-        <div className="mt-3 flex flex-col gap-3">
-          <DichteKontrolle />
+      <Abschnitt titel="Darstellung" untertitel="Darstellungsdichte und Demo-Modus">
+        <div className="flex flex-col gap-4">
+          <div>
+            <p className="text-[12.5px] text-muted">Darstellungsdichte — gilt für dieses Gerät.</p>
+            <div className="mt-2">
+              <DichteKontrolle />
+            </div>
+          </div>
+          <div className="border-t border-line pt-4">
+            <DemoKontrolle
+              admin={admin}
+              demoModus={Boolean(demoModus)}
+              onDemoWechsel={onDemoWechsel}
+            />
+          </div>
         </div>
       </Abschnitt>
 
@@ -1043,6 +1055,84 @@ function DichteKontrolle() {
           localStorage.setItem("hp-dichte", w);
         }}
       />
+    </div>
+  );
+}
+
+/** Demo-/Trainee-Modus (Nutzer-Wunsch 31.12.2026): schaltet die ganze App auf
+ *  eine getrennte Demo-Datenbank. Alles funktioniert, aber es wird nichts
+ *  Echtes gespeichert. Enthaelt die Trainee-Anmeldedaten + Zuruecksetzen. */
+function DemoKontrolle({
+  admin,
+  demoModus,
+  onDemoWechsel,
+}: {
+  admin: boolean;
+  demoModus: boolean;
+  onDemoWechsel?: (aktiv: boolean) => void;
+}) {
+  const toast = useToast();
+  const [lade, setLade] = useState(false);
+  const [resetLaeuft, setResetLaeuft] = useState(false);
+
+  const wechsele = async (n: boolean) => {
+    setLade(true);
+    try {
+      await api("/api/demo", "POST", { aktiv: n });
+      onDemoWechsel?.(n);
+      toast(
+        n
+          ? "Demo-Modus an — es wird nichts Echtes gespeichert. Anmeldung: demo / demo."
+          : "Demo-Modus aus — zurück auf die echten Daten.",
+      );
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Demo-Modus fehlgeschlagen.", true);
+    } finally {
+      setLade(false);
+    }
+  };
+
+  const zuruecksetzen = async () => {
+    setResetLaeuft(true);
+    try {
+      await api("/api/demo/zuruecksetzen", "POST");
+      toast("Demo zurückgesetzt — frische Trainingsdaten.");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Zurücksetzen fehlgeschlagen.", true);
+    } finally {
+      setResetLaeuft(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-medium">Demo-Modus</p>
+          <p className="mt-0.5 text-[11.5px] text-muted">
+            Alles funktioniert — aber es wird nichts Echtes gespeichert (getrennte Demo-Datenbank).
+            Die Anmeldung <b>demo</b>&thinsp;/&thinsp;<b>demo</b> wechselt automatisch hinein; ein normaler
+            Account kehrt zur echten DB zurueck. Der Schalter ist nur fuer manuelles Umschalten.
+          </p>
+        </div>
+        <Schalter aktiv={demoModus} onChange={wechsele} disabled={!admin || lade} label="Demo-Modus" />
+      </div>
+      {demoModus && (
+        <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5">
+          <p className="text-[12.5px] text-accent-ink">
+            <b>Anmeldung:</b> Name <b>demo</b> · Passwort <b>demo</b>. Damit kann geübt und ausprobiert
+            werden, ohne die echten Daten zu berühren.
+          </p>
+          <div className="mt-2">
+            <Button klein variante="sekundaer" lade={resetLaeuft} icon={RefreshCw} onClick={zuruecksetzen}>
+              Demo zurücksetzen
+            </Button>
+          </div>
+        </div>
+      )}
+      {!admin && (
+        <p className="text-[11.5px] text-muted">Nur Admin kann den Demo-Modus umschalten.</p>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, RefreshCw, Save, ScanText, Search, Trash2, UserPlus } from "lucide-react";
 import { api } from "../api";
 import { Button, Feld, IconButton, Leerzustand, Skeleton, cx, eingabeKlasse, useToast } from "../ui";
+import { PlzAutofill } from "../plz";
 import type { AnsichtProps } from "./types";
 
 interface Karte {
@@ -19,6 +20,7 @@ interface Karte {
   plz: string;
   ort: string;
   notiz: string;
+  referenz: string;
   foto_path: string;
   erstellt_am: string;
 }
@@ -33,6 +35,7 @@ const leereKarte = (): Karte => ({
   plz: "",
   ort: "",
   notiz: "",
+  referenz: "",
   foto_path: "",
   erstellt_am: "",
 });
@@ -74,6 +77,7 @@ export default function Kontakte(_props: AnsichtProps) {
         plz: formular.plz.trim(),
         ort: formular.ort.trim(),
         notiz: formular.notiz.trim(),
+        referenz: formular.referenz.trim(),
       };
       if (formular.id === 0) {
         await api("/api/kontakte", "POST", daten);
@@ -162,6 +166,7 @@ export default function Kontakte(_props: AnsichtProps) {
           plz: formular.plz.trim(),
           ort: formular.ort.trim(),
           notiz: formular.notiz.trim(),
+          referenz: formular.referenz.trim(),
         });
         await api(`/api/kontakte/${angelegt.id}/foto`, "POST", { daten: base64 });
         setFormular({ ...formular, id: angelegt.id, foto_path: "neu" });
@@ -224,12 +229,18 @@ export default function Kontakte(_props: AnsichtProps) {
               <Feld label="Strasse">
                 <input className={eingabeKlasse} value={formular.strasse} onChange={(e) => setzen("strasse", e.target.value)} />
               </Feld>
-              <div className="grid grid-cols-2 gap-3">
-                <Feld label="PLZ">
-                  <input className={eingabeKlasse} inputMode="numeric" value={formular.plz} onChange={(e) => setzen("plz", e.target.value)} />
-                </Feld>
-                <Feld label="Ort">
-                  <input className={eingabeKlasse} value={formular.ort} onChange={(e) => setzen("ort", e.target.value)} />
+              <PlzAutofill
+                plz={formular.plz}
+                ort={formular.ort}
+                setze={(feld, wert) => setzen(feld, wert)}
+              />
+              <div className="md:col-span-2">
+                <Feld label="Referenz (Lieferanten-Kundennummer / Vertragsnummer)">
+                  <input
+                    className={eingabeKlasse}
+                    value={formular.referenz}
+                    onChange={(e) => setzen("referenz", e.target.value)}
+                  />
                 </Feld>
               </div>
               <div className="md:col-span-2">

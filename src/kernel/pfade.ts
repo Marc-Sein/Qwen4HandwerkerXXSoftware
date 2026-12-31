@@ -30,6 +30,11 @@ export function dbPfad(): string {
   return join(datenOrdner(), "handwerkspro.sqlite");
 }
 
+/** Demo-/Trainee-Datenbank (getrennt von der echten DB): <root>/daten/handwerkspro-demo.sqlite */
+export function demoDbPfad(): string {
+  return join(datenOrdner(), "handwerkspro-demo.sqlite");
+}
+
 /** Upload-Wurzel (Visitenkarten-Fotos etc.): <root>/daten/uploads */
 export function uploadsWurzel(): string {
   return join(datenOrdner(), "uploads");

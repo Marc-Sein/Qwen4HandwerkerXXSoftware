@@ -25,6 +25,11 @@ document.addEventListener(
   (ev) => {
     const el = ev.target as HTMLElement | null;
     if (!el) return;
+    // Ausnahme: Felder mit data-gross="aus" bleiben klein geschrieben — z. B. die
+    // Anmeldemaske, wo Grossschreibung im Weg ist (Nutzer-Wunsch 31.12.2026:
+    // "das Anmeldefenster bitte nicht Grossbuchstaben force"; Passwort/Name
+    // wie "demo" muessen exakt uebernommen werden).
+    if (el.dataset && el.dataset.gross === "aus") return;
     const istText =
       el instanceof HTMLTextAreaElement ||
       (el instanceof HTMLInputElement && TEXT_INPUT_TYPES.has(el.type));

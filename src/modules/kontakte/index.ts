@@ -22,6 +22,7 @@ import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import { datenOrdner, uploadsWurzel } from "../../kernel/pfade.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kontakte.js";
+import * as m0002 from "./migrations/0002_kontakte_referenz.js";
 
 const KartenSchema = z.object({
   firma: z.string().max(200).optional(),
@@ -32,6 +33,8 @@ const KartenSchema = z.object({
   plz: z.string().max(20).optional(),
   ort: z.string().max(100).optional(),
   notiz: z.string().max(2000).optional(),
+  /** Lieferanten-Kundennummer / Vertragsnummer (Freitext). */
+  referenz: z.string().max(500).optional(),
 });
 
 const FotoSchema = z.object({
@@ -51,13 +54,13 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
     const suche = (q.q ?? "").trim();
     if (!suche) {
       return db.all(
-        `SELECT id, firma, person, telefon, email, strasse, plz, ort, notiz, foto_path, erstellt_am
+        `SELECT id, firma, person, telefon, email, strasse, plz, ort, notiz, referenz, foto_path, erstellt_am
          FROM kontaktkarte ORDER BY firma ASC, person ASC`,
       );
     }
     const like = `%${suche}%`;
     return db.all(
-      `SELECT id, firma, person, telefon, email, strasse, plz, ort, notiz, foto_path, erstellt_am
+      `SELECT id, firma, person, telefon, email, strasse, plz, ort, notiz, referenz, foto_path, erstellt_am
        FROM kontaktkarte
        WHERE firma LIKE ${placeholderAt(db.dialect, 1)}
           OR person LIKE ${placeholderAt(db.dialect, 2)}
@@ -77,11 +80,11 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
     }
     const wer = req.benutzer?.name ?? "unbekannt";
     const inserted = await db.one<{ id: number }>(
-      `INSERT INTO kontaktkarte (firma, person, telefon, email, strasse, plz, ort, notiz, erstellt_von, erstellt_am)
-       VALUES (${placeholders(db.dialect, 10)}) RETURNING id`,
+      `INSERT INTO kontaktkarte (firma, person, telefon, email, strasse, plz, ort, notiz, referenz, erstellt_von, erstellt_am)
+       VALUES (${placeholders(db.dialect, 11)}) RETURNING id`,
       [
         a.firma ?? "", a.person ?? "", a.telefon ?? "", a.email ?? "",
-        a.strasse ?? "", a.plz ?? "", a.ort ?? "", a.notiz ?? "", wer, nowIso(),
+        a.strasse ?? "", a.plz ?? "", a.ort ?? "", a.notiz ?? "", a.referenz ?? "", wer, nowIso(),
       ],
     );
     return { id: inserted?.id ?? 0, meldung: "Karte angelegt." };
@@ -91,7 +94,7 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
     const id = Number((req.params as { id: string }).id);
     if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ fehler: "Ungueltige ID" });
     const karte = await db.one<Record<string, unknown>>(
-      `SELECT id, firma, person, telefon, email, strasse, plz, ort, notiz, foto_path, erstellt_am
+      `SELECT id, firma, person, telefon, email, strasse, plz, ort, notiz, referenz, foto_path, erstellt_am
        FROM kontaktkarte WHERE id = ${placeholderAt(db.dialect, 1)}`,
       [id],
     );
@@ -115,6 +118,7 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
       ["plz", "plz"],
       ["ort", "ort"],
       ["notiz", "notiz"],
+      ["referenz", "referenz"],
     ] as Array<[keyof typeof a, string]>) {
       const wert = a[schluessel];
       if (wert !== undefined) felder.push([spalte, wert]);
@@ -228,6 +232,9 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
 
 export const kontakteModul: HandwerkerModul = {
   manifest: manifest as unknown as HandwerkerModul["manifest"],
-  migrationen: [{ name: m0001.name, sql: m0001.sql }],
+  migrationen: [
+    { name: m0001.name, sql: m0001.sql },
+    { name: m0002.name, sql: m0002.sql },
+  ],
   register: registerKontakteModul,
 };

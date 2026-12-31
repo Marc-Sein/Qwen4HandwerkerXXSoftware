@@ -4,6 +4,49 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [1.4.0] - 2026-12-31
+
+### Hinzugefuegt
+- **Demo-Modus (konto-gesteuert, NEU):** Die Anmeldung `demo`/`demo` wechselt die
+  gesamte App automatisch in einen Demo-Modus mit eigener Datenbank
+  (`daten/handwerkspro-demo.sqlite`). Die Demo-DB wird beim ersten Demo-Login
+  angelegt und mit Benutzern/Sitzungen/Firmendaten/Einstellungen aus der echten
+  DB kopiert (INSERT OR IGNORE) plus Demo-Benutzer und 2 Beispieldaten-Kunden.
+  Ein normaler Account (z. B. `Lauder`) wechselt automatisch zurueck zur echten
+  DB. Demo-Name-Erkennung case-insensitive. Manuelle Umschaltung bleibt unter
+  Einstellungen -> Darstellung vorhanden.
+  - Neue Kernel-Module: `src/kernel/db/wechsel.ts` (wechselbarer-DB-Proxy,
+    `schaffWechselDb`) und `src/kernel/demo/service.ts`
+    (`schaffeDemoVerwaltung`: aktiviere/deaktiviere/zuruecksetzen/
+    stelleAufKontoUm).
+  - `src/kernel/pfade.ts`: `demoDbPfad()`.
+  - Login-Route (`src/kernel/server.ts`) ruft vor `login()`
+    `demo.stelleAufKontoUm(name)` auf.
+  - Auth-Login case-insensitive: `WHERE LOWER(name) = LOWER(?)`.
+
+### Geaendert
+- **Rechnungen: Kunde nicht mehr zufaellig vorbelegt.** Die Kunden-Vorauswahl
+  kommt nur noch aus dem Query-Parameter `?kunde=` (`frontend/src/views/
+  Rechnungen.tsx`).
+- **Service-Worker auf network-first (v195):** Deployments sind sofort sichtbar;
+  der Cache dient nur noch als Offline-Fallback. Vorher cache-first (v194), was
+  trotz STRG+F5 alte `app.js` ausliefern konnte.
+
+### Behoben
+- **Login written nicht mehr grossgeschrieben:** Der globale
+  Erstbuchstabe-gross-Handler (`frontend/src/main.tsx`) ueberspringt Felder mit
+  `data-gross="aus"`; die Login-Felder haben zusaetzlich `autoCapitalize="none"`,
+  `autoCorrect="off"`, `spellCheck={false}`. Ursache war der JS-Handler, nicht
+  das Betriebssystem.
+
+### Bekannt (keine Code-Aenderung)
+- **EC-Terminal im Demo-Modus:** Der Demo-Modus switcht nur die Datenbank; die
+  EC-Terminal-Konfiguration (`ec_terminal_anbieter=zvt`,
+  `ec_terminal_url=192.168.178.64:22000`) ist in echter und Demo-DB identisch,
+  deshalb spricht der Demo-Modus dasselbe echte Terminal an. Bestaetigt der
+  Terminal die Zahlung nicht (Offline-Fallback), entsteht Audit
+  `KASSE_EC_TERMINAL_OFFLINE` — wie designed.
+
 ## [1.3.0] - 2026-12-30
 
 ### Geändert

@@ -32,7 +32,10 @@ export async function login(
     rolle: Rolle;
     aktiv: number;
   }>(
-    `SELECT id, name, passwort_hash, rolle, aktiv FROM benutzer WHERE name = ${placeholders(db.dialect, 1)}`,
+    // Name case-insensitive (Härtung 31.12.2026): selbst wenn ein
+    // Browser das Feld gross schreibt ("Demo"), findet "demo" den Benutzer.
+    // Das Passwort bleibt exakt (wird nicht grossgeschrieben).
+    `SELECT id, name, passwort_hash, rolle, aktiv FROM benutzer WHERE LOWER(name) = LOWER(${placeholders(db.dialect, 1)})`,
     [name],
   );
   if (!zeile || zeile.aktiv !== 1) return null;

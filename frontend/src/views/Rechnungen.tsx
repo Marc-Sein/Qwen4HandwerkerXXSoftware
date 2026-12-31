@@ -315,7 +315,10 @@ function RechnungsEditor({
       setBriefHtml("");
       setBetreff("");
       setNummer(null);
-      setKundeId(query.get("kunde") ?? (kunden[0] ? String(kunden[0].id) : ""));
+      // Kein Random-Default: nur eine Echte Vorauswahl bei Wechsel aus einem
+      // anderen Modul (?kunde=… z.B. aus Kalender/Kunden). Direkt geoeffnet => leer.
+      // (Nutzer-Wunsch 31.12.2026: „random vorgaben sind not very human design")
+      setKundeId(query.get("kunde") ?? "");
       const titel = query.get("titel") ?? "";
       // Vier Leistungszeilen ab Start (Nutzer-Wunsch 29.12.2026).
       setPositionen([

@@ -343,4 +343,61 @@ describe("Modul Kunden", () => {
     const unbekannt = await app.inject({ method: "GET", url: "/api/kunden/9999/vorgaenge", headers: { cookie } });
     expect(unbekannt.statusCode).toBe(404);
   });
+
+  // ---- Löschen (Nutzer-Wunsch 30.12.2026) ----
+
+  it("löscht einen Kunden ohne Belege (200) mit Audit-Eintrag", async () => {
+    const kunde = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { nachname: "Wegliedig", vorname: "Test" },
+    });
+    const kundeId = (kunde.json() as { id: number }).id;
+
+    const res = await app.inject({ method: "DELETE", url: `/api/kunden/${kundeId}`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+
+    const pruefung = await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM kunde WHERE id = ?", [kundeId]);
+    expect(pruefung?.n).toBe(0);
+
+    const audit = await db.all<{ aktion: string; objekt: string }>(
+      "SELECT aktion, objekt FROM audit_log",
+    );
+    expect(audit.some((e) => e.aktion === "KUNDEN_LOESCHEN" && e.objekt === `kunde:${kundeId}`)).toBe(true);
+  });
+
+  it("blockiert das Löschen eines Kunden mit Rechnung (409, nennt die Anzahl)", async () => {
+    const kunde = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { nachname: "Blockiert", vorname: "Test" },
+    });
+    const kundeId = (kunde.json() as { id: number }).id;
+    await app.inject({
+      method: "POST",
+      url: "/api/rechnungen",
+      headers: { cookie },
+      payload: {
+        kundeId,
+        faellig: "2027-01-15",
+        positionen: [{ beschreibung: "Leistung", menge: 1, einzelpreis: 50, ustSatz: 19 }],
+      },
+    });
+
+    const res = await app.inject({ method: "DELETE", url: `/api/kunden/${kundeId}`, headers: { cookie } });
+    expect(res.statusCode).toBe(409);
+    const daten = res.json() as { fehler: string; blocker: { rechnungen: number } };
+    expect(daten.fehler).toContain("Rechnung");
+    expect(daten.blocker.rechnungen).toBe(1);
+
+    const nochDa = await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM kunde WHERE id = ?", [kundeId]);
+    expect(nochDa?.n).toBe(1);
+  });
+
+  it("Löschen unbekannter Kunden-ID => 404", async () => {
+    const res = await app.inject({ method: "DELETE", url: "/api/kunden/9999", headers: { cookie } });
+    expect(res.statusCode).toBe(404);
+  });
 });

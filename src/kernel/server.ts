@@ -45,12 +45,15 @@ import {
 } from "./pfade.js";
 import { pruefeNummernKontrolle } from "./numbering/kontrolle.js";
 import type { HandwerkerModul, ModulKontext } from "./modules/modul.js";
+import type { DemoVerwaltung } from "./demo/service.js";
 
 const SIEBEN_TAGE_SEK = 7 * 24 * 60 * 60;
 
 export interface BuildServerOptions {
   db: Db;
   module: readonly HandwerkerModul[];
+  /** Demo-Verwaltung (optional): konto-gesteuerter Demo-Modus beim Login. */
+  demo?: DemoVerwaltung;
 }
 
 export interface ServerErgebnis {
@@ -124,6 +127,11 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
     }
     const name = parsed.data.name ?? "";
     const passwort = parsed.data.passwort ?? "";
+    // Konto-gesteuerter Demo-Modus (Nutzer-Wunsch 31.12.2026): Anmeldung mit dem
+    // Demo-Konto startet direkt den Demo-Modus; ein normaler Account kehrt in die
+    // echte DB zurueck. Damit genuegt "ausloggen + demo/demo anmelden" — der
+    // vorgelagerte Settings-Schritt entfaellt.
+    if (opts.demo) await opts.demo.stelleAufKontoUm(name);
     const ergebnis =
       passwort.length > 0
         ? await login(db, name, passwort)

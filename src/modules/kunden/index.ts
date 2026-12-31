@@ -12,6 +12,7 @@ import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import type { Db } from "../../kernel/db/driver.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kunden.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kunden_bemerkungen_vip.js";
@@ -131,6 +132,33 @@ function vollName(k: KundeZeile): string {
 
 export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): void {
   const { db, logAudit } = ctx;
+
+  // ---- PLZ-Verzeichnis (PLZ<->Ort-Autoverstaendigung, Nutzer-Wunsch
+  // 30.12.2026). Reine Referenzdaten (Tabelle plz_verzeichnis, Import aus
+  // der alten Procurator-DB):
+  // GET /api/plz?plz=12345 -> { plz, ort }        (Exakt-Suche)
+  // GET /api/plz?ort=Bram  -> [{ plz, ort }, ...] (Praefix-Suche, max 20)
+  app.get("/api/plz", async (req) => {
+    const q = req.query as { plz?: string; ort?: string };
+    const plz = (q.plz ?? "").trim();
+    const ort = (q.ort ?? "").trim();
+    if (plz) {
+      const zeile = await db.one<{ plz: string; ort: string }>(
+        `SELECT plz, ort FROM plz_verzeichnis WHERE plz = ${placeholderAt(db.dialect, 1)} ORDER BY ort ASC LIMIT 1`,
+        [plz],
+      );
+      return zeile ?? { plz: "", ort: "" };
+    }
+    if (ort.length >= 2) {
+      return db.all<{ plz: string; ort: string }>(
+        `SELECT plz, ort FROM plz_verzeichnis
+         WHERE ort LIKE ${placeholderAt(db.dialect, 1)}
+         ORDER BY ort ASC LIMIT 20`,
+        [`${ort}%`],
+      );
+    }
+    return [];
+  });
 
   // ---- Liste / Suche ----
   // Mehrfeld-Suche: einzelne Filter-Parameter (nummer, anrede, name, vorname,
@@ -286,7 +314,52 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
        ORDER BY m.id DESC`,
       [id],
     );
-    return { rechnungen, mahnungen };
+
+    // Archiv (Altdaten-Import): alte Rechnungen und Belege des Kunden —
+    // read-only-Historie, bewusst getrennt von den Live-Vorgängen.
+    // Tabellen-Check: die Archiv-Tabellen stammen aus einem Import und
+    // fehlen in frischen/Test-Setups.
+    let archiv_rechnungen: Array<Record<string, unknown>> = [];
+    let archiv_belege: Array<Record<string, unknown>> = [];
+    if (await hatTabelle(db, "archiv_rechnung")) {
+      archiv_rechnungen = await db.all<Record<string, unknown>>(
+        `SELECT id, alte_nummer, datum, netto, ust, brutto, status, zahlungsstatus, kunde_snapshot, notiz
+         FROM archiv_rechnung WHERE kunde_id = ${placeholderAt(db.dialect, 1)}
+         ORDER BY datum DESC, id DESC`,
+        [id],
+      );
+    }
+    if (await hatTabelle(db, "archiv_beleg")) {
+      archiv_belege = await db.all<Record<string, unknown>>(
+        `SELECT id, typ, nummer, datum, betrag, beschreibung
+         FROM archiv_beleg WHERE kunde_id = ${placeholderAt(db.dialect, 1)}
+         ORDER BY datum DESC, id DESC`,
+        [id],
+      );
+    }
+    // Positions-Details der Archiv-Rechnungen (was verkauft wurde):
+    // eine Query fuer alle Rechnungen des Kunden, dann zuordnen.
+    const posByRechnung = new Map<number, Array<Record<string, unknown>>>();
+    if (await hatTabelle(db, "archiv_rechnungspost")) {
+      const posten = await db.all<Record<string, unknown>>(
+        `SELECT p.archiv_rechnung_id, p.pos_nr, p.beschreibung, p.menge, p.einzelpreis, p.ust_satz
+         FROM archiv_rechnungspost p
+         JOIN archiv_rechnung ar ON ar.id = p.archiv_rechnung_id
+         WHERE ar.kunde_id = ${placeholderAt(db.dialect, 1)}
+         ORDER BY p.archiv_rechnung_id, p.pos_nr`,
+        [id],
+      );
+      for (const p of posten) {
+        const rid = Number(p.archiv_rechnung_id);
+        const list = posByRechnung.get(rid) ?? [];
+        list.push(p);
+        posByRechnung.set(rid, list);
+      }
+    }
+    for (const r of archiv_rechnungen) {
+      r.positionen = posByRechnung.get(Number(r.id)) ?? [];
+    }
+    return { rechnungen, mahnungen, archiv_rechnungen, archiv_belege };
   });
 
   // ---- Anlegen (ADMIN) ----
@@ -384,6 +457,97 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
     });
     return { id };
   });
+
+  // ---- Löschen (Nutzer-Wunsch 30.12.2026) ----
+  // GoBD-konservativ: Hat der Kunde Belege oder Termine (Rechnungen,
+  // Gutschriften, Angebote, Termine), wird das Löschen mit Angabe der
+  // Anzahl blockiert (409). Notizen gehen mit dem Kunden weg; Kassen-
+  // Vorgänge und Archiv-Zeilen (archiv_rechnung/archiv_beleg aus dem
+  // Import) werden entkoppelt (kunde_id = NULL), nicht gelöscht.
+  app.delete<{ Params: { id: string } }>("/api/kunden/:id", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const kunde = await db.one<{ id: number; nummer: string; vorname: string; nachname: string }>(
+      `SELECT id, nummer, vorname, nachname FROM kunde WHERE id = ${placeholderAt(db.dialect, 1)}`,
+      [id],
+    );
+    if (!kunde) return reply.code(404).send({ fehler: "Kunde nicht gefunden" });
+
+    const blocker = await db.one<{
+      rechnungen: number;
+      gutschriften: number;
+      angebote: number;
+      termine: number;
+    }>(
+      `SELECT
+         (SELECT COUNT(*) FROM rechnung   WHERE kunde_id = ${placeholderAt(db.dialect, 1)}) AS rechnungen,
+         (SELECT COUNT(*) FROM gutschrift WHERE kunde_id = ${placeholderAt(db.dialect, 2)}) AS gutschriften,
+         (SELECT COUNT(*) FROM angebot    WHERE kunde_id = ${placeholderAt(db.dialect, 3)}) AS angebote,
+         (SELECT COUNT(*) FROM termin     WHERE kunde_id = ${placeholderAt(db.dialect, 4)}) AS termine`,
+      [id, id, id, id],
+    );
+    const b = blocker ?? { rechnungen: 0, gutschriften: 0, angebote: 0, termine: 0 };
+    if (b.rechnungen + b.gutschriften + b.angebote + b.termine > 0) {
+      const teile: string[] = [];
+      if (b.rechnungen > 0) teile.push(`${b.rechnungen} Rechnung(en)`);
+      if (b.gutschriften > 0) teile.push(`${b.gutschriften} Gutschrift(en)`);
+      if (b.angebote > 0) teile.push(`${b.angebote} Angebot(e)`);
+      if (b.termine > 0) teile.push(`${b.termine} Termin(e)`);
+      return reply.code(409).send({
+        fehler: `Kunde hat noch: ${teile.join(", ")}. Erst die Vorgänge löschen, dann den Kunden.`,
+        blocker: b,
+      });
+    }
+
+    await db.transaction(async (tx) => {
+      // Tabellen-Check: fremde Module (Notizen, Kasse, Archiv) sind in
+      // Test-Setups nicht immer geladen — nur was existiert, wird mitgenommen.
+      if (await hatTabelle(tx, "notiz")) {
+        await tx.run(`DELETE FROM notiz WHERE kunde_id = ${placeholderAt(tx.dialect, 1)}`, [id]);
+      }
+      if (await hatTabelle(tx, "kasse_vorgang")) {
+        await tx.run(
+          `UPDATE kasse_vorgang SET kunde_id = NULL WHERE kunde_id = ${placeholderAt(tx.dialect, 1)}`,
+          [id],
+        );
+      }
+      // GoBD-Archiv (Import-Belege/-Rechnungen): entkoppeln statt löschen —
+      // der Kunde hat diese Zeilen importiert; der Snapshot bleibt erhalten.
+      if (await hatTabelle(tx, "archiv_rechnung")) {
+        await tx.run(
+          `UPDATE archiv_rechnung SET kunde_id = NULL WHERE kunde_id = ${placeholderAt(tx.dialect, 1)}`,
+          [id],
+        );
+      }
+      if (await hatTabelle(tx, "archiv_beleg")) {
+        await tx.run(
+          `UPDATE archiv_beleg SET kunde_id = NULL WHERE kunde_id = ${placeholderAt(tx.dialect, 1)}`,
+          [id],
+        );
+      }
+      await tx.run(`DELETE FROM kunde WHERE id = ${placeholderAt(tx.dialect, 1)}`, [id]);
+    });
+
+    await logAudit({
+      benutzer: req.benutzer?.name ?? "unbekannt",
+      aktion: "KUNDEN_LOESCHEN",
+      objekt: `kunde:${id}`,
+      detail: { nummer: kunde.nummer, vorname: kunde.vorname, nachname: kunde.nachname },
+    });
+    return { id, meldung: "Kunde gelöscht." };
+  });
+}
+
+/** Existiert die genannte Tabelle im aktuellen Dialekt? */
+async function hatTabelle(tx: Db, tabelle: string): Promise<boolean> {
+  const sql =
+    tx.dialect === "sqlite"
+      ? `SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ${placeholderAt(tx.dialect, 1)}`
+      : `SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = ${placeholderAt(tx.dialect, 1)}`;
+  const zeile = await tx.one<{ n: number }>(sql, [tabelle]);
+  return (zeile?.n ?? 0) > 0;
 }
 
 /** Hilfsfunktion für das Event-Payload (vollständiger Name aus Rohdaten). */

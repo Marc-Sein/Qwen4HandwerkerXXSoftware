@@ -8,7 +8,7 @@
  * öffnet das Rechnungen-Modul mit vorausgewähltem Kunden.
  */
 import { Fragment, useEffect, useState } from "react";
-import { FileText, Heart, MapPin, RefreshCw, Save, Search, UserPlus } from "lucide-react";
+import { FileText, Heart, MapPin, RefreshCw, Save, Search, Trash2, UserPlus } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { datum, money } from "../format";
@@ -25,6 +25,7 @@ import {
   Leerzustand,
 } from "../ui";
 import type { AnsichtProps, Kunde } from "./types";
+import { PlzAutofill } from "../plz";
 
 interface Saldo {
   kundeId: number;
@@ -35,10 +36,13 @@ interface Saldo {
   ueberfaellig: boolean;
 }
 
-/** Vorgänge eines Kunden (Rechnungen + Mahnungen) für das Mittelsegment. */
+/** Vorgänge eines Kunden (Rechnungen + Mahnungen + Archiv-Altdaten) für das
+ *  Mittelsegment. Das Archiv (Altdaten-Import) ist read-only-Historie. */
 type VorgaengeBundle = {
   rechnungen: Array<Record<string, unknown>>;
   mahnungen: Array<Record<string, unknown>>;
+  archiv_rechnungen?: Array<Record<string, unknown>>;
+  archiv_belege?: Array<Record<string, unknown>>;
 };
 
 type RechnungPosition = { pos_nr: number; beschreibung: string; menge: number; einzelpreis: number; ust_satz: number };
@@ -191,12 +195,14 @@ export default function Kunden({ query }: AnsichtProps) {
   const [auswahl, setAuswahl] = useState<Kunde | null>(null);
   const [neuLade, setNeuLade] = useState(false);
   const [updatelade, setUpdatelade] = useState(false);
+  const [loeschelade, setLoeschelade] = useState(false);
   // Mittelsegment: Vorgänge des gewählten Kunden.
   const [vorgaenge, setVorgaenge] = useState<VorgaengeBundle | null>(null);
   const [vorgangAuswahl, setVorgangAuswahl] = useState<{
-    typ: "rechnung" | "mahnung";
+    typ: "rechnung" | "mahnung" | "archiv_rechnung" | "archiv_beleg";
     id: number;
     mahnungDaten?: Record<string, unknown>;
+    archivDaten?: Record<string, unknown>;
   } | null>(null);
   // Rechtssegment: Detail der gewählten Rechnung.
   const [rechnungDetail, setRechnungDetail] = useState<RechnungDetailDaten | null>(null);
@@ -396,6 +402,31 @@ export default function Kunden({ query }: AnsichtProps) {
     }
   };
 
+  // "Kunde löschen" (Nutzer-Wunsch 30.12.2026): DELETE /api/kunden/:id mit
+  // Sicherheitsabfrage. Hat der Kunde Belege/Termine, blockiert das Backend
+  // (409) mit Anzahl — die Meldung erscheint hier als Toast.
+  const kundenLoeschen = async () => {
+    if (!auswahl) return;
+    const wer = `${auswahl.vorname ?? ""} ${auswahl.nachname ?? ""}`.trim();
+    if (!window.confirm(`Kunde ${auswahl.nummer ?? ""} — ${wer} wirklich löschen?`)) return;
+    setLoeschelade(true);
+    try {
+      await api(`/api/kunden/${auswahl.id}`, "DELETE");
+      toast(`Kunde ${auswahl.nummer ?? ""} gelöscht.`);
+      setAuswahl(null);
+      setVorgaenge(null);
+      setVorgangAuswahl(null);
+      setRechnungDetail(null);
+      setNotizen([]);
+      setErgebnisse((liste) => liste.filter((x) => x.id !== auswahl.id));
+      setAktualisierung((a) => a + 1);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Löschen fehlgeschlagen.", true);
+    } finally {
+      setLoeschelade(false);
+    }
+  };
+
   // "Neuer Kunde" ohne Popup (Nutzer-Wunsch 28.12.2026): Der Knopf übernimmt
   // die aktuellen Feldwerte als Eingabe und legt den Kunden direkt an. Pflicht:
   // Nachname, Straße, PLZ, Telefon — fehlende Felder werden gemeldet. Die
@@ -453,8 +484,9 @@ export default function Kunden({ query }: AnsichtProps) {
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight">Suche &amp; Neuanlage</h2>
           {/* Knöpfe links (Nutzer-Wunsch): "Neuer Kunde" zuerst, daneben
-              "Felder zurücksetzen". Der Hinweistext steht direkt links NEBEN
-              den Knöpfen (Nutzer-Wunsch 30.12.2026) über den Eingabefeldern. */}
+              "Felder zurücksetzen"; bei gewähltem Kunde "Kunde updaten",
+              "Rechnung schreiben" und "Kunde löschen". Der Hinweistext
+              wurde auf Nutzer-Wunsch 30.12.2026 entfernt. */}
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <div className="flex flex-none flex-wrap items-center gap-2">
               <Button icon={UserPlus} lade={neuLade} onClick={neuenKunden}>
@@ -479,21 +511,41 @@ export default function Kunden({ query }: AnsichtProps) {
                   >
                     Rechnung schreiben
                   </Button>
+                  {/* "Kunde löschen" (Nutzer-Wunsch 30.12.2026): Gefahren-
+                      Knopf mit Rückfrage. Hat der Kunde Belege/Termine,
+                      blockiert das Backend (409) und nennt die Anzahl. */}
+                  <Button
+                    variante="gefahr"
+                    icon={Trash2}
+                    lade={loeschelade}
+                    onClick={kundenLoeschen}
+                  >
+                    Kunde löschen
+                  </Button>
                 </>
               )}
             </div>
-            <p className="max-w-md text-[12.5px] text-muted">
-              Jedes ausgefüllte Feld filtert die gesamte Datenbank (UND-Verknüpfung).
-              Klick auf einen Treffer lädt den Kunden hierher zum Bearbeiten;
-              "Kunde updaten" speichert, "Rechnung schreiben" schreibt für
-              diesen Kunden. "Neuer Kunde" legt direkt aus diesen Feldern an —
-              Pflicht: Nachname, Straße, PLZ und Telefon.
-            </p>
           </div>
         </div>
         {SUCHZEILEN.map((zeile, zi) => (
             <div key={zi} className={zeile.some((f) => f.multiline) ? "flex min-h-0 flex-1" : "flex flex-wrap gap-4"}>
-              {zeile.map((f) => (
+              {zeile.map((f) => {
+                // PLZ+Ort als Autoverstaendigungs-Paar (Nutzer-Wunsch
+                // 30.12.2026): PLZ eintippen fuellt den Ort, Ort eintippen
+                // zeigt PLZ-Vorschlaege. Das "ort"-Feld der Zeile wird dabei
+                // vom Paar mitgerendert und hier uebersprungen.
+                if (f.key === "ort") return null;
+                if (f.key === "plz") {
+                  return (
+                    <PlzAutofill
+                      key="plz-ort-paar"
+                      plz={felder.plz}
+                      ort={felder.ort}
+                      setze={setzen}
+                    />
+                  );
+                }
+                return (
                 <Fragment key={f.key}>
                 <Feld label={f.label} className={f.breite}>
                   {f.optionen ? (
@@ -536,7 +588,8 @@ export default function Kunden({ query }: AnsichtProps) {
                   </Button>
                 )}
                 </Fragment>
-              ))}
+                );
+              })}
             </div>
           ))}
         </div>
@@ -773,9 +826,71 @@ export default function Kunden({ query }: AnsichtProps) {
                       </li>
                     );
                   })}
-                  {(vorgaenge.rechnungen ?? []).length === 0 && (vorgaenge.mahnungen ?? []).length === 0 && (
-                    <li className="px-1 text-[12.5px] text-muted">Keine Vorgänge.</li>
+                  {(vorgaenge.rechnungen ?? []).length === 0 &&
+                    (vorgaenge.mahnungen ?? []).length === 0 &&
+                    (vorgaenge.archiv_rechnungen ?? []).length === 0 &&
+                    (vorgaenge.archiv_belege ?? []).length === 0 && (
+                      <li className="px-1 text-[12.5px] text-muted">Keine Vorgänge.</li>
+                    )}
+                  {/* Archiv (Altdaten-Import, read-only): alte Rechnungen und
+                      Belege des Kunden — klar als "Archiv" gekennzeichnet
+                      (Nutzer-Wunsch 30.12.2026). */}
+                  {((vorgaenge.archiv_rechnungen ?? []).length > 0 ||
+                    (vorgaenge.archiv_belege ?? []).length > 0) && (
+                    <li className="mt-2 border-t border-line pt-2">
+                      <span className="block px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                        Archiv (Altdaten)
+                      </span>
+                    </li>
                   )}
+                  {(vorgaenge.archiv_rechnungen ?? []).map((a) => {
+                    const gewaehlt =
+                      vorgangAuswahl !== null &&
+                      vorgangAuswahl.typ === "archiv_rechnung" &&
+                      vorgangAuswahl.id === Number(a.id);
+                    return (
+                      <li key={`ar-${String(a.id)}`}>
+                        <button
+                          onClick={() =>
+                            setVorgangAuswahl({ typ: "archiv_rechnung", id: Number(a.id), archivDaten: a })
+                          }
+                          className={cx(
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-muted transition",
+                            gewaehlt ? "bg-accent-soft text-accent-ink" : "hover:bg-surface-soft",
+                          )}
+                        >
+                          <span className="truncate">
+                            Rechnung {String(a.alte_nummer ?? "")} · {datum(String(a.datum))}
+                          </span>
+                          <span className="tabular-nums">{money(Number(a.brutto))}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {(vorgaenge.archiv_belege ?? []).map((b) => {
+                    const gewaehlt =
+                      vorgangAuswahl !== null &&
+                      vorgangAuswahl.typ === "archiv_beleg" &&
+                      vorgangAuswahl.id === Number(b.id);
+                    return (
+                      <li key={`ab-${String(b.id)}`}>
+                        <button
+                          onClick={() =>
+                            setVorgangAuswahl({ typ: "archiv_beleg", id: Number(b.id), archivDaten: b })
+                          }
+                          className={cx(
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-muted transition",
+                            gewaehlt ? "bg-accent-soft text-accent-ink" : "hover:bg-surface-soft",
+                          )}
+                        >
+                          <span className="truncate">
+                            {String(b.typ || "Beleg")} {String(b.nummer ?? "")} · {datum(String(b.datum))}
+                          </span>
+                          <span className="tabular-nums">{money(Number(b.betrag))}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -791,6 +906,8 @@ export default function Kunden({ query }: AnsichtProps) {
                 <p className="text-[12.5px] text-muted">Vorgang in der Mitte auswählen, um das Detail zu sehen.</p>
               ) : vorgangAuswahl.typ === "mahnung" ? (
                 <MahnungDetailAnsicht mahnung={vorgangAuswahl.mahnungDaten} />
+              ) : vorgangAuswahl.typ === "archiv_rechnung" || vorgangAuswahl.typ === "archiv_beleg" ? (
+                <ArchivDetailAnsicht typ={vorgangAuswahl.typ} daten={vorgangAuswahl.archivDaten} />
               ) : rechnungLade ? (
                 <div>
                   <Skeleton anzahl={3} hoehe="h-10" />
@@ -889,6 +1006,110 @@ function MahnungDetailAnsicht({ mahnung }: { mahnung?: Record<string, unknown> }
       </div>
       <p className="text-muted">Datum {datum(String(mahnung.datum))}</p>
       <p className="text-muted">Frist ab {datum(String(mahnung.frist_ab))}</p>
+    </div>
+  );
+}
+
+/** Rechts-Panel: Detail eines Archiv-Vorgangs (Altdaten-Import, read-only;
+ *  Nutzer-Wunsch 30.12.2026). Rechnung: Kopf, Status, Kunde aus dem
+ *  Snapshot, POSITIONS-Liste (was verkauft wurde), Summen, Beschreibung.
+ *  Beleg: Typ, Nummer, Datum, Betrag, Text. */
+function ArchivDetailAnsicht({
+  typ,
+  daten,
+}: {
+  typ: "archiv_rechnung" | "archiv_beleg";
+  daten?: Record<string, unknown>;
+}) {
+  if (!daten) return <p className="text-[12.5px] text-muted">Keine Angaben.</p>;
+  if (typ === "archiv_beleg") {
+    return (
+      <div className="flex flex-col gap-2 text-[12.5px]">
+        <p className="text-[14px] font-semibold text-ink">Archiv — {String(daten.typ || "Beleg")}</p>
+        <p className="text-muted">
+          Nummer {String(daten.nummer || "—")} · {datum(String(daten.datum))}
+        </p>
+        <p className="font-semibold tabular-nums text-ink">{money(Number(daten.betrag))}</p>
+        {daten.beschreibung ? (
+          <p className="whitespace-pre-wrap text-muted">{String(daten.beschreibung)}</p>
+        ) : null}
+      </div>
+    );
+  }
+  // Archiv-Rechnung: Kunde aus dem Snapshot (Import-Zeitpunkt) lesen.
+  let kunde: { vorname?: string; name?: string; strasse?: string; plz?: string; ort?: string } = {};
+  try {
+    kunde = JSON.parse(String(daten.kunde_snapshot ?? "{}"));
+  } catch {
+    /* bleibt leer */
+  }
+  const positionen = Array.isArray(daten.positionen)
+    ? (daten.positionen as Array<Record<string, unknown>>)
+    : [];
+  const notiz = String(daten.notiz ?? "");
+  const zeigeNotiz = notiz !== "" && notiz !== "Import aus Procurator";
+  return (
+    <div className="flex flex-col gap-3 text-[12.5px]">
+      <div>
+        <p className="text-[14px] font-semibold text-ink">
+          Archiv-Rechnung {String(daten.alte_nummer ?? "")}
+        </p>
+        <p className="mt-0.5 text-muted">Datum {datum(String(daten.datum))}</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <StatusPill status={String(daten.status)} />
+          <StatusPill status={String(daten.zahlungsstatus)} />
+        </div>
+      </div>
+      {kunde.vorname || kunde.name ? (
+        <div className="rounded-xl border border-line bg-surface-soft p-2.5">
+          <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+            Kunde (Snapshot)
+          </p>
+          <p className="font-medium text-ink">{[kunde.vorname, kunde.name].filter(Boolean).join(" ")}</p>
+          <p className="text-muted">{[kunde.strasse, kunde.plz, kunde.ort].filter(Boolean).join(" ")}</p>
+        </div>
+      ) : null}
+      {positionen.length > 0 && (
+        <div>
+          <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+            Positionen (was verkauft wurde)
+          </p>
+          <table className="w-full text-left text-[12px]">
+            <thead>
+              <tr className="text-muted">
+                <th className="pb-1 pr-2 font-medium">Pos.</th>
+                <th className="pb-1 pr-2 font-medium">Beschreibung</th>
+                <th className="pb-1 text-right font-medium">Menge</th>
+                <th className="pb-1 text-right font-medium">Einzelpreis</th>
+                <th className="pb-1 text-right font-medium">Summe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {positionen.map((p, i) => {
+                const menge = Number(p.menge ?? 0);
+                const ep = Number(p.einzelpreis ?? 0);
+                return (
+                  <tr key={i} className="border-t border-line align-top">
+                    <td className="py-1 pr-2 text-muted">{String(p.pos_nr ?? i + 1)}</td>
+                    <td className="py-1 pr-2">{String(p.beschreibung ?? "")}</td>
+                    <td className="py-1 text-right tabular-nums">{menge}</td>
+                    <td className="py-1 text-right tabular-nums">{money(ep)}</td>
+                    <td className="py-1 text-right tabular-nums">{money(menge * ep)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-2">
+        <span className="text-muted">Netto {money(Number(daten.netto))}</span>
+        <span className="text-muted">USt {money(Number(daten.ust))}</span>
+        <span className="font-semibold text-ink">Brutto {money(Number(daten.brutto))}</span>
+      </div>
+      {zeigeNotiz ? (
+        <p className="whitespace-pre-wrap text-muted">Beschreibung: {notiz}</p>
+      ) : null}
     </div>
   );
 }

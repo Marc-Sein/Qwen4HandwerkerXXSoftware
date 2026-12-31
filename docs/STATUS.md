@@ -3,7 +3,7 @@
 > **Für:** Die andere Instanz dieser Software (läuft zu Hause auf der 3090).
 > **Zweck:** Damit du den aktuellen Stand + die richtige Einrichtung kennst,
 > ohne dass Marc Dinge mehrfach erklären muss.
-> **Stand:** 30.12.2026 — Arbeit aus dem Büro an HandwerksPro.
+> **Stand:** 31.12.2026 — Arbeit aus dem Büro an HandwerksPro.
 
 ---
 
@@ -61,6 +61,14 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
     `caldav_kalender` jetzt auch im Einstellungsformular.
 - **GitHub-Quellen-Repo aktuell:** `Marc-Sein/Qwen4HandwerkerXXSoftware` (Branch
   `main`). Quellen-Updates werden per Git gepusht.
+- **Demo-Modus konto-gesteuert (NEU 31.12.2026, v1.4.0):** Login `demo`/`demo`
+  wechselt automatisch in eine separate Demo-DB (`daten/handwerkspro-demo.sqlite`,
+  beim ersten Demo-Login aus echter DB geseed + Demo-User + 2 Beispieldaten-Kunden);
+  normaler Account (z. B. Lauder) kehrt zur echten DB zurueck. Case-insensitive
+  Demo-Name-Erkennung. Manueller Schalter unter Einstellungen -> Darstellung.
+  Login-Grossschreibung behoben (JS-Handler ueberspringt `data-gross="aus"` +
+  Feld-Attribute `autoCapitalize=none` etc.). Service-Worker auf network-first
+  (v195) — Deployments sofort sichtbar.
 - **Netzwerkweg / Fernzugriff via Fritzbox-DynDNS (NEU 30.12.2026):**
   Zugriff von aussen aufs NAS ohne Tunnel-Software und ohne das NAS zu belasten.
   - **Weg:** Büro-Fritzbox (FRITZ!Box 7530 AX, 24/7-Strom) via **MyFRITZ!/DynDNS**.
@@ -80,8 +88,8 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
     Einstellungen -> „Drucker & NAS" aendern. Leer = PDF-Datei-Ordner.
   - Live-Test vom NAS aus: beide Drucker `{"ok":true}`.
 - **Build-Workflow:** Wird **lokal** auf dem Büro-PC gebaut (NAS hat nur 2 GB
-  RAM), Artefakte per SCP + tar aufs NAS. Tests: `npx vitest run` (226 gruen,
-  Stand 30.12.2026).
+  RAM), Artefakte per SCP + tar aufs NAS. Tests: `npx vitest run` (229 gruen,
+  Stand 31.12.2026).
 
 ---
 

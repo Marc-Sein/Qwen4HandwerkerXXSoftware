@@ -7,6 +7,7 @@ import {
   Coins,
   Contact,
   FileText,
+  FlaskConical,
   HardHat,
   Info,
   LayoutDashboard,
@@ -123,7 +124,7 @@ const BESCHREIBUNG: Record<string, string> = {
     "Kennzahlen, Heute-Termine, überfällige und bald fällige Rechnungen sowie offene Buchungen auf einen Blick.",
   termine: "Kalender mit Terminen — anlegen, bearbeiten, abhaken; farbig markiert für den schnellen Überblick.",
   kunden:
-    "Kundenstamm — suchen oder direkt aus der Maske als neuer Kunde anlegen; Zahlungen und offene Posten je Kunde.",
+    "Kundenstamm — suchen oder direkt aus der Maske als neuer Kunde anlegen; Zahlungen und offene Posten je Kunde. Pflicht: Nachname, Straße, PLZ und Telefon.",
   notizen:
     "Notizen — der Zettel fuer Dinge ausserhalb von Kalender und Rechnung; abhaken, faelligkeitsdaten erscheinen im Dashboard.",
   kontakte:
@@ -293,6 +294,10 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
             <input
               className={eingabeKlasse}
               autoComplete="username"
+              data-gross="aus"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required={!devOhnePasswort}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -303,6 +308,10 @@ function Login({ onAngemeldet }: { onAngemeldet: (b: Benutzer) => void }) {
               className={eingabeKlasse}
               type="password"
               autoComplete="current-password"
+              data-gross="aus"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required={!devOhnePasswort}
               value={passwort}
               onChange={(e) => setPasswort(e.target.value)}
@@ -359,6 +368,16 @@ function Shell({
       // localStorage nicht verfuegbar — Insets ignorieren.
     }
   }, [sidebarKlein]);
+
+  // Demo-/Trainee-Modus (Nutzer-Wunsch 31.12.2026): Status laden, Banner zeigen,
+  // State an die Views weiterreichen (Einstellungen kann damit umschalten).
+  const [demoModus, setDemoModus] = useState(false);
+  useEffect(() => {
+    api<{ aktiv: boolean }>("/api/demo")
+      .then((d) => setDemoModus(Boolean(d.aktiv)))
+      .catch(() => {});
+  }, []);
+
   const titel = TITEL[route.name] ?? "HandwerksPro";
 
   useEffect(() => {
@@ -502,8 +521,23 @@ function Shell({
             intern (Kopf/Seitenleiste bleiben fix), mobil bleibt es wie
             bisher auf Seitenebene. */}
         <main className="flex min-h-0 flex-1 flex-col px-3 pb-24 pt-4 md:px-5 md:pb-8 md:overflow-y-auto">
+          {demoModus && (
+            <div className="mb-3 flex items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-3 py-2 text-[12.5px] text-accent-ink">
+              <FlaskConical size={15} className="flex-none" />
+              <span className="min-w-0">
+                <b>Demo-Modus aktiv</b> — es wird nichts Echtes gespeichert. Anmeldung:{" "}
+                <b>demo&nbsp;/&nbsp;demo</b>.
+              </span>
+            </div>
+          )}
           <p className="mb-3 text-[13px] text-muted">{BESCHREIBUNG[route.name] ?? ""}</p>
-          <Ansichten route={route} benutzer={benutzer} admin={admin} />
+          <Ansichten
+            route={route}
+            benutzer={benutzer}
+            admin={admin}
+            demoModus={demoModus}
+            onDemoWechsel={setDemoModus}
+          />
         </main>
 
         {/* Mobile-Bottom-Navigation — das Handy fokussiert auf den Kalender */}
@@ -649,12 +683,16 @@ function Ansichten({
   route,
   benutzer,
   admin,
+  demoModus,
+  onDemoWechsel,
 }: {
   route: ReturnType<typeof useRoute>;
   benutzer: Benutzer;
   admin: boolean;
+  demoModus?: boolean;
+  onDemoWechsel?: (aktiv: boolean) => void;
 }) {
-  const props = { benutzer, query: route.query, admin };
+  const props = { benutzer, query: route.query, admin, demoModus, onDemoWechsel };
   switch (route.name) {
     case "dashboard":
       return <DashboardView {...props} />;
