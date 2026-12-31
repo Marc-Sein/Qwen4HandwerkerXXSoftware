@@ -3,7 +3,10 @@
 > **Für:** Die andere Instanz dieser Software (läuft zu Hause auf der 3090).
 > **Zweck:** Damit du den aktuellen Stand + die richtige Einrichtung kennst,
 > ohne dass Marc Dinge mehrfach erklären muss.
-> **Stand:** 31.12.2026 — Arbeit aus dem Büro an HandwerksPro.
+> **Stand:** 31.12.2026 — Version **1.4.2** (Commit `4950cda`, live auf dem NAS
+> neu gestartet 14:48; Backup vor Deploy: `backups/pre-fix-20261231-1435/`).
+> Fix-Release 1.4.2: Transaktions-Races, CalDAV, Demo-Sync, Mahnwesen,
+> deutsches Zahlenparsen/lokale Daten — Details in `docs/CHANGELOG.md`.
 
 ---
 

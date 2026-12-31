@@ -4,6 +4,29 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [1.4.2] - 2026-12-31
+
+### Behoben
+- **Transaktions-Races:** SQLite-Transaktionen werden serialisiert (Mutex-Kette);
+  Postgres-Savepoints bekommen eindeutige Namen pro Ebene.
+- **CalDAV-Fehler nicht mehr als leerer Kalender:** Fehler (Auth/5xx) werden
+  geworfen statt `[]`; Fallback nur bei 405/501.
+- **Demo-Sync aktualisiert:** Upserts statt `INSERT OR IGNORE`, inkl.
+  `kleinunternehmer`; Synchronisierung bei jedem Wechsel in die Demo-DB.
+- **Mahnwesen:** nur bei offenem Betrag > 0,50 Cent mahnen.
+- **Rechnung:** USt wird pro Zeile gerundet, damit Zeilen- und Gesamtsumme
+  cent-genau übereinstimmen.
+- **Frontend Geld/Datum:** zentrales `parseDeutschZahl` (`1.234,56`/`1,5`),
+  lokales Datum statt UTC (`heuteLokal`/`tagSchluessel`), Dialog mit
+  Focus-Trap, Kapitalisierung nur für echte Textfelder (keine Passwörter/ß).
+- **Migration-Drift:** zentrale Modul-/Migration-Liste für index, CLI und
+  Tests; Seed idempotent. Event-Dispatch isoliert pro Event,
+  `holeFirmendaten` race-sicher, KI-Datum/Betrag validiert.
+
+### Hinzugefuegt
+- **Regressionstests `test/sqlite-transaction.test.ts`** (2 Fälle): parallele
+  Transaktionen und verschachtelte Savepoints. Tests: 237 grün.
+
 ## [1.4.1] - 2026-12-31
 
 ### Behoben
