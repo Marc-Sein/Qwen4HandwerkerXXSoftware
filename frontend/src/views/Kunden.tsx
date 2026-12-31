@@ -14,6 +14,7 @@ import { navigate } from "../router";
 import { datum, money } from "../format";
 import {
   Avatar,
+  BestaetigungsDialog,
   Button,
   Feld,
   Skeleton,
@@ -196,6 +197,10 @@ export default function Kunden({ query }: AnsichtProps) {
   const [neuLade, setNeuLade] = useState(false);
   const [updatelade, setUpdatelade] = useState(false);
   const [loeschelade, setLoeschelade] = useState(false);
+  // Sicherheitsabfrage vor dem Löschen als App-Modal (Nutzer-Wunsch
+  // 31.12.2026): window.confirm kann vom Browser unterdrueckt werden
+  // ("keine weiteren Dialoge anzeigen") und war damit unzuverlaessig.
+  const [loeschDialog, setLoeschDialog] = useState(false);
   // Mittelsegment: Vorgänge des gewählten Kunden.
   const [vorgaenge, setVorgaenge] = useState<VorgaengeBundle | null>(null);
   const [vorgangAuswahl, setVorgangAuswahl] = useState<{
@@ -402,17 +407,18 @@ export default function Kunden({ query }: AnsichtProps) {
     }
   };
 
-  // "Kunde löschen" (Nutzer-Wunsch 30.12.2026): DELETE /api/kunden/:id mit
-  // Sicherheitsabfrage. Hat der Kunde Belege/Termine, blockiert das Backend
-  // (409) mit Anzahl — die Meldung erscheint hier als Toast.
+  // "Kunde löschen" (Nutzer-Wunsch 30.12.2026): DELETE /api/kunden/:id.
+  // Sicherheitsabfrage als App-Modal (Nutzer-Wunsch 31.12.2026) — vorher
+  // window.confirm, das der Browser unterdruecken kann. Hat der Kunde
+  // Belege/Termine, blockiert das Backend (409) mit Anzahl — die Meldung
+  // erscheint hier als Toast.
   const kundenLoeschen = async () => {
     if (!auswahl) return;
-    const wer = `${auswahl.vorname ?? ""} ${auswahl.nachname ?? ""}`.trim();
-    if (!window.confirm(`Kunde ${auswahl.nummer ?? ""} — ${wer} wirklich löschen?`)) return;
     setLoeschelade(true);
     try {
       await api(`/api/kunden/${auswahl.id}`, "DELETE");
       toast(`Kunde ${auswahl.nummer ?? ""} gelöscht.`);
+      setLoeschDialog(false);
       setAuswahl(null);
       setVorgaenge(null);
       setVorgangAuswahl(null);
@@ -512,13 +518,14 @@ export default function Kunden({ query }: AnsichtProps) {
                     Rechnung schreiben
                   </Button>
                   {/* "Kunde löschen" (Nutzer-Wunsch 30.12.2026): Gefahren-
-                      Knopf mit Rückfrage. Hat der Kunde Belege/Termine,
-                      blockiert das Backend (409) und nennt die Anzahl. */}
+                      Knopf öffnet die Sicherheitsabfrage als Modal
+                      (Nutzer-Wunsch 31.12.2026). Hat der Kunde Belege/
+                      Termine, blockiert das Backend (409) und nennt die
+                      Anzahl. */}
                   <Button
                     variante="gefahr"
                     icon={Trash2}
-                    lade={loeschelade}
-                    onClick={kundenLoeschen}
+                    onClick={() => setLoeschDialog(true)}
                   >
                     Kunde löschen
                   </Button>
@@ -921,6 +928,27 @@ export default function Kunden({ query }: AnsichtProps) {
           </div>
         </div>
       </section>
+
+      {/* Sicherheitsabfrage vor dem Löschen (Nutzer-Wunsch 31.12.2026):
+          App-eigenes Modal statt window.confirm — kommt immer, auch wenn
+          der Browser Dialoge unterdrueckt. */}
+      <BestaetigungsDialog
+        offen={loeschDialog}
+        titel="Kunde wirklich löschen?"
+        text={
+          <>
+            Kunde {auswahl?.nummer ?? ""} —{" "}
+            {[auswahl?.vorname, auswahl?.nachname].filter(Boolean).join(" ")}{" "}
+            wird endgültig entfernt. Notizen gehen mit dem Kunden weg;
+            Kassen-Vorgänge und Archiv-Zeilen bleiben erhalten (nur entkoppelt).
+          </>
+        }
+        bestaetigenLabel="Endgültig löschen"
+        gefahr
+        lade={loeschelade}
+        onAbbrechen={() => setLoeschDialog(false)}
+        onBestaetige={kundenLoeschen}
+      />
     </div>
   );
 }

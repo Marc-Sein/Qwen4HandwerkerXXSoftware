@@ -34,6 +34,13 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 - Demo-Routen (`/api/demo`, `/api/demo/zuruecksetzen`) von `src/index.ts`
   nach `buildServer` verschoben — Auth-Hook gilt automatisch, Tests koennen
   die Routen direkt bauen.
+- **Kunden: Sicherheitsabfrage vor dem Löschen als App-Modal**
+  (`frontend/src/views/Kunden.tsx`, Nutzer-Wunsch 31.12.2026) statt
+  `window.confirm` — der Browser kann `confirm` unterdruecken ("keine
+  weiteren Dialoge anzeigen"), der `BestaetigungsDialog` kommt immer. Der
+  Dialog nennt die Folge (Notizen gehen weg; Kassen-Vorgaenge und
+  Archiv-Zeilen bleiben entkoppelt erhalten). Backend-409 bei Belegen/
+  Terminen bleibt wie gehabt.
 
 ### Hinzugefuegt
 - **Regressionstests `test/demo.test.ts`** (6 Faelle): Login-Wechsel in beide
