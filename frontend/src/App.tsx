@@ -136,6 +136,8 @@ const BESCHREIBUNG: Record<string, string> = {
     "Kontakte — Geschaeftskontakte-Kartei (Vertreter, Industrie-Ansprechpartner, Transportunternehmer, Kollegen) mit Visitenkarten-Fotos.",
   lager:
     "Artikelkatalog und Bestandsführung — Einkaufspreise, Wareneingang, Warenausgang und Inventur; Bestandsabzug beim Kassen-Verkauf passiert automatisch.",
+  baustellen:
+    "Baustellen — eigene Einheit je Kunde und Adresse; Termine und Rechnungen hängen über die Termine an der Baustelle. So bleibt sichtbar, was an einer Baustelle läuft und was schon abgerechnet ist.",
   email: "E-Mail-Versand — Rechnungsversand, Monatsend-Export an den Steuerberater, Vorlagen und Anhänge.",
   rechnungen:
     "Rechnungen schreiben — DIN 5008, E-Rechnung, PDF für den Fensterumschlag; finalisieren und drucken in einem Rutsch.",
