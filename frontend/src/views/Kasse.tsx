@@ -551,6 +551,7 @@ export default function KasseView({ admin }: AnsichtProps) {
    *  Vorgang (Bar/EC), Ausgabe-Zeilen als Kassenbuch-Buchungen — ein Klick.
    *  art === null: nur Ausgaben buchen (kein Verkauf, kein TSE). */
   async function finalize(art: "BAR" | "EC" | null) {
+    if (lade) return; // Idempotenz: Doppelklick wird ignoriert.
     const echt = echtPositionen(positionen);
     const verkaufs = echt.filter(istVerkaufsZeile);
     const ausgaben = echt.filter((p) => p.modus === "ausgabe");
@@ -888,8 +889,8 @@ export default function KasseView({ admin }: AnsichtProps) {
           {/* Positionen — Bezeichnung = Suche + Eingabe in einem Feld; jede
               Zeile ueber den Umschalter-Button umschaltbar. */}
           {positionen.length > 0 && (
-            <div className="overflow-hidden rounded-xl border border-white/8">
-              <table className="w-full text-[13px]">
+            <div className="overflow-x-auto rounded-xl border border-white/8">
+              <table className="w-full min-w-[560px] text-[13px]">
                 <thead>
                   <tr className="border-b border-white/8 text-left text-[11px] uppercase tracking-wider text-muted">
                     <th className="w-8 px-2 py-1.5" />

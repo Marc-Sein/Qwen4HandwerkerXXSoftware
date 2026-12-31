@@ -1,0 +1,10 @@
+{
+  "name": "baustellen",
+  "version": "0.1.0",
+  "kernelVersion": "0.1.0",
+  "beschreibung": "Baustellen-Einheit: Baustellen gehören zu einem Kunden, haben eigene Adresse und werden über termin_baustelle mit Terminen verknüpft. Rechnungen hängen über rechnung_termin an Terminen.",
+  "eventsVerbraucht": [],
+  "eventsGesendet": [],
+  "berechtigungen": ["ADMIN: schreiben", "NUR_LESEN: lesen"],
+  "tabellen": ["baustelle", "termin_baustelle"]
+}

@@ -9,11 +9,15 @@ import { placeholders, placeholderAt, nowIso } from "../db/driver.js";
 import { hashPasswort, verifyPasswort } from "./password.js";
 
 export type Rolle = "ADMIN" | "NUR_LESEN";
+/** Fachliche Rolle (ein Mitarbeiter, zwei Rollen): BUERO = Büro/Verkauf,
+ * AUSSENDIENST = Techniker vor Ort. Getrennt von der System-Rolle. */
+export type Fachrolle = "BUERO" | "AUSSENDIENST";
 
 export interface Benutzer {
   id: number;
   name: string;
   rolle: Rolle;
+  fachrolle?: Fachrolle;
   aktiv: number;
 }
 
@@ -30,12 +34,13 @@ export async function login(
     name: string;
     passwort_hash: string;
     rolle: Rolle;
+    fachrolle: Fachrolle;
     aktiv: number;
   }>(
     // Name case-insensitive (Härtung 31.12.2026): selbst wenn ein
     // Browser das Feld gross schreibt ("Demo"), findet "demo" den Benutzer.
     // Das Passwort bleibt exakt (wird nicht grossgeschrieben).
-    `SELECT id, name, passwort_hash, rolle, aktiv FROM benutzer WHERE LOWER(name) = LOWER(${placeholders(db.dialect, 1)})`,
+    `SELECT id, name, passwort_hash, rolle, fachrolle, aktiv FROM benutzer WHERE LOWER(name) = LOWER(${placeholders(db.dialect, 1)})`,
     [name],
   );
   if (!zeile || zeile.aktiv !== 1) return null;
@@ -52,7 +57,7 @@ export async function login(
   );
   return {
     token,
-    benutzer: { id: zeile.id, name: zeile.name, rolle: zeile.rolle, aktiv: zeile.aktiv },
+    benutzer: { id: zeile.id, name: zeile.name, rolle: zeile.rolle, fachrolle: zeile.fachrolle, aktiv: zeile.aktiv },
   };
 }
 
@@ -63,10 +68,11 @@ export async function benutzerVonToken(db: Db, token: string): Promise<Benutzer 
     id: number;
     name: string;
     rolle: Rolle;
+    fachrolle: Fachrolle;
     aktiv: number;
     laeuft_ab: string;
   }>(
-    `SELECT s.token, b.id, b.name, b.rolle, b.aktiv, s.laeuft_ab
+    `SELECT s.token, b.id, b.name, b.rolle, b.fachrolle, b.aktiv, s.laeuft_ab
      FROM sitzung s JOIN benutzer b ON b.id = s.benutzer_id
      WHERE s.token = ${placeholders(db.dialect, 1)}`,
     [token],
@@ -77,7 +83,7 @@ export async function benutzerVonToken(db: Db, token: string): Promise<Benutzer 
     `UPDATE sitzung SET ultimo_zugriff_am = ${placeholderAt(db.dialect, 1)} WHERE token = ${placeholderAt(db.dialect, 2)}`,
     [jetzt, token],
   );
-  return { id: zeile.id, name: zeile.name, rolle: zeile.rolle, aktiv: zeile.aktiv };
+  return { id: zeile.id, name: zeile.name, rolle: zeile.rolle, fachrolle: zeile.fachrolle, aktiv: zeile.aktiv };
 }
 
 export async function logout(db: Db, token: string): Promise<void> {

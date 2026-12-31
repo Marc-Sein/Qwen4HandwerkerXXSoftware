@@ -244,6 +244,7 @@ function RechnungsEditor({
   const [schreibbar, setSchreibbar] = useState(true);
   const [dokumentStatus, setDokumentStatus] = useState("ENTWURF");
   const [umgewandeltIn, setUmgewandeltIn] = useState<number | null>(null);
+  const [historie, setHistorie] = useState<{ snapshot: Array<{ beschreibung: string; menge: number; einzelpreis: number; ust_satz: number }>; aktuell: Array<{ beschreibung: string; menge: number; einzelpreis: number; ust_satz: number }> } | null>(null);
   const [empfaangerText, setEmpfaangerText] = useState("");
   const [sucheOffen, setSucheOffen] = useState(false);
   /** Versand-Frage nach dem Finalisieren (Produktentscheidung 28.12.2026):
@@ -300,6 +301,11 @@ function RechnungsEditor({
             })),
           );
           setGeladen(true);
+          if (art !== "ANGEBOT") {
+            api<{ snapshot: Array<{ beschreibung: string; menge: number; einzelpreis: number; ust_satz: number }> | null; aktuell: Array<{ beschreibung: string; menge: number; einzelpreis: number; ust_satz: number }> }>(`/api/rechnungen/${bearbeitungId}/historie`)
+              .then((h) => setHistorie(h.snapshot ? { snapshot: h.snapshot, aktuell: h.aktuell } : null))
+              .catch(() => setHistorie(null));
+          }
         })
         .catch((e) => toast(e instanceof Error ? e.message : `${dokWort} konnte nicht geladen werden.`, true));
     } else {
@@ -632,8 +638,22 @@ function RechnungsEditor({
     }
   };
 
+  const historieDiff = historie ? {
+    geaendert: historie.snapshot.filter((s, i) => {
+      const a = historie.aktuell[i];
+      return a && (a.beschreibung !== s.beschreibung || a.menge !== s.menge || a.einzelpreis !== s.einzelpreis || a.ust_satz !== s.ust_satz);
+    }).length,
+    hinzugefuegt: Math.max(0, historie.aktuell.length - historie.snapshot.length),
+    entfernt: Math.max(0, historie.snapshot.length - historie.aktuell.length),
+  } : null;
+
   return (
     <>
+      {historieDiff && (
+        <div className="rounded-2xl border border-line bg-surface p-3 shadow-card text-[13px]">
+          <strong>Angebots-Snapshot:</strong> {historieDiff.geaendert} Position(en) geändert, {historieDiff.hinzugefuegt} hinzugefügt, {historieDiff.entfernt} entfernt — gegenüber dem Angebot bei der Umwandlung.
+        </div>
+      )}
       {/* Leiste: Empfänger und Formatierung — ohne Belehrung */}
       <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-card">
         <div className="relative min-w-[200px] flex-1">

@@ -249,7 +249,7 @@ describe("Modul Export", () => {
     expect(pruefung.json().pruefungen[0].Verstöße).toEqual([]);
   });
 
-  it("Kleinunternehmer mit USt-Ausweisung: § 14-Pruefung meldet Verstoß", async () => {
+  it("Kleinunternehmer: USt-Satz 19 wird beim Anlegen auf 0 gesetzt (Durchsetzung)", async () => {
     await app.inject({
       method: "PUT",
       url: "/api/einstellungen/firma",
@@ -281,7 +281,7 @@ describe("Modul Export", () => {
       headers: { cookie },
     });
     const verstoesse = pruefung.json().pruefungen[0].Verstöße as string[];
-    expect(verstoesse.some((v) => v.includes("Kleinunternehmer"))).toBe(true);
+    expect(verstoesse).toEqual([]); // USt wurde auf 0 normalisiert — keine Verstoß
     // ZUGFeRD bleibt fuer sich konsistent: CategoryCode Z, Percent 0
     const xml = await app.inject({
       method: "GET",

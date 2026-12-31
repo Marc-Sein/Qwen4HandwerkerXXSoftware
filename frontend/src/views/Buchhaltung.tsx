@@ -72,6 +72,8 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
   /** E-Rechnungs-Empfang (0.19.0): Import + erkannte Eingangsbelege. */
   const [eingangsrechnungen, setEingangsrechnungen] = useState<Eingangsrechnung[]>([]);
   const [eRechnungLaeuft, setERechnungLaeuft] = useState(false);
+  const [verteilenZahlungId, setVerteilenZahlungId] = useState<number | null>(null);
+  const [verteilenBetraege, setVerteilenBetraege] = useState<Record<number, string>>({});
   const dateiFeld = useRef<HTMLInputElement>(null);
   const eRechnungDateiFeld = useRef<HTMLInputElement>(null);
 
@@ -281,6 +283,37 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
                 </li>
               ))}
             </ul>
+          )}
+        </div>
+      </section>
+
+      {/* Teilzahlung verteilen */}
+      <section className="rounded-2xl border border-line bg-surface shadow-card">
+        <h2 className="px-4 pt-4 text-[15px] font-semibold tracking-tight">Teilzahlung verteilen</h2>
+        <div className="p-4 pt-3 space-y-3">
+          <label className="block text-[13px] text-muted">Zahlung
+            <select className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2" value={verteilenZahlungId ?? ""} onChange={(e) => setVerteilenZahlungId(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">— wählen —</option>
+              {zahlungen.map((z) => <option key={z.id} value={z.id}>{datum(z.buchungsdatum)} · {z.zweck || z.empfaenger} · {money(z.betrag)}</option>)}
+            </select>
+          </label>
+          {verteilenZahlungId && (
+            <>
+              <p className="text-[12px] text-muted">Beträge je offene Rechnung eintragen — Summe darf den Zahlungsrest nicht überschreiten. Offener Rest je Rechnung wird im Backend geprüft.</p>
+              {offeneRechnungen.map((r) => (
+                <label key={r.id} className="flex flex-wrap items-center gap-2 text-[13px]">
+                  <span className="font-medium">{r.nummer}</span>
+                  <span className="text-muted">{r.kunde_nachname}, {r.kunde_vorname}</span>
+                  <input className="ml-auto w-32 rounded-lg border border-line bg-surface px-3 py-2 text-right tabular-nums" placeholder="0,00" value={verteilenBetraege[r.id] ?? ""} onChange={(e) => setVerteilenBetraege((m) => ({ ...m, [r.id]: e.target.value }))} />
+                </label>
+              ))}
+              <Button onClick={async () => {
+                const teile = Object.entries(verteilenBetraege).filter(([, v]) => v.trim()).map(([id, v]) => ({ rechnungId: Number(id), betrag: Number(v.replace(",", ".")) }));
+                if (!verteilenZahlungId || teile.length === 0) { toast("Bitte Zahlung und mindestens eine Rechnung wählen.", true); return; }
+                try { const r = await api<{ rest: number }>("/api/buchhaltung/zuordnungen/verteilen", "POST", { zahlungId: verteilenZahlungId, teile }); toast(`Verteilt. Rest der Zahlung: ${money(r.rest)}`); setVerteilenBetraege({}); neuLaden(); }
+                catch (e) { toast(e instanceof Error ? e.message : "Fehler", true); }
+              }}>Verteilen</Button>
+            </>
           )}
         </div>
       </section>

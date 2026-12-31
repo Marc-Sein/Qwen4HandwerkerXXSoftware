@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   BellRing,
   Boxes,
+  Building2,
   CalendarDays,
   Coins,
   Contact,
@@ -47,6 +48,7 @@ import KundenView from "./views/Kunden";
 import KontakteView from "./views/Kontakte";
 import NotizenView from "./views/Notizen";
 import LagerView from "./views/Lager";
+import BaustellenView from "./views/Baustellen";
 import RechnungenView from "./views/Rechnungen";
 import BuchhaltungView from "./views/Buchhaltung";
 import KassenbuchView from "./views/Kassenbuch";
@@ -93,7 +95,10 @@ const NAV: Array<{ gruppe: string; eintraege: Array<{ name: string; titel: strin
   },
   {
     gruppe: "Logistik",
-    eintraege: [{ name: "lager", titel: "Lager", icon: Boxes }],
+    eintraege: [
+      { name: "lager", titel: "Lager", icon: Boxes },
+      { name: "baustellen", titel: "Baustellen", icon: Building2 },
+    ],
   },
   // Werkzeug-Gruppe direkt unter Logistik (Nutzer-Wunsch 29.12.2026).
   {
@@ -706,6 +711,8 @@ function Ansichten({
       return <NotizenView {...props} />;
     case "lager":
       return <LagerView {...props} />;
+    case "baustellen":
+      return <BaustellenView {...props} />;
     case "rechnungen":
       return <RechnungenView {...props} />;
     case "buchhaltung":

@@ -159,6 +159,8 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
    * nächste Stufe — das ist der reale Mahnweg, nicht " dieselbe erneut".
    */
   const mahnungKette = async (rechnungId: number) => {
+    if (lade) return; // Idempotenz: Doppelklick ignorieren.
+    setLade(true);
     let mahnungId = 0;
     let stufe: number;
     try {
@@ -211,6 +213,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
       mailHinweis = ` · E-Mail nicht verschickt (${e instanceof Error ? e.message : "Fehler"}) — Entwurf liegt bereit.`;
     }
 
+    setLade(false);
     toast(`Mahnung Stufe ${stufe} bestätigt, gedruckt${druckHinweis}${mailHinweis}.`);
   };
 

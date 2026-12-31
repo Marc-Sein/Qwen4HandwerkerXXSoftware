@@ -178,6 +178,18 @@ export default function LagerView({ admin, query }: AnsichtProps) {
   const [historieArtikel, setHistorieArtikel] = useState<Artikel | null>(null);
   const [historie, setHistorie] = useState<Bewegung[] | null>(null);
 
+  const [bestellungen, setBestellungen] = useState<Array<{ id: number; lieferant: string; status: string; positionen: number; gesamt_menge: number; erstellt_am: string }>>([]);
+  const ladeBestellungen = () => api<Array<{ id: number; lieferant: string; status: string; positionen: number; gesamt_menge: number; erstellt_am: string }>>("/api/lager/bestellungen").then(setBestellungen).catch(() => {});
+  useEffect(() => { ladeBestellungen(); }, []);
+  const autoNachbestellen = async () => {
+    try { const r = await api<{ erstellt: number }>("/api/lager/bestellungen/auto", "POST"); toast(r.erstellt ? `${r.erstellt} Bestellung(en) erstellt.` : "Keine Artikel unter Mindestbestand.", r.erstellt ? undefined : true); await ladeBestellungen(); }
+    catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
+  };
+  const eingang = async (id: number) => {
+    try { await api(`/api/lager/bestellungen/${id}/eingang`, "POST"); toast("Eingang gebucht — Bestand erhöht."); await ladeBestellungen(); setAktualisierung((n) => n + 1); }
+    catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
+  };
+
   // Server-Suche: bei jeder Feldaenderung (entprellt). Bearbeitungsmodus
   // pausiert die Suche, damit die Liste beim Editieren stabil bleibt.
   useEffect(() => {
@@ -589,6 +601,25 @@ export default function LagerView({ admin, query }: AnsichtProps) {
           </Button>
         </div>
       </Dialog>
+
+      <div className="rounded-lg border border-border bg-surface p-4">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold">Bestellungen</h2>
+          <span className="text-[12px] text-muted">Automatisch aus Mindestbestand, gruppiert je Lieferant (z. B. Unielektro, Zajadacz)</span>
+          <button type="button" className="ml-auto text-[13px] font-medium text-accent-ink" onClick={() => void autoNachbestellen()}>Nachbestellen</button>
+        </div>
+        {bestellungen.length === 0 ? <Leerzustand icon={Boxes} titel="Keine Bestellungen" text="„Nachbestellen“ erzeugt Bestellungen für Artikel unter Mindestbestand." /> : (
+          <ul className="mt-3 divide-y divide-line">
+            {bestellungen.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="font-medium">{b.lieferant}</span>
+                <span className="text-[12px] text-muted">{b.positionen} Positionen · {b.gesamt_menge} Stück · {b.status} · {datum(b.erstellt_am)}</span>
+                {b.status === "OFFEN" && <button type="button" className="ml-auto text-[13px] font-medium text-accent-ink" onClick={() => void eingang(b.id)}>Eingang buchen</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {/* ---- Historie ---- */}
       <Dialog

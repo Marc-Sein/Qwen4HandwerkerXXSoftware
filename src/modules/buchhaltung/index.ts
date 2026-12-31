@@ -927,6 +927,38 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
     return { ok: true, zahlungId: parsed.data.zahlungId, rechnungId: parsed.data.rechnungId, betrag };
   });
 
+  // ---- Verteilen (Teilzahlung auf mehrere Rechnungen, eine Transaktion) ----
+  app.post("/api/buchhaltung/zuordnungen/verteilen", async (req, reply) => {
+    const parsed = z.object({
+      zahlungId: z.coerce.number().int().positive(),
+      teile: z.array(z.object({ rechnungId: z.coerce.number().int().positive(), betrag: z.coerce.number().positive() })).min(1),
+    }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ fehler: "zahlungId und teile (rechnungId, betrag) erforderlich" });
+    const wer = req.benutzer?.name ?? "unbekannt";
+    const zahlung = await db.one<{ id: number; betrag: number }>(`SELECT id, betrag FROM zahlung WHERE id = ${placeholders(db.dialect, 1)}`, [parsed.data.zahlungId]);
+    if (!zahlung) return reply.code(404).send({ fehler: "Zahlung nicht gefunden" });
+    const bereits = await db.one<{ summe: number }>(`SELECT COALESCE(SUM(betrag), 0) AS summe FROM zahlung_zuordnung WHERE zahlung_id = ${placeholderAt(db.dialect, 1)} AND bestaetigt = 1`, [parsed.data.zahlungId]);
+    const verfuegbar = Number(zahlung.betrag) - Number(bereits?.summe ?? 0);
+    const summe = parsed.data.teile.reduce((s, t) => s + t.betrag, 0);
+    if (summe > verfuegbar + 0.005) return reply.code(409).send({ fehler: `Summe ${summe.toFixed(2)} EUR überschreitet Rest ${verfuegbar.toFixed(2)} EUR` });
+    await db.transaction(async (tx) => {
+      for (const teil of parsed.data.teile) {
+        const r = await tx.one<{ id: number; status: string }>(`SELECT id, status FROM rechnung WHERE id = ${placeholders(tx.dialect, 1)}`, [teil.rechnungId]);
+        if (!r) throw new Error(`Rechnung ${teil.rechnungId} nicht gefunden`);
+        if (r.status === "ENTWURF") throw new Error(`Rechnung ${teil.rechnungId} ist Entwurf`);
+        await tx.run(
+          `INSERT INTO zahlung_zuordnung (zahlung_id, rechnung_id, betrag, art, bestaetigt, bestaetigt_von, bestaetigt_am, erstellt_am)
+           VALUES (${placeholders(tx.dialect, 8)})`,
+          [parsed.data.zahlungId, teil.rechnungId, teil.betrag, "MANUELL", 1, wer, nowIso(), nowIso()],
+        );
+        const zahlungsstatus = await aktualisiereZahlungsstatus(tx, teil.rechnungId);
+        const terminIds = await terminIdsVonRechnung(tx, teil.rechnungId);
+        await enqueueEvent(tx, EVENTS.ZAHLUNG_ZUGEORDNET, { zahlungId: parsed.data.zahlungId, rechnungId: teil.rechnungId, terminIds, zahlungsstatus });
+      }
+    });
+    return { ok: true, zahlungId: parsed.data.zahlungId, summe: Number(summe.toFixed(2)), rest: Number((verfuegbar - summe).toFixed(2)) };
+  });
+
   // ---- Vorschlag bestaetigen ----
   app.put<{ Params: { id: string } }>("/api/buchhaltung/zuordnungen/:id/bestaetigen", async (req, reply) => {
     const id = Number(req.params.id);

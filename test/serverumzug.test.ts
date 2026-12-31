@@ -14,6 +14,7 @@ import { buildServer } from "../src/kernel/server";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import * as kernel0001 from "../src/kernel/migrations/0001_kernel";
 import * as kernel0002 from "../src/kernel/migrations/0002_kernel_firmendaten_kleinunternehmer";
+import * as kernel0004 from "../src/kernel/migrations/0004_benutzer_fachrolle";
 import { TEST_MODULE, TEST_PASSWORT, cookieAusAntwort } from "./helpers";
 
 describe("Serverumzug-Simulation (Phase 5.1)", () => {
@@ -26,6 +27,7 @@ describe("Serverumzug-Simulation (Phase 5.1)", () => {
     await runMigrations(quellDb, [
       { name: kernel0001.name, sql: kernel0001.sql },
       { name: kernel0002.name, sql: kernel0002.sql },
+      { name: kernel0004.name, sql: kernel0004.sql },
       ...TEST_MODULE.flatMap((m) => m.migrationen),
     ]);
     await legeBenutzerAn(quellDb, { name: "admin", passwort: TEST_PASSWORT });

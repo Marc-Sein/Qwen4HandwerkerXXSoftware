@@ -66,6 +66,7 @@ import { name as migration0003Name, sql as migration0003Sql } from "./migrations
 import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_rechnung_gutschrift.js";
 import { name as migration0005Name, sql as migration0005Sql } from "./migrations/0005_rechnung_post_art.js";
 import { name as migration0006Name, sql as migration0006Sql } from "./migrations/0006_rechnung_betreff.js";
+import { name as migration0007Name, sql as migration0007Sql } from "./migrations/0007_rechnung_historie.js";
 
 const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -166,6 +167,27 @@ function berechneSummen(
   const nettoGerundet = rund2(netto);
   const ustGerundet = rund2(ust);
   return { netto: nettoGerundet, ust: ustGerundet, brutto: rund2(nettoGerundet + ustGerundet) };
+}
+
+/** Geschäftsform durchsetzen (Einstellungen → Firmendaten):
+ *  Kleinunternehmer (§19) => alle Positionen ustSatz 0.
+ *  Umsatzsteuerpflichtig => ustSatz 0 ist nicht erlaubt (19/7/5/0 nur via
+ *  explizite Befreiung — hier bewusst hart). */
+async function normiereUstSatz<T extends { ustSatz: number }>(
+  db: Db,
+  positionen: readonly T[],
+): Promise<{ ok: true; positionen: T[] } | { ok: false; fehler: string }> {
+  const firma = await holeFirmendaten(db);
+  if (firma.kleinunternehmer) {
+    return { ok: true, positionen: positionen.map((p) => ({ ...p, ustSatz: 0 })) };
+  }
+  if (positionen.some((p) => p.ustSatz === 0)) {
+    return {
+      ok: false,
+      fehler: "Umsatzsteuerpflichtig: USt-Satz 0 ist nicht erlaubt. Bitte 19 %, 7 % oder 5 % wählen.",
+    };
+  }
+  return { ok: true, positionen: [...positionen] };
 }
 
 function heuteIso(): string {
@@ -374,12 +396,15 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
         .code(400)
         .send({ fehler: "Keine Positionen — fuer die Termine sind keine gebuchten Zeiten vorhanden" });
     }
+    const normiert = await normiereUstSatz(db, positionen);
+    if (!normiert.ok) return reply.code(400).send({ fehler: normiert.fehler });
+    const positionenNormiert = normiert.positionen;
 
     const datum = e.datum ?? heuteIso();
     const faelligkeitTage = Number(await einstellung("faelligkeit_tage"));
     const faellig = e.faellig ?? plusTage(datum, Number.isFinite(faelligkeitTage) && faelligkeitTage > 0 ? faelligkeitTage : 14);
     const jahr = Number(datum.slice(0, 4));
-    const summen = berechneSummen(positionen);
+    const summen = berechneSummen(positionenNormiert);
     const praefix = (await einstellung("praefix_rechnung")).trim() || "HN";
 
     const angelegt = await db.transaction(async (tx) => {
@@ -398,7 +423,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       );
       const neueId = inserted?.id ?? 0;
       let posNr = 1;
-      for (const p of positionen) {
+      for (const p of positionenNormiert) {
         await tx.run(
           `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz, art)
            VALUES (${placeholders(db.dialect, 7)})`,
@@ -1296,6 +1321,12 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
         `UPDATE angebot SET status = 'UMGEWANDELT' WHERE id = ${placeholders(db.dialect, 1)}`,
         [id],
       );
+      // Änderungs-Schutz: unveränderlicher Snapshot der Angebot-Positionen.
+      await tx.run(
+        `INSERT INTO rechnung_historie (rechnung_id, angebot_id, snapshot_json, erstellt_von, erstellt_am)
+         VALUES (${placeholders(db.dialect, 5)})`,
+        [rechnungId, id, JSON.stringify(positionen), wer, nowIso()],
+      );
       return { rechnungId, nummer: vergabe.nummer, status: "ENTWURF" };
     });
 
@@ -1321,6 +1352,22 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
   const GUTSCHRIFT_STATUS_WERTE = ["ENTWURF", "FINALISIERT"] as const;
 
   // ---- Gutschrift-Entwurf aus einer finalisierten Rechnung ----
+  app.get<{ Params: { id: string } }>("/api/rechnungen/:id/historie", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ fehler: "Ungültige ID" });
+    const hist = await db.all<{ angebot_id: number | null; snapshot_json: string; erstellt_von: string; erstellt_am: string }>(
+      `SELECT angebot_id, snapshot_json, erstellt_von, erstellt_am FROM rechnung_historie WHERE rechnung_id = ${placeholders(db.dialect, 1)} ORDER BY id DESC LIMIT 1`,
+      [id],
+    );
+    const aktuell = await db.all(
+      `SELECT pos_nr, beschreibung, menge, einzelpreis, ust_satz FROM rechnungspost WHERE rechnung_id = ${placeholders(db.dialect, 1)} ORDER BY pos_nr`,
+      [id],
+    );
+    const erste = hist[0];
+    if (!erste) return { snapshot: null, aktuell };
+    return { snapshot: JSON.parse(erste.snapshot_json), angebot_id: erste.angebot_id, erstellt_von: erste.erstellt_von, erstellt_am: erste.erstellt_am, aktuell };
+  });
+
   app.post<{ Params: { id: string } }>("/api/rechnungen/:id/gutschrift", async (req, reply) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -1706,6 +1753,7 @@ export const rechnungModul: HandwerkerModul = {
     { name: migration0004Name, sql: migration0004Sql },
     { name: migration0005Name, sql: migration0005Sql },
     { name: migration0006Name, sql: migration0006Sql },
+    { name: migration0007Name, sql: migration0007Sql },
   ],
   register: registerRechnungModul,
 };

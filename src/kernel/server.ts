@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Db } from "./db/driver.js";
-import { nowIso, placeholders } from "./db/driver.js";
+import { nowIso, placeholders, placeholderAt } from "./db/driver.js";
 import { logAudit, leseAuditLog } from "./audit/audit.js";
 import { EventBus, startEventLoop } from "./events/bus.js";
 import {
@@ -216,6 +216,17 @@ export async function buildServer(opts: BuildServerOptions): Promise<ServerErgeb
   });
 
   app.get("/api/auth/me", async (req) => req.benutzer);
+
+  // Fachrolle setzen (ADMIN): BUERO = Büro/Verkauf, AUSSENDIENST = Techniker.
+  app.put<{ Params: { id: string } }>("/api/auth/benutzer/:id/fachrolle", async (req, reply) => {
+    if (req.benutzer?.rolle !== "ADMIN") return reply.code(403).send({ fehler: "Nur ADMIN" });
+    const body = (req.body ?? {}) as { fachrolle?: string };
+    if (!["BUERO", "AUSSENDIENST"].includes(body.fachrolle ?? "")) return reply.code(400).send({ fehler: "fachrolle muss BUERO oder AUSSENDIENST sein" });
+    await db.run(`UPDATE benutzer SET fachrolle = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`, [body.fachrolle, Number(req.params.id)]);
+    return { ok: true };
+  });
+
+  app.get("/api/auth/benutzer", async () => db.all("SELECT id, name, rolle, fachrolle, aktiv FROM benutzer ORDER BY id"));
 
   // ---- Demo-/Trainee-Modus (konto-gesteuert, Haertelung 31.12.2026) ----
   // Der Auth-Hook gilt automatisch fuer alle /api/-Routen — nur Angemeldete

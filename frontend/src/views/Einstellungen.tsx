@@ -191,8 +191,13 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
   return (
     <div className="grid gap-3">
       {/* Firmendaten */}
-      <Abschnitt titel="Firmendaten" untertitel="Name, Adresse, Bank, Briefkopf, Kleinunternehmer">
+      <Abschnitt titel="Firmendaten" untertitel="Name, Adresse, Bank, Briefkopf, Geschäftsform (Umsatzsteuer)">
         <FirmaForm firma={firma} admin={admin} laeuft={speichernLaeuft} onSpeichern={speichern} />
+      </Abschnitt>
+
+      {/* Mitarbeiter — ein Mitarbeiter, zwei Rollen */}
+      <Abschnitt titel="Mitarbeiter" untertitel="Fachrolle: Büro/Verkauf oder Außendienst/Techniker (System-Rolle bleibt ADMIN/NUR_LESEN)">
+        <MitarbeiterListe admin={admin} />
       </Abschnitt>
 
       {/* EVE — Externe VIP Emails (früher Mahnwesen + E-Mail-Teil) */}
@@ -738,15 +743,21 @@ function FirmaForm({
       <Feld label="Logo-Referenz (Datei im Logo-Ordner)">
         <input className={eingabeKlasse} value={felder.logo_ref ?? ""} onChange={(e) => setzen("logo_ref", e.target.value)} placeholder="z. B. logo.png" />
       </Feld>
-      <label className="col-span-2 flex items-center gap-2 text-[13px] text-muted">
-        <input
-          type="checkbox"
-          className="accent-[color:var(--accent)]"
-          checked={felder.kleinunternehmer === "1"}
-          onChange={(e) => setzen("kleinunternehmer", e.target.checked ? "1" : "0")}
-        />
-        Kleinunternehmer (§ 19 UStG) — Rechnungen ohne Umsatzsteuer ausstellen
-      </label>
+      <div className="col-span-2">
+        <Feld label="Geschäftsform (Umsatzsteuer)">
+          <select
+            className={eingabeKlasse}
+            value={felder.kleinunternehmer === "1" ? "klein" : "ust"}
+            onChange={(e) => setzen("kleinunternehmer", e.target.value === "klein" ? "1" : "0")}
+          >
+            <option value="ust">Umsatzsteuerpflichtig — Rechnungen mit USt (19 % / 7 % / 5 %)</option>
+            <option value="klein">Kleinunternehmer (§ 19 UStG) — Rechnungen ohne USt</option>
+          </select>
+        </Feld>
+        <p className="mt-1 text-[12px] text-muted">
+          Umsatzsteuerpflichtig: USt-Satz 0 ist gesperrt. Kleinunternehmer: alle Positionen werden automatisch auf 0 % gesetzt.
+        </p>
+      </div>
       <div className="col-span-2 flex items-end justify-end gap-2">
         {admin ? (
           <Button type="submit" lade={laeuft} icon={Check}>Speichern</Button>
@@ -755,6 +766,26 @@ function FirmaForm({
         )}
       </div>
     </form>
+  );
+}
+
+function MitarbeiterListe({ admin }: { admin: boolean }) {
+  const [liste, setListe] = useState<Array<{ id: number; name: string; rolle: string; fachrolle: string; aktiv: number }>>([]);
+  const laden = () => api<Array<{ id: number; name: string; rolle: string; fachrolle: string; aktiv: number }>>("/api/auth/benutzer").then(setListe).catch(() => {});
+  useEffect(() => { laden(); }, []);
+  return (
+    <ul className="divide-y divide-border">
+      {liste.map((b) => (
+        <li key={b.id} className="flex flex-wrap items-center gap-2 py-2">
+          <span className="font-medium">{b.name}</span>
+          <span className="text-[12px] text-muted">{b.rolle} · {b.aktiv ? "aktiv" : "inaktiv"}</span>
+          <select className={eingabeKlasse} disabled={!admin} value={b.fachrolle} aria-label={`Fachrolle von ${b.name}`} onChange={async (e) => { try { await api(`/api/auth/benutzer/${b.id}/fachrolle`, "PUT", { fachrolle: e.target.value }); laden(); } catch { /* toast handled globally */ } }}>
+            <option value="BUERO">Büro / Verkauf</option>
+            <option value="AUSSENDIENST">Außendienst / Techniker</option>
+          </select>
+        </li>
+      ))}
+    </ul>
   );
 }
 

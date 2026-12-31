@@ -14,6 +14,7 @@ import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import * as kernel0001 from "../src/kernel/migrations/0001_kernel";
 import * as kernel0002 from "../src/kernel/migrations/0002_kernel_firmendaten_kleinunternehmer";
+import * as kernel0004 from "../src/kernel/migrations/0004_benutzer_fachrolle";
 import { schaffWechselDb } from "../src/kernel/db/wechsel";
 import { schaffeDemoVerwaltung, type DemoVerwaltung } from "../src/kernel/demo/service";
 import { buildServer } from "../src/kernel/server";
@@ -52,6 +53,7 @@ describe("Demo-Modus (konto-gesteuert, bulletproof)", () => {
     const migrationen = [
       { name: kernel0001.name, sql: kernel0001.sql },
       { name: kernel0002.name, sql: kernel0002.sql },
+      { name: kernel0004.name, sql: kernel0004.sql },
       ...TEST_MODULE.flatMap((m) => m.migrationen.map((mig) => ({ ...mig }))),
     ];
     const wechsel = schaffWechselDb(db);

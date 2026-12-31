@@ -6,6 +6,7 @@
 import * as kernel0001 from "../migrations/0001_kernel.js";
 import * as kernel0002 from "../migrations/0002_kernel_firmendaten_kleinunternehmer.js";
 import * as kernel0003 from "../migrations/0003_plz_verzeichnis.js";
+import * as kernel0004 from "../migrations/0004_benutzer_fachrolle.js";
 import { kundenModul } from "../../modules/kunden/index.js";
 import { kalenderModul } from "../../modules/kalender/index.js";
 import { rechnungModul } from "../../modules/rechnung/index.js";
@@ -21,6 +22,7 @@ import { kasseModul } from "../../modules/kasse/index.js";
 import { lagerModul } from "../../modules/lager/index.js";
 import { notizenModul } from "../../modules/notizen/index.js";
 import { kontakteModul } from "../../modules/kontakte/index.js";
+import { baustellenModul } from "../../modules/baustellen/index.js";
 import type { HandwerkerModul } from "./modul.js";
 import type { Migration } from "../db/migrate.js";
 
@@ -40,6 +42,7 @@ export const MODULE_LISTE: readonly HandwerkerModul[] = [
   lagerModul,
   notizenModul,
   kontakteModul,
+  baustellenModul,
 ];
 
 export function alleMigrationen(): Migration[] {
@@ -47,6 +50,7 @@ export function alleMigrationen(): Migration[] {
     { name: kernel0001.name, sql: kernel0001.sql },
     { name: kernel0002.name, sql: kernel0002.sql },
     { name: kernel0003.name, sql: kernel0003.sql },
+    { name: kernel0004.name, sql: kernel0004.sql },
     ...MODULE_LISTE.flatMap((m) => m.migrationen),
   ];
 }
