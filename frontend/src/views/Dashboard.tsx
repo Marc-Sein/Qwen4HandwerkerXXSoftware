@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
-import { datum, money, zeit, ueberfaelligText } from "../format";
+import { datum, money, zeit, ueberfaelligText, heuteLokal, tagSchluessel } from "../format";
 import { ampelLabel } from "../labels";
 import { AmpelDot, Karte, Leerzustand, Skeleton, useToast } from "../ui";
 import type { AnsichtProps, Termin } from "./types";
@@ -66,8 +66,8 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
   const toast = useToast();
 
   const laden = () => {
-    const heute = new Date().toISOString().slice(0, 10);
-    const morgen = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const heute = heuteLokal();
+    const morgen = tagSchluessel(new Date(Date.now() + 86400000));
     Promise.all([
       api<DashboardDaten>("/api/dashboard"),
       api<Termin[]>(`/api/termine?von=${heute}&bis=${morgen}`),
@@ -98,7 +98,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
         }
         aktionen={
           <button
-            onClick={() => navigate("termine", { tag: new Date().toISOString().slice(0, 10) })}
+            onClick={() => navigate("termine", { tag: heuteLokal() })}
             className="flex items-center gap-1 text-[12.5px] font-medium text-accent hover:underline"
           >
             Im Kalender öffnen <ArrowUpRight size={13} />

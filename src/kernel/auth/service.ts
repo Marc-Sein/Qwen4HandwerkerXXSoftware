@@ -97,11 +97,11 @@ export async function loginOhnePasswort(
   const zeile =
     name.length > 0
       ? await db.one<{ id: number; name: string; rolle: Rolle; aktiv: number }>(
-          `SELECT id, name, rolle, aktiv FROM benutzer WHERE name = ${placeholders(db.dialect, 1)} AND aktiv = 1`,
+          `SELECT id, name, rolle, aktiv FROM benutzer WHERE LOWER(name) = LOWER(${placeholders(db.dialect, 1)}) AND aktiv = 1`,
           [name],
         )
       : await db.one<{ id: number; name: string; rolle: Rolle; aktiv: number }>(
-          `SELECT id, name, rolle, aktiv FROM benutzer WHERE aktiv = 1 ORDER BY id LIMIT 1`,
+          `SELECT id, name, rolle, aktiv FROM benutzer WHERE aktiv = 1 AND rolle = 'ADMIN' ORDER BY id LIMIT 1`,
         );
   if (!zeile) return null;
   const token = randomBytes(32).toString("hex");

@@ -107,6 +107,9 @@ async function ladeKandidaten(db: Db, mahnfristTage: number): Promise<Kandidat[]
   const heute = heuteIso();
   const ergebnis: Kandidat[] = [];
   for (const zeile of zeilen) {
+    // Nur bei echtem offenen Betrag mahnen (Cent-Toleranz) — sonst mahnt
+    // eine bereits abgegoltene Rechnung weiter.
+    if (!(zeile.offener_betrag > 0.005)) continue;
     const stufe = zeile.mahnstufe + 1;
     if (stufe > MAX_STUFE) continue;
     const existing = byRechnung.get(zeile.id) ?? [];

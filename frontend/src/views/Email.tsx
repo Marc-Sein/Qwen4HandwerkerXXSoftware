@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { datum } from "../format";
-import { Button, Dialog, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
+import { Button, Dialog, BestaetigungsDialog, Skeleton, StatusPill, cx, eingabeKlasse, useToast, Feld } from "../ui";
 import type { AnsichtProps } from "./types";
 
 interface MailZeile {
@@ -63,6 +63,7 @@ export default function EmailView(_props: AnsichtProps) {
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
   const [editSendung, setEditSendung] = useState<Sendung | null>(null);
   const [sendeId, setSendeId] = useState<number | null>(null);
+  const [purgeAnfrage, setPurgeAnfrage] = useState<{ wert: string; titel: string } | null>(null);
   // Sendungen-Block ist aufklappbar (Nutzer-Wunsch 29.12.2026): zugeklappt
   // spart Platz, aufgeklappt zeigt Entwuerfe/Sendungen mit Versand.
   const [sendungenOffen, setSendungenOffen] = useState(false);
@@ -127,10 +128,16 @@ export default function EmailView(_props: AnsichtProps) {
   /** Purge: komplette Kategorie loeschen — Knopf in JEDEM Block
    *  (einheitlich, Nutzer-Wunsch 29.12.2026). */
   const purgeKategorie = async (wert: string, titel: string) => {
-    if (!window.confirm(`${titel} wirklich komplett loeschen?`)) return;
+    // App-Modal statt window.confirm (Browser kann es unterdrücken).
+    setPurgeAnfrage({ wert, titel });
+  };
+  const purgeBestatigen = async () => {
+    const anfrage = purgeAnfrage;
+    setPurgeAnfrage(null);
+    if (!anfrage) return;
     try {
-      const r = await api<{ geloescht: number }>(`/api/email?kategorie=${wert}`, "DELETE");
-      toast(`${titel} geleert: ${r.geloescht} Mails geloescht.`);
+      const r = await api<{ geloescht: number }>(`/api/email?kategorie=${anfrage.wert}`, "DELETE");
+      toast(`${anfrage.titel} geleert: ${r.geloescht} Mails geloescht.`);
       neuLaden();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Purge fehlgeschlagen.", true);
@@ -359,6 +366,16 @@ export default function EmailView(_props: AnsichtProps) {
           onGespeichert={neuLaden}
         />
       )}
+
+      <BestaetigungsDialog
+        offen={!!purgeAnfrage}
+        titel="Kategorie leeren?"
+        text={purgeAnfrage ? `„${purgeAnfrage.titel}" wirklich komplett löschen?` : ""}
+        bestaetigenLabel="Komplett löschen"
+        gefahr
+        onBestaetige={purgeBestatigen}
+        onAbbrechen={() => setPurgeAnfrage(null)}
+      />
     </div>
   );
 }

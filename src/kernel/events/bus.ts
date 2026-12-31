@@ -59,20 +59,27 @@ export class EventBus {
        LIMIT ${limit}`,
     );
     for (const eintrag of offen) {
-      const handlers = this.handlers.get(eintrag.event_typ) ?? [];
-      let payload: unknown;
+      // Pro Event isolieren: ein werfender Handler darf weder die Schleife
+      // abbrechen noch Folge-Events blockieren. Fehlerhafte Einträge bleiben
+      // unmarkiert (Retry im nächsten Lauf), der Rest wird verarbeitet.
       try {
-        payload = JSON.parse(eintrag.payload);
-      } catch {
-        payload = null;
+        const handlers = this.handlers.get(eintrag.event_typ) ?? [];
+        let payload: unknown;
+        try {
+          payload = JSON.parse(eintrag.payload);
+        } catch {
+          payload = null;
+        }
+        for (const handler of handlers) {
+          await handler(payload);
+        }
+        await db.run(
+          `UPDATE outbox SET verarbeitet_am = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+          [nowIso(), eintrag.id],
+        );
+      } catch (err) {
+        console.error("[event-dispatch]", eintrag.id, eintrag.event_typ, err);
       }
-      for (const handler of handlers) {
-        await handler(payload);
-      }
-      await db.run(
-        `UPDATE outbox SET verarbeitet_am = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
-        [nowIso(), eintrag.id],
-      );
     }
     return offen.length;
   }

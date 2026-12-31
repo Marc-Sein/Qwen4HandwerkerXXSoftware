@@ -39,7 +39,11 @@ export async function api<T>(pfad: string, methode = "GET", body?: unknown): Pro
     throw new ApiError(meldung);
   }
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError(`Server-Antwort nicht lesbar (HTTP ${res.status}).`);
+  }
 }
 
 /**
@@ -47,7 +51,16 @@ export async function api<T>(pfad: string, methode = "GET", body?: unknown): Pro
  * fuer E-Mail-Anhaenge (der Versand-Endpoint nimmt `anhaenge:[{dateiname,base64}]`).
  */
 export async function ladeBase64(pfad: string): Promise<string> {
-  const res = await fetch(pfad, { credentials: "same-origin" });
+  let res: Response;
+  try {
+    res = await fetch(pfad, { credentials: "same-origin" });
+  } catch {
+    throw new ApiError("Server nicht erreichbar — bitte Verbindung prüfen.");
+  }
+  if (res.status === 401) {
+    sitzungVerlorenHandler?.();
+    throw new ApiError("Nicht angemeldet");
+  }
   if (!res.ok) throw new ApiError(`Dokument nicht ladbar (HTTP ${res.status}).`);
   const buf = new Uint8Array(await res.arrayBuffer());
   let bin = "";

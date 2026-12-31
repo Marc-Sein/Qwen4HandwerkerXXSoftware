@@ -30,7 +30,11 @@ export function createSqliteDb(file: string): Db {
   }
 
   // Verschränkte Transaktionen über SAVEPOINTs absichern.
+  // Parallele äußere Transaktionen serialisieren (Mutex-Kette): sonst
+  // releasen/rollen sich zwei Transaktionen auf derselben Connection
+  // gegenseitig die falschen Savepoints weg.
   let depth = 0;
+  let mutexKette: Promise<void> = Promise.resolve();
 
   const api: Db = {
     dialect: "sqlite",
@@ -49,28 +53,50 @@ export function createSqliteDb(file: string): Db {
     },
 
     async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
-      if (depth === 0) {
-        // BEGIN IMMEDIATE: schreibt die Nummernvergabe (Zeilen-Sperre-Äquivalent)
-        db.exec("BEGIN IMMEDIATE");
-      } else {
+      if (depth > 0) {
+        // Verschachtelt: Savepoint auf derselben Connection, kein Mutex nötig.
         db.exec(`SAVEPOINT sp${depth}`);
-      }
-      depth += 1;
-      try {
-        const result = await fn(api);
-        depth -= 1;
-        if (depth === 0) db.exec("COMMIT");
-        else db.exec(`RELEASE sp${depth}`);
-        return result;
-      } catch (err) {
-        depth -= 1;
+        depth += 1;
         try {
-          if (depth === 0) db.exec("ROLLBACK");
-          else db.exec(`ROLLBACK TO sp${depth}`);
-        } catch {
-          /* schon zurückgerollt */
+          const result = await fn(api);
+          depth -= 1;
+          db.exec(`RELEASE sp${depth}`);
+          return result;
+        } catch (err) {
+          depth -= 1;
+          try {
+            db.exec(`ROLLBACK TO sp${depth}`);
+          } catch {
+            /* schon zurückgerollt */
+          }
+          throw err;
         }
-        throw err;
+      }
+      // Äußere Transaktion: auf die Mutex-Kette warten, dann BEGIN IMMEDIATE.
+      let freigeben!: () => void;
+      const wartend = new Promise<void>((resolve) => { freigeben = resolve; });
+      const vorher = mutexKette;
+      mutexKette = vorher.then(() => wartend);
+      await vorher;
+      try {
+        db.exec("BEGIN IMMEDIATE");
+        depth += 1;
+        try {
+          const result = await fn(api);
+          depth -= 1;
+          db.exec("COMMIT");
+          return result;
+        } catch (err) {
+          depth -= 1;
+          try {
+            db.exec("ROLLBACK");
+          } catch {
+            /* schon zurückgerollt */
+          }
+          throw err;
+        }
+      } finally {
+        freigeben();
       }
     },
 

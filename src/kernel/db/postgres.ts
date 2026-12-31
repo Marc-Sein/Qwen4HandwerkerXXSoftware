@@ -13,6 +13,7 @@ export async function createPostgresDb(url: string): Promise<Db> {
   const probe = await pool.connect();
   probe.release();
 
+  let savepointZaehler = 0;
   const txDbFrom = (client: pg.PoolClient): Db => ({
     dialect: "postgres",
     async all<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
@@ -27,14 +28,16 @@ export async function createPostgresDb(url: string): Promise<Db> {
       await client.query(sql, normalizeParams(params) as never[]);
     },
     async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
-      // Verschachtelt => SAVEPOINT
-      await client.query("SAVEPOINT nested");
+      // Verschachtelt => SAVEPOINT mit eindeutigem Namen pro Ebene
+      // (sonst ersetzt ein zweites Nesting das erste und Rollback geht verloren).
+      const name = `sp${++savepointZaehler}`;
+      await client.query(`SAVEPOINT ${name}`);
       try {
         const result = await fn(txDbFrom(client));
-        await client.query("RELEASE SAVEPOINT nested");
+        await client.query(`RELEASE SAVEPOINT ${name}`);
         return result;
       } catch (err) {
-        await client.query("ROLLBACK TO SAVEPOINT nested");
+        await client.query(`ROLLBACK TO SAVEPOINT ${name}`);
         throw err;
       }
     },

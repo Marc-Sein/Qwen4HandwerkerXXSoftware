@@ -42,7 +42,11 @@ export async function naechsteNummer(
     `SELECT letzte_nummer FROM nummern_kontingent WHERE jahr = ${placeholders(tx.dialect, 1)}${lockSuffix}`,
     [jahr],
   );
-  const naechste = (zeile?.letzte_nummer ?? 0) + 1;
+  if (!zeile) {
+    // Zeile nach sichereZeile() fehlt => Datenfehler, kein stilles 1.
+    throw new Error(`Nummern-Kontingent für Jahr ${jahr} fehlt — Transaktion rollt zurück.`);
+  }
+  const naechste = zeile.letzte_nummer + 1;
   await tx.run(
     `UPDATE nummern_kontingent SET letzte_nummer = ${placeholderAt(tx.dialect, 1)} WHERE jahr = ${placeholderAt(tx.dialect, 2)}`,
     [naechste, jahr],

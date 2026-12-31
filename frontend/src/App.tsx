@@ -756,8 +756,8 @@ function GlobaleSuche({ offen, onSchliessen }: { offen: boolean; onSchliessen: (
     (async () => {
       try {
         const heute = new Date();
-        const von = new Date(heute.getTime() - 90 * 86400000).toISOString().slice(0, 10);
-        const bis = new Date(heute.getTime() + 365 * 86400000).toISOString().slice(0, 10);
+        const vonD = new Date(heute.getTime() - 90 * 86400000); const von = `${vonD.getFullYear()}-${String(vonD.getMonth() + 1).padStart(2, "0")}-${String(vonD.getDate()).padStart(2, "0")}`;
+        const bisD = new Date(heute.getTime() + 365 * 86400000); const bis = `${bisD.getFullYear()}-${String(bisD.getMonth() + 1).padStart(2, "0")}-${String(bisD.getDate()).padStart(2, "0")}`;
         const [kunden, rechnungen, termine, artikeln] = await Promise.all([
           api<Array<Record<string, string | number>>>("/api/kunden"),
           api<Array<Record<string, unknown>>>("/api/rechnungen"),

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bold, Check, Italic, List, Package, Trash2, Underline, Wrench, X } from "lucide-react";
 import { api, ladeBase64 } from "../api";
-import { datum, money } from "../format";
+import { datum, money, parseDeutschZahl, heuteLokal, tagSchluessel } from "../format";
 import { navigate } from "../router";
 import {
   BestaetigungsDialog,
@@ -306,11 +306,11 @@ function RechnungsEditor({
       setSchreibbar(true);
       setDokumentStatus("ENTWURF");
       setUmgewandeltIn(null);
-      const heute = new Date().toISOString().slice(0, 10);
-      const spaeter = new Date(`${heute}T00:00:00Z`);
-      spaeter.setUTCDate(spaeter.getUTCDate() + 14);
+      const heute = heuteLokal();
+      const spaeter = new Date(heute + "T00:00:00");
+      spaeter.setDate(spaeter.getDate() + 14);
       setDatum(heute);
-      setFaellig(spaeter.toISOString().slice(0, 10));
+      setFaellig(tagSchluessel(spaeter));
       setLeistung("");
       setBriefHtml("");
       setBetreff("");
@@ -407,8 +407,8 @@ function RechnungsEditor({
         .filter((p) => p.beschreibung.trim().length > 0)
         .map((p) => ({
           beschreibung: p.beschreibung.trim(),
-          menge: Number(p.menge),
-          einzelpreis: Number(p.einzelpreis),
+          menge: parseDeutschZahl(p.menge),
+          einzelpreis: parseDeutschZahl(p.einzelpreis),
           ustSatz: Number(p.ustSatz),
           posArt: p.posArt,
         }));
@@ -543,8 +543,8 @@ function RechnungsEditor({
           .filter((p) => p.beschreibung.trim().length > 0)
           .map((p) => ({
             beschreibung: p.beschreibung.trim(),
-            menge: Number(p.menge),
-            einzelpreis: Number(p.einzelpreis),
+            menge: parseDeutschZahl(p.menge),
+            einzelpreis: parseDeutschZahl(p.einzelpreis),
             ustSatz: Number(p.ustSatz),
           }));
         if (pos.length === 0) throw new Error("Teil-Gutschrift braucht mindestens eine Position.");
@@ -866,7 +866,7 @@ function RechnungsEditor({
                     }
                     disabled={!schreibbar}
                     onChange={(e) => {
-                      const brut = Number(e.target.value.replace(",", "."));
+                      const brut = parseDeutschZahl(e.target.value);
                       const faktor = 1 + Number(p.ustSatz || 0) / 100;
                       setzen(
                         i,

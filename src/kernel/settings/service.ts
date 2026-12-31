@@ -47,13 +47,18 @@ export async function holeFirmendaten(db: Db): Promise<Firmendaten> {
     "SELECT name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref, kleinunternehmer FROM firmendaten WHERE id = 1",
   );
   if (zeile) return { ...zeile, kleinunternehmer: zeile.kleinunternehmer === 1 };
-  // Erste Anlage: Zeile mit Defaults anlegen
+  // Erste Anlage: Zeile mit Defaults anlegen — race-sicher (paralleler
+  // erster Zugriff landet auf ON CONFLICT DO NOTHING, danach erneut lesen).
   await db.run(
     `INSERT INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref, kleinunternehmer)
-     VALUES (${placeholders(db.dialect, 13)})`,
+     VALUES (${placeholders(db.dialect, 13)})
+     ON CONFLICT (id) DO NOTHING`,
     [1, "", "", "", "", "", "", "", "", "", "", "", 0],
   );
-  return { ...FIRMENDATEN_LEER };
+  const neu = await db.one<FirmendatenZeile>(
+    "SELECT name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref, kleinunternehmer FROM firmendaten WHERE id = 1",
+  );
+  return neu ? { ...neu, kleinunternehmer: neu.kleinunternehmer === 1 } : { ...FIRMENDATEN_LEER };
 }
 
 export async function speichereFirmendaten(db: Db, daten: Firmendaten): Promise<Firmendaten> {
@@ -209,9 +214,12 @@ export async function speichereEinstellungenBulk(
   db: Db,
   werte: Readonly<Record<string, string>>,
 ): Promise<void> {
-  for (const [schluessel, wert] of Object.entries(werte)) {
-    await speichereEinstellung(db, schluessel, String(wert).slice(0, 2000));
-  }
+  // Transaktional: ein Fehler darf keinen halben Bulk-Stand hinterlassen.
+  await db.transaction(async (tx) => {
+    for (const [schluessel, wert] of Object.entries(werte)) {
+      await speichereEinstellung(tx, schluessel, String(wert).slice(0, 2000));
+    }
+  });
 }
 
 /**

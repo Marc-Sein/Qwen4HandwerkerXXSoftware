@@ -157,11 +157,15 @@ function berechneSummen(
   let netto = 0;
   let ust = 0;
   for (const p of positionen) {
-    const zeilenNetto = p.menge * p.einzelpreis;
+    // Pro Zeile runden (wie auf dem Beleg gedruckt), damit Zeilensummen
+    // und Gesamtsumme cent-genau übereinstimmen.
+    const zeilenNetto = rund2(p.menge * p.einzelpreis);
     netto += zeilenNetto;
-    ust += zeilenNetto * (p.ustSatz / 100);
+    ust += rund2(zeilenNetto * (p.ustSatz / 100));
   }
-  return { netto: rund2(netto), ust: rund2(ust), brutto: rund2(netto + ust) };
+  const nettoGerundet = rund2(netto);
+  const ustGerundet = rund2(ust);
+  return { netto: nettoGerundet, ust: ustGerundet, brutto: rund2(nettoGerundet + ustGerundet) };
 }
 
 function heuteIso(): string {

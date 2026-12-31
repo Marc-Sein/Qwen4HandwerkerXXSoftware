@@ -92,34 +92,37 @@ export function schaffeDemoVerwaltung(opts: {
    */
   async function syncKonsistenz(db: Db): Promise<void> {
     const real = opts.realDb;
+    // Upserts (nicht INSERT OR IGNORE): geänderte Passwörter/Einstellungen
+    // müssen in die Demo-DB durchfließen. Demo-DB ist immer SQLite.
     const benutzer = await real.all<Record<string, unknown>>("SELECT * FROM benutzer");
     for (const b of benutzer) {
       await db.run(
-        "INSERT OR IGNORE INTO benutzer (id, name, passwort_hash, rolle, aktiv, erstellt_am) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO benutzer (id, name, passwort_hash, rolle, aktiv, erstellt_am) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, passwort_hash = excluded.passwort_hash, rolle = excluded.rolle, aktiv = excluded.aktiv, erstellt_am = excluded.erstellt_am",
         [b.id, b.name, b.passwort_hash, b.rolle, b.aktiv, b.erstellt_am],
       );
     }
     const sitzungen = await real.all<Record<string, unknown>>("SELECT * FROM sitzung");
     for (const s of sitzungen) {
       await db.run(
-        "INSERT OR IGNORE INTO sitzung (token, benutzer_id, erstellt_am, laeuft_ab, ultimo_zugriff_am) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO sitzung (token, benutzer_id, erstellt_am, laeuft_ab, ultimo_zugriff_am) VALUES (?, ?, ?, ?, ?) ON CONFLICT (token) DO UPDATE SET benutzer_id = excluded.benutzer_id, erstellt_am = excluded.erstellt_am, laeuft_ab = excluded.laeuft_ab, ultimo_zugriff_am = excluded.ultimo_zugriff_am",
         [s.token, s.benutzer_id, s.erstellt_am, s.laeuft_ab, s.ultimo_zugriff_am],
       );
     }
     const firma = await real.one<Record<string, unknown>>("SELECT * FROM firmendaten WHERE id = 1");
     if (firma) {
       await db.run(
-        "INSERT OR IGNORE INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO firmendaten (id, name, strasse, plz, ort, telefon, email, steuer_nr, ust_id, bank, briefkopf_text, logo_ref, kleinunternehmer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, strasse = excluded.strasse, plz = excluded.plz, ort = excluded.ort, telefon = excluded.telefon, email = excluded.email, steuer_nr = excluded.steuer_nr, ust_id = excluded.ust_id, bank = excluded.bank, briefkopf_text = excluded.briefkopf_text, logo_ref = excluded.logo_ref, kleinunternehmer = excluded.kleinunternehmer",
         [
           firma.id, firma.name, firma.strasse, firma.plz, firma.ort, firma.telefon,
           firma.email, firma.steuer_nr, firma.ust_id, firma.bank, firma.briefkopf_text, firma.logo_ref,
+          firma.kleinunternehmer ?? 0,
         ],
       );
     }
     const einstellungen = await real.all<Record<string, unknown>>("SELECT * FROM einstellung");
     for (const e of einstellungen) {
       await db.run(
-        "INSERT OR IGNORE INTO einstellung (schluessel, wert, geaendert_am) VALUES (?, ?, ?)",
+        "INSERT INTO einstellung (schluessel, wert, geaendert_am) VALUES (?, ?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert_am = excluded.geaendert_am",
         [e.schluessel, e.wert, e.geaendert_am],
       );
     }
@@ -166,8 +169,10 @@ export function schaffeDemoVerwaltung(opts: {
   async function stelleAufKontoUmImpl(name: string): Promise<DemoStatus> {
     const istDemo = name.trim().toLowerCase() === DEMO_NAME;
     const aktiv = opts.holeZiel() !== opts.realDb;
-    if (istDemo && !aktiv) return wechselZuDmo();
-    if (!istDemo && aktiv) {
+    // Auch bei schon aktiver Demo-DB immer neu synchronisieren (Änderungen
+    // in der echten DB müssen durchfließen).
+    if (istDemo) return wechselZuDmo();
+    if (aktiv) {
       opts.wechsle(opts.realDb);
       return { aktiv: false };
     }

@@ -308,19 +308,47 @@ export function Dialog({
   children: ReactNode;
   breite?: string;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titelId = useRef(`dialog-${Math.random().toString(36).slice(2, 9)}`).current;
   useEffect(() => {
     if (!offen) return;
+    const vorher = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const fokusierbar = panel?.querySelector<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    );
+    (fokusierbar ?? panel)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onSchliessen();
+      if (e.key === "Tab" && panel) {
+        const liste = [...panel.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        )].filter((el) => !el.hasAttribute("disabled"));
+        if (liste.length === 0) return;
+        const erstes = liste[0];
+        const letztes = liste[liste.length - 1];
+        if (e.shiftKey && document.activeElement === erstes) {
+          e.preventDefault();
+          letztes.focus();
+        } else if (!e.shiftKey && document.activeElement === letztes) {
+          e.preventDefault();
+          erstes.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      vorher?.focus?.();
+    };
   }, [offen, onSchliessen]);
   if (!offen) return null;
   return (
-    <div className="fade-ein fixed inset-0 z-50 flex items-end sm:items-center justify-center kein-druck" role="dialog" aria-modal="true">
+    <div className="fade-ein fixed inset-0 z-50 flex items-end sm:items-center justify-center kein-druck" role="dialog" aria-modal="true" aria-labelledby={titelId}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onSchliessen} aria-hidden />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={cx(
           "sheet-ein vibrant relative w-full max-h-[88vh] overflow-auto rounded-t-3xl sm:rounded-3xl bg-surface/85 border border-white/10 shadow-pop p-5",
           breite,
@@ -328,7 +356,7 @@ export function Dialog({
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden />
         <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 className="text-[16px] font-semibold tracking-tight">{titel}</h2>
+          <h2 id={titelId} className="text-[16px] font-semibold tracking-tight">{titel}</h2>
           <IconButton label="Schließen" icon={X} onClick={onSchliessen} />
         </div>
         {children}

@@ -217,7 +217,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
   /** Akte an den Mahnungsanwalt schicken (E-Mail mit Falldaten + Mahnhistorie). */
   const fallAnAnwalt = async (rechnungId: number, mahnungId: number) => {
     if (!mahnanwaltEmail) {
-      throw new Error("Keine Mahanwalt-E-Mail konfiguriert (Einstellungen → Mahnwesen).");
+      throw new Error("Keine Mahnanwalt-E-Mail konfiguriert (Einstellungen → Mahnwesen).");
     }
     const detail = await api<Record<string, Record<string, unknown>>>(`/api/rechnungen/${rechnungId}`);
     const kunde = (detail.kunde ?? {}) as Record<string, unknown>;

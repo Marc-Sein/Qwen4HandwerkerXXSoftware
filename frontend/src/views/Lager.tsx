@@ -20,7 +20,7 @@ import {
   Save,
 } from "lucide-react";
 import { api } from "../api";
-import { datum, money, zeit } from "../format";
+import { datum, money, zeit, parseDeutschZahl } from "../format";
 import {
   Button,
   Dialog,
@@ -73,7 +73,7 @@ const BEWEGUNG_TITEL: Record<Bewegung["typ"], string> = {
 
 /** Eingabefeld ("40", "40,5") -> Zahl; leer/ungueltig -> 0. */
 function zahl(wert: string): number {
-  const n = Number(wert.trim().replace(",", "."));
+  const n = parseDeutschZahl(wert);
   return Number.isFinite(n) ? n : 0;
 }
 

@@ -84,11 +84,12 @@ export async function fuehreToolAus(
       if (!Number.isInteger(kundeId) || kundeId <= 0 || !titel || !beginn || !ende) {
         throw new Error("terminAnlegen: kundeId, titel, beginn und ende erforderlich");
       }
-      // Gleiches Datum-Format wie der Kalender-Endpoint (ISO_DATUM-Regex).
-      if (!ISO_DATUM.test(beginn) || !ISO_DATUM.test(ende)) {
+      // Gleiches Datum-Format wie der Kalender-Endpoint (ISO_DATUM-Regex)
+      // plus echte Datum-Prüfung (2026-13-99 wäre sonst gültig).
+      if (!ISO_DATUM.test(beginn) || !ISO_DATUM.test(ende) || Number.isNaN(Date.parse(beginn)) || Number.isNaN(Date.parse(ende))) {
         throw new Error("terminAnlegen: beginn und ende muessen ISO-Datum sein (z. B. 2026-12-23T14:00)");
       }
-      if (ende <= beginn) {
+      if (Date.parse(ende) <= Date.parse(beginn)) {
         throw new Error("terminAnlegen: ende muss nach beginn liegen");
       }
       const kunde = await db.one<{ id: number; vorname: string; nachname: string }>(
@@ -161,10 +162,16 @@ export async function fuehreToolAus(
     case "zahlungZuordnen": {
       const zahlungId = Number(parameter.zahlungId);
       const rechnungId = Number(parameter.rechnungId);
-      const betrag = Number(parameter.betrag);
-      if (!Number.isInteger(zahlungId) || !Number.isInteger(rechnungId) || !Number.isFinite(betrag)) {
-        throw new Error("zahlungZuordnen: zahlungId, rechnungId und betrag erforderlich");
+      const betragRoh = Number(parameter.betrag);
+      if (!Number.isInteger(zahlungId) || !Number.isInteger(rechnungId) || !Number.isFinite(betragRoh) || betragRoh <= 0) {
+        throw new Error("zahlungZuordnen: zahlungId, rechnungId und betrag (> 0) erforderlich");
       }
+      const betrag = Math.round(betragRoh * 100) / 100;
+      const bereits = await db.one<{ id: number }>(
+        `SELECT id FROM zahlung_zuordnung WHERE zahlung_id = ${placeholderAt(db.dialect, 1)} AND rechnung_id = ${placeholderAt(db.dialect, 2)}`,
+        [zahlungId, rechnungId],
+      );
+      if (bereits) throw new Error(`Zahlung ${zahlungId} ist bereits für Rechnung ${rechnungId} zugeordnet`);
       const zahlung = await db.one<{ id: number }>(
         `SELECT id FROM zahlung WHERE id = ${placeholders(db.dialect, 1)}`,
         [zahlungId],

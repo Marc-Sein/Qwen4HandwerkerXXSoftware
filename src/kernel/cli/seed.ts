@@ -2,23 +2,11 @@
  * CLI: ersten Benutzer (Admin) anlegen — idempotent-namebasiert.
  *   npm run seed -- --name admin --pass GEHEIMNIS [--rolle ADMIN|NUR_LESEN]
  * Oder über Umgebungsvariablen ADMIN_NAME / ADMIN_PASS.
+ * Existiert der Benutzer schon, wird nichts doppelt angelegt.
  */
 import { createDb } from "../db/index.js";
 import { runMigrations } from "../db/migrate.js";
-import * as kernel0001 from "../migrations/0001_kernel.js";
-import * as kernel0002 from "../migrations/0002_kernel_firmendaten_kleinunternehmer.js";
-import { kundenModul } from "../../modules/kunden/index.js";
-import { kalenderModul } from "../../modules/kalender/index.js";
-import { rechnungModul } from "../../modules/rechnung/index.js";
-import { buchungModul } from "../../modules/buchhaltung/index.js";
-import { mahnwesenModul } from "../../modules/mahnwesen/index.js";
-import { exportModul } from "../../modules/export/index.js";
-import { druckModul } from "../../modules/druck/index.js";
-import { kiModul } from "../../modules/ki/index.js";
-import { emailModul } from "../../modules/email/index.js";
-import { dashboardModul } from "../../modules/dashboard/index.js";
-import { kasseModul } from "../../modules/kasse/index.js";
-import { lagerModul } from "../../modules/lager/index.js";
+import { alleMigrationen } from "../modules/liste.js";
 import { legeBenutzerAn, type Rolle } from "../auth/service.js";
 import { logAudit } from "../audit/audit.js";
 
@@ -48,30 +36,23 @@ const db = await createDb({
   sqlitePath: process.env.SQLITE_PATH,
 });
 
-await runMigrations(db, [
-  { name: kernel0001.name, sql: kernel0001.sql },
-  { name: kernel0002.name, sql: kernel0002.sql },
-  ...kundenModul.migrationen,
-  ...kalenderModul.migrationen,
-  ...rechnungModul.migrationen,
-  ...buchungModul.migrationen,
-  ...mahnwesenModul.migrationen,
-  ...exportModul.migrationen,
-  ...druckModul.migrationen,
-  ...kiModul.migrationen,
-  ...emailModul.migrationen,
-  ...dashboardModul.migrationen,
-  ...kasseModul.migrationen,
-  ...lagerModul.migrationen,
-]);
+await runMigrations(db, alleMigrationen());
 
-const user = await legeBenutzerAn(db, { name, passwort, rolle });
-await logAudit(db, {
-  benutzer: "SYSTEM",
-  aktion: "BENUTZER_ANGELEGT",
-  objekt: `benutzer:${user.id}`,
-  detail: { rolle },
-});
-console.log(`Benutzer "${user.name}" (Rolle ${user.rolle}) ist bereit.`);
+const vorhanden = await db.one<{ id: number }>(
+  "SELECT id FROM benutzer WHERE LOWER(name) = LOWER(?)",
+  [name],
+);
+if (vorhanden) {
+  console.log(`Benutzer "${name}" existiert bereits — Seed übersprungen.`);
+} else {
+  const user = await legeBenutzerAn(db, { name, passwort, rolle });
+  await logAudit(db, {
+    benutzer: "SYSTEM",
+    aktion: "BENUTZER_ANGELEGT",
+    objekt: `benutzer:${user.id}`,
+    detail: { rolle },
+  });
+  console.log(`Benutzer "${user.name}" (Rolle ${user.rolle}) ist bereit.`);
+}
 
 await db.close();

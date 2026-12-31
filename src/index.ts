@@ -7,49 +7,15 @@ import { createDb } from "./kernel/db/index.js";
 import { schaffWechselDb } from "./kernel/db/wechsel.js";
 import { schaffeDemoVerwaltung } from "./kernel/demo/service.js";
 import { runMigrations } from "./kernel/db/migrate.js";
-import * as kernel0001 from "./kernel/migrations/0001_kernel.js";
-import * as kernel0002 from "./kernel/migrations/0002_kernel_firmendaten_kleinunternehmer.js";
-import * as kernel0003 from "./kernel/migrations/0003_plz_verzeichnis.js";
-import { kundenModul } from "./modules/kunden/index.js";
-import { kalenderModul } from "./modules/kalender/index.js";
-import { rechnungModul } from "./modules/rechnung/index.js";
-import { buchungModul } from "./modules/buchhaltung/index.js";
-import { mahnwesenModul, pruefeMahnfaellig } from "./modules/mahnwesen/index.js";
-import { exportModul } from "./modules/export/index.js";
-import { druckModul } from "./modules/druck/index.js";
-import { kiModul } from "./modules/ki/index.js";
-import { emailModul } from "./modules/email/index.js";
-import { dashboardModul } from "./modules/dashboard/index.js";
-import { kassenbuchModul } from "./modules/kassenbuch/index.js";
-import { kasseModul } from "./modules/kasse/index.js";
-import { lagerModul } from "./modules/lager/index.js";
-import { notizenModul } from "./modules/notizen/index.js";
-import { kontakteModul } from "./modules/kontakte/index.js";
+import { MODULE_LISTE, alleMigrationen } from "./kernel/modules/liste.js";
+import { pruefeMahnfaellig } from "./modules/mahnwesen/index.js";
 import { buildServer } from "./kernel/server.js";
 import { startEventLoop } from "./kernel/events/bus.js";
 import { legeBenutzerAn } from "./kernel/auth/service.js";
 import { logAudit } from "./kernel/audit/audit.js";
 import { holeEinstellung, seedAusUmgebung } from "./kernel/settings/service.js";
-import type { HandwerkerModul } from "./kernel/modules/modul.js";
-
-// Mahnwesen vor dem Dashboard: seine Migration ergaenzt das rechnung-Schema.
-const moduleListe: readonly HandwerkerModul[] = [
-  kundenModul,
-  kalenderModul,
-  rechnungModul,
-  buchungModul,
-  mahnwesenModul,
-  exportModul,
-  druckModul,
-  kiModul,
-  emailModul,
-  dashboardModul,
-  kassenbuchModul,
-  kasseModul,
-  lagerModul,
-  notizenModul,
-  kontakteModul,
-];
+// Zentrale Liste (kernel/modules/liste.ts) — Mahnwesen vor Dashboard.
+const moduleListe = MODULE_LISTE;
 
 export async function main(): Promise<void> {
   const realDb = await createDb({
@@ -57,12 +23,7 @@ export async function main(): Promise<void> {
     sqlitePath: process.env.SQLITE_PATH,
   });
 
-  const migrationen = [
-    { name: kernel0001.name, sql: kernel0001.sql },
-    { name: kernel0002.name, sql: kernel0002.sql },
-    { name: kernel0003.name, sql: kernel0003.sql },
-    ...moduleListe.flatMap((m) => m.migrationen.map((mig) => ({ ...mig }))),
-  ];
+  const migrationen = alleMigrationen();
   const angewendet = await runMigrations(realDb, migrationen);
   if (angewendet.length > 0) {
     console.log(`Migrationen angewendet: ${angewendet.join(", ")}`);

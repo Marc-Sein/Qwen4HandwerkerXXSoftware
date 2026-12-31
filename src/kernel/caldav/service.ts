@@ -170,7 +170,9 @@ export function calDavClient(cfg: CalDavConfig): KalenderClient {
       headers: { authorization: auth, ...(headers ?? {}) },
       body,
     });
-    if (!res.ok && methode !== "PROPFIND") {
+    if (!res.ok) {
+      // Alle Fehler werfen — ein leerer Kalender ([]) würde sonst als
+      // „alle Termine gelöscht" missinterpretiert werden.
       throw new Error(`CalDAV ${methode} ${url} => HTTP ${res.status}`);
     }
     return res;
@@ -199,7 +201,11 @@ export function calDavClient(cfg: CalDavConfig): KalenderClient {
           events.push(...parseVevents(xmlDecode(m[1] ?? "")));
         }
         return events;
-      } catch {
+      } catch (err) {
+        // Fallback nur bei „Methode nicht unterstützt" (405/501). Andere
+        // Fehler (Auth, 5xx) sind echte Fehler, kein leerer Kalender.
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/HTTP (405|501)\b/.test(msg)) throw err;
         const listing = await anfrage(sammlung, "PROPFIND", undefined, { depth: "1" });
         const xml = await listing.text();
         const hrefs = [...xml.matchAll(/<[\w:]*href[^>]*>([^<]+)<\/[\w:]*href>/gi)]
@@ -212,13 +218,11 @@ export function calDavClient(cfg: CalDavConfig): KalenderClient {
           const batch = icsHrefs.slice(start, start + parallel);
           const texte = await Promise.all(
             batch.map(async (href) => {
-              try {
-                const absolut = href.startsWith("http") ? href.trim() : new URL(href.trim(), sammlung).toString();
-                const datei = await anfrage(absolut, "GET");
-                return await datei.text();
-              } catch {
-                return "";
-              }
+              // Fehler nicht als "" schlucken: eine Teil-Liste würde als
+              // Löschungen interpretiert. Lieber Fehler werfen.
+              const absolut = href.startsWith("http") ? href.trim() : new URL(href.trim(), sammlung).toString();
+              const datei = await anfrage(absolut, "GET");
+              return await datei.text();
             }),
           );
           for (const t of texte) {

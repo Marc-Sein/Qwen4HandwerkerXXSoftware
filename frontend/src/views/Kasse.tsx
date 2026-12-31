@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ladeBase64 } from "../api";
-import { datum, money } from "../format";
+import { datum, money, parseDeutschZahl, heuteLokal, tagSchluessel } from "../format";
 import {
   Button,
   Dialog,
@@ -75,13 +75,7 @@ function leerZeilen(ustSatz = 19): Position[] {
  *  eintrage"). Optional mit Nachkommastellen-Anzeige (deutsches Komma) und
  *  Suffix wie € dahinter. */
 function zahlAusText(t: string): number | null {
-  const roh = t.replaceAll("€", "").trim();
-  if (roh === "") return null;
-  const normiert =
-    roh.includes(".") && roh.includes(",")
-      ? roh.replaceAll(".", "").replace(",", ".")
-      : roh.replace(",", ".");
-  const zahl = Number(normiert);
+  const zahl = parseDeutschZahl(t.replaceAll("€", ""));
   return Number.isNaN(zahl) ? null : zahl;
 }
 
@@ -590,7 +584,7 @@ export default function KasseView({ admin }: AnsichtProps) {
       }
       for (const a of ausgaben) {
         await api("/api/kassenbuch", "POST", {
-          buchungsdatum: new Date().toISOString().slice(0, 10),
+          buchungsdatum: heuteLokal(),
           betrag: -Math.abs(a.einzelpreis),
           zweck: a.bezeichnung,
         });
@@ -694,7 +688,7 @@ export default function KasseView({ admin }: AnsichtProps) {
     try {
       const [jahr, m] = monat.split("-").map(Number);
       const von = `${monat}-01`;
-      const bis = new Date(jahr, m, 0).toISOString().slice(0, 10); // letzter Tag des Monats
+      const bis = tagSchluessel(new Date(jahr, m, 0)); // letzter Tag des Monats
       const kassenbuchBase64 = await ladeBase64(`/api/kassenbuch/pdf?monat=${monat}`);
       const dsfinvBase64 = await ladeBase64(`/api/kasse/dsfinvk?von=${von}&bis=${bis}`);
       const betreff = `Kassenbuch ${monatLabel(monat)} inkl. DSFinV-K`;
@@ -739,7 +733,7 @@ export default function KasseView({ admin }: AnsichtProps) {
   function dsfinvMonatszeitraum(): { von: string; bis: string } {
     const jetzt = new Date();
     const von = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-01`;
-    const bis = jetzt.toISOString().slice(0, 10);
+    const bis = tagSchluessel(jetzt);
     return { von, bis };
   }
 

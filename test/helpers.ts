@@ -6,21 +6,7 @@
 import { createSqliteDb } from "../src/kernel/db/sqlite";
 import { createPostgresDb } from "../src/kernel/db/postgres";
 import { runMigrations } from "../src/kernel/db/migrate";
-import * as kernel0001 from "../src/kernel/migrations/0001_kernel";
-import * as kernel0002 from "../src/kernel/migrations/0002_kernel_firmendaten_kleinunternehmer";
-import { kundenModul } from "../src/modules/kunden/index";
-import { kalenderModul } from "../src/modules/kalender/index";
-import { rechnungModul } from "../src/modules/rechnung/index";
-import { buchungModul } from "../src/modules/buchhaltung/index";
-import { mahnwesenModul } from "../src/modules/mahnwesen/index";
-import { exportModul } from "../src/modules/export/index";
-import { druckModul } from "../src/modules/druck/index";
-import { kiModul } from "../src/modules/ki/index";
-import { emailModul } from "../src/modules/email/index";
-import { dashboardModul } from "../src/modules/dashboard/index";
-import { kassenbuchModul } from "../src/modules/kassenbuch/index";
-import { kasseModul } from "../src/modules/kasse/index";
-import { lagerModul } from "../src/modules/lager/index";
+import { MODULE_LISTE, alleMigrationen } from "../src/kernel/modules/liste";
 import { buildServer } from "../src/kernel/server";
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import type { FastifyInstance } from "fastify";
@@ -29,7 +15,7 @@ import type { Db } from "../src/kernel/db/driver";
 
 export const TEST_PASSWORT = "TestGeheimnis123!";
 
-export const TEST_MODULE = [kundenModul, kalenderModul, rechnungModul, buchungModul, mahnwesenModul, exportModul, druckModul, kiModul, emailModul, dashboardModul, kassenbuchModul, kasseModul, lagerModul] as const;
+export const TEST_MODULE = MODULE_LISTE;
 
 /**
  * PG-Compat-Wrapper: einige Tests hardcoden "?"-Placeholder (SQLite-Stil) in
@@ -53,11 +39,7 @@ function wrapPg(db: Db): Db {
 }
 
 export async function createTestDb(): Promise<Db> {
-  const migrationen = [
-    { name: kernel0001.name, sql: kernel0001.sql },
-    { name: kernel0002.name, sql: kernel0002.sql },
-    ...TEST_MODULE.flatMap((m) => m.migrationen),
-  ];
+  const migrationen = alleMigrationen();
   // PostgreSQL-Testpfad (produktionsnah): wenn TEST_DATABASE_URL gesetzt ist.
   const pgUrl = process.env.TEST_DATABASE_URL?.trim() ?? "";
   if (/^(postgres|postgresql):\/\//i.test(pgUrl)) {

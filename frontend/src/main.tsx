@@ -14,12 +14,11 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-// Global "erster Buchstabe gross": fuer ALLE Text-Eingaben im Frontend wird
-// der Anfangs-Buchstabe beim Tippen/Einfuegen automatisch gross geschrieben
-// (Nutzer-Wunsch 29.12.2026: Leute druecken nicht gerne Shift, das Design
-// soll very human sein). Capture-Phase, damit React den korrigierten Wert
-// ueber seinen Change-Handler mitbekommt.
-const TEXT_INPUT_TYPES = new Set(["text", "email", "search", "url", "tel"]);
+// "Erster Buchstabe gross" nur für echte Textfelder (Namen, Orte, Notizen):
+// NICHT für E-Mail/Suche/URL/Tel (Fall ist bedeutungsvoll) und NICHT für
+// Passwörter oder ß (ß -> "SS" wäre falsch). Capture-Phase, damit React
+// den korrigierten Wert über seinen Change-Handler mitbekommt.
+const TEXT_INPUT_TYPES = new Set(["text"]);
 document.addEventListener(
   "input",
   (ev) => {
@@ -30,6 +29,7 @@ document.addEventListener(
     // "das Anmeldefenster bitte nicht Grossbuchstaben force"; Passwort/Name
     // wie "demo" muessen exakt uebernommen werden).
     if (el.dataset && el.dataset.gross === "aus") return;
+    if (el instanceof HTMLInputElement && /passwort|secret|pass/i.test(el.name ?? "")) return;
     const istText =
       el instanceof HTMLTextAreaElement ||
       (el instanceof HTMLInputElement && TEXT_INPUT_TYPES.has(el.type));
@@ -37,7 +37,8 @@ document.addEventListener(
     const wert = el.value;
     if (!wert) return;
     const erster = wert[0];
-    if ((erster >= "a" && erster <= "z") || "äöüß".includes(erster)) {
+    // ß ausnehmen (toUpperCase -> "SS"), ä/ö/ü bleiben.
+    if ((erster >= "a" && erster <= "z") || "äöü".includes(erster)) {
       el.value = erster.toUpperCase() + wert.slice(1);
     }
   },

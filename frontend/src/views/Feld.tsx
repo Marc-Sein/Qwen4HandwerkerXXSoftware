@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MapPin, Navigation, Package, Play, Receipt, Square, Trash2 } from "lucide-react";
 import { api } from "../api";
-import { zeit } from "../format";
+import { zeit, parseDeutschZahl } from "../format";
 import { Button, Dialog, Feld, IconButton, Segmented, StatusPill, useToast, eingabeKlasse } from "../ui";
 import type { Termin } from "./types";
 
@@ -152,7 +152,7 @@ export function FeldSheet({
     try {
       const body: Record<string, unknown> = { art, text: text.trim() };
       if (art === "MATERIAL" && preis.trim().length > 0) {
-        const wert = Number(preis.replace(",", "."));
+        const wert = parseDeutschZahl(preis);
         if (Number.isFinite(wert) && wert > 0) body.preis = wert;
       }
       await api(`/api/termine/${termin.id}/notizen`, "POST", body);
