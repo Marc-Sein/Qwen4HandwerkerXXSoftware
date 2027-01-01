@@ -90,7 +90,7 @@ export function MonatAnsicht({
                       e.stopPropagation();
                       aufTerminKlick(t);
                     }}
-                    title={`${t.titel} — anklicken zum Bearbeiten`}
+                    title={`${zeit(t.beginn)} ${t.titel} — anklicken zum Bearbeiten`}
                     className={cx(
                       "flex cursor-pointer items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-1.5 text-2xs",
                       t.farbe === "GRUEN" && "border-success bg-success-soft text-ink-soft",
@@ -98,7 +98,6 @@ export function MonatAnsicht({
                       t.farbe === "ROT" && "border-danger bg-danger-soft text-ink-soft",
                       t.status !== "OFFEN" && "opacity-55",
                     )}
-                    title={`${zeit(t.beginn)} ${t.titel}`}
                   >
                     <span className="tabular-nums">{zeit(t.beginn)}</span>
                     <span className="truncate">{t.titel}</span>
