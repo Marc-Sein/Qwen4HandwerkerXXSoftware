@@ -505,4 +505,91 @@ describe("Modul Rechnung", () => {
     });
     expect((vorschau.json().positionen as unknown[]).length).toBe(0);
   });
+
+  // ---- Politur: PUT darf die USt-Regeln nicht uebergehen; Zeit-Zuordnung
+  // ---- muss beim Wechseln der terminIds nachziehen.
+
+  it("PUT: USt-Regeln gelten beim Editieren (USt-pflichtig: 0 => 400; Kleinunternehmer: 19 => erzwungen 0)", async () => {
+    const entwurf = await legeEntwurfAn({ kundeId, positionen: POSITIONEN_ZWEI });
+
+    // USt-pflichtig (Default): ustSatz 0 per PUT wird abgelehnt.
+    const nullSatz = await app.inject({
+      method: "PUT",
+      url: `/api/rechnungen/${entwurf.id}`,
+      headers: { cookie },
+      payload: { positionen: [{ beschreibung: "Arbeit", menge: 1, einzelpreis: 100, ustSatz: 0 }] },
+    });
+    expect(nullSatz.statusCode).toBe(400);
+
+    // Kleinunternehmer: 19% per PUT wird wie beim Anlegen auf 0 erzwungen.
+    const firma = await app.inject({
+      method: "PUT",
+      url: "/api/einstellungen/firma",
+      headers: { cookie },
+      payload: { kleinunternehmer: true },
+    });
+    expect(firma.statusCode).toBe(200);
+
+    const kuVersuch = await app.inject({
+      method: "PUT",
+      url: `/api/rechnungen/${entwurf.id}`,
+      headers: { cookie },
+      payload: { positionen: [{ beschreibung: "Arbeit", menge: 1, einzelpreis: 100, ustSatz: 19 }] },
+    });
+    expect(kuVersuch.statusCode).toBe(200);
+    expect(kuVersuch.json().ust).toBe(0);
+    expect(kuVersuch.json().netto).toBe(100);
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/rechnungen/${entwurf.id}`,
+      headers: { cookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    const positionen = detail.json().positionen as Array<Record<string, unknown>>;
+    expect(positionen[0].ust_satz).toBe(0);
+  });
+
+  it("PUT terminIds: Zeit-Zuordnung zieht nach (alte wird frei, neue wird zugewiesen)", async () => {
+    // Zweiter Termin mit eigener gebuchter Zeit.
+    const termin2 = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: { kundeId, titel: "Zweittermin", beginn: "2026-12-24T09:00", ende: "2026-12-24T11:00" },
+    });
+    expect(termin2.statusCode).toBe(201);
+    const termin2Id = Number(termin2.json().id);
+    await app.inject({
+      method: "POST",
+      url: `/api/termine/${termin2Id}/zeiten`,
+      headers: { cookie },
+      payload: { begunn: "2026-12-24T09:00", beend: "2026-12-24T10:00" },
+    });
+    await legeZeitTerminAn(); // Zeit fuer den ersten Termin
+
+    const entwurf = await legeEntwurfAn({ terminIds: [terminId], zeitUEbernahme: true });
+    expect(Number(await belegterRechnungId())).toBe(Number(entwurf.id));
+
+    // Entwurf auf den zweiten Termin umstellen.
+    const put = await app.inject({
+      method: "PUT",
+      url: `/api/rechnungen/${entwurf.id}`,
+      headers: { cookie },
+      payload: { terminIds: [termin2Id] },
+    });
+    expect(put.statusCode).toBe(200);
+
+    // Alte Zeit ist frei, die neue Zeit dem Entwurf zugewiesen.
+    const zeitAlt = await db.one<{ abgerechnet_rechnung_id: number | null }>(
+      `SELECT abgerechnet_rechnung_id FROM zeit_eintrag WHERE termin_id = ${placeholders(db.dialect, 1)}`,
+      [terminId],
+    );
+    expect(zeitAlt?.abgerechnet_rechnung_id ?? null).toBeNull();
+    const zeitNeu = await db.one<{ abgerechnet_rechnung_id: number | null }>(
+      `SELECT abgerechnet_rechnung_id FROM zeit_eintrag WHERE termin_id = ${placeholders(db.dialect, 1)}`,
+      [termin2Id],
+    );
+    expect(Number(zeitNeu?.abgerechnet_rechnung_id ?? 0)).toBe(Number(entwurf.id));
+  });
 });

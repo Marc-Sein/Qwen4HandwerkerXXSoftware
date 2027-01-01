@@ -364,8 +364,10 @@ export async function abbrecheKassenVorgang(db: Db, vorgangId: number, wer: stri
  *   negativ, Summen exakt negativ der Ursprungs-Werte.
  * - Teilrueckerstattung (mit `betrag` < brutto): eine Position
  *   "Teilrueckerstattung" (ohne Artikelbezug) mit negativem Betrag + negative
- *   Zahlung in der urspruenglichen Zahlungsart. USt-Anteil wird ueber 19%
- *   genaehert (der Exact-Split steht im Audit).
+ *   Zahlung in der urspruenglichen Zahlungsart. USt-Anteil wird ANTEILIG vom
+ *   Original-Vorgang berechnet (funktioniert fuer jeden USt-Satz und fuer
+ *   Kleinunternehmer); mehrfache Teilrueckerstattungen bis zum Vollbetrag
+ *   sind erlaubt (kumulative Prufung).
  *
  * Umkehrungen:
  * - Lager: Consumer bucht bei `storno: true` einen EINGANG (Bestandsumkehr).
@@ -422,20 +424,33 @@ export async function storniereKassenVorgang(
   if (vorgang.status !== "ABGESCHLOSSEN") {
     throw new KasseZustandsFehler(`Nur abgeschlossene Vorgaende sind stornierbar (Status ${vorgang.status})`);
   }
-  const bereitsStorniert = await db.one<{ id: number }>(
-    `SELECT id FROM kasse_vorgang
+  const bereitsRueckerstattet = await db.one<{ summe: number | string }>(
+    `SELECT COALESCE(SUM(ABS(brutto)), 0) AS summe FROM kasse_vorgang
       WHERE storniert_von_vorgang_id = ${placeholderAt(db.dialect, 1)} AND status = 'STORNIERT'`,
     [vorgangId],
   );
-  if (bereitsStorniert) {
-    throw new KasseZustandsFehler("Vorgang ist bereits storniert");
-  }
+  const bereits = Number(bereitsRueckerstattet?.summe ?? 0);
 
   const brutto = Number(vorgang.brutto);
   const teil = opts?.betrag !== undefined;
-  const stornoBetrag = teil ? Math.min(Math.abs(Number(opts!.betrag)), brutto) : brutto;
+  // Mehrere Teilrueckerstattungen sind erlaubt, bis der volle Betrag
+  // zurueckerstattet ist (kumulativ, Cent-Toleranz). Der Betrag wird auf
+  // das noch Offene gekappt wie bisher auf den vollen Betrag.
+  const offenerRest = Math.max(0, brutto - bereits);
+  const stornoBetrag = teil ? Math.min(Math.abs(Number(opts!.betrag)), offenerRest) : brutto;
   if (stornoBetrag <= 0) {
-    throw new KasseZustandsFehler("Stornobetrag muss groesser als 0 sein");
+    throw new KasseZustandsFehler(
+      bereits > 0
+        ? `Vorgang ist bereits (${bereits.toFixed(2)} €) zurueckerstattet — es ist nichts mehr offen`
+        : "Stornobetrag muss groesser als 0 sein",
+    );
+  }
+  if (!teil && bereits > 0.005) {
+    throw new KasseZustandsFehler(
+      bereits >= brutto - 0.005
+        ? "Vorgang ist bereits storniert"
+        : `Es wurde bereits teilweiserückerstattet (${bereits.toFixed(2)} €) — fuer den Rest eine Teilrueckerstattung mit dem Restbetrag nutzen`,
+    );
   }
 
   // Summen des Stornos (negativ).
@@ -636,7 +651,7 @@ export async function storniereKassenVorgang(
         storniertVon: vorgangId,
         stornoBrutto,
         teil,
-        hinweis: teil ? "USt-Anteil ueber 19% genaehert" : undefined,
+        hinweis: teil ? "USt-Anteil anteilig berechnet (Faktor = Storno-/Original-Brutto)" : undefined,
       },
     });
       return { id: stornoId, uuid, stornoBrutto, teil, tseTransaktionsnummer: tseStart.transaktionsnummer };

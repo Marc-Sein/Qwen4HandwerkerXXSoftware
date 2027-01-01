@@ -319,9 +319,17 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     }
     const a = parsed.data;
 
-    // Summen neu berechnen, wenn Positionen kommen
+    // Summen neu berechnen, wenn Positionen kommen. Wie beim Anlegen: die
+    // Geschaeftsform (Kleinunternehmer / USt-pflichtig) wird durchgesetzt,
+    // damit ein Editier-Umweg die USt-Regeln nicht uebergehen kann.
     let summenNeu: Summen | null = null;
-    if (a.positionen) summenNeu = berechneSummen(a.positionen);
+    let positionenNeu: z.infer<typeof PositionSchema>[] | null = null;
+    if (a.positionen) {
+      const normiert = await normiereUstSatz(db, a.positionen);
+      if (!normiert.ok) return reply.code(400).send({ fehler: normiert.fehler });
+      positionenNeu = normiert.positionen;
+      summenNeu = berechneSummen(positionenNeu);
+    }
 
     const felder: Array<[string, string, unknown]> = [];
     if (a.datum !== undefined) felder.push(["datum", "datum", a.datum]);
@@ -358,13 +366,13 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
           [wert, id],
         );
       }
-      if (a.positionen) {
+      if (positionenNeu) {
         await tx.run(
           `DELETE FROM rechnungspost WHERE rechnung_id = ${placeholders(db.dialect, 1)}`,
           [id],
         );
         let posNr = 1;
-        for (const p of a.positionen) {
+        for (const p of positionenNeu) {
           await tx.run(
             `INSERT INTO rechnungspost (rechnung_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz, art)
              VALUES (${placeholders(db.dialect, 7)})`,
@@ -383,6 +391,29 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
             `INSERT INTO rechnung_termin (rechnung_id, termin_id) VALUES (${placeholders(db.dialect, 2)})
              ON CONFLICT DO NOTHING`,
             [id, terminId],
+          );
+        }
+        // Zeit-Zuordnung nachziehen (Memo 0.16.0, Befund 5): Hat der Entwurf
+        // Zeiten uebernommen (zeit_eintrag traegt diese Rechnung), werden sie
+        // freigegeben und auf die NEUEN Termine umgebucht. Ohne diesen Schritt
+        // blieben die alten Zeiten dauerhaft blockiert und die neuen frei
+        // (Risiko: dieselben Stunden in einer anderen Rechnung).
+        const belegt = await tx.one<{ anzahl: number }>(
+          `SELECT COUNT(*) AS anzahl FROM zeit_eintrag WHERE abgerechnet_rechnung_id = ${placeholderAt(tx.dialect, 1)}`,
+          [id],
+        );
+        if (Number(belegt?.anzahl ?? 0) > 0) {
+          await tx.run(
+            `UPDATE zeit_eintrag SET abgerechnet_rechnung_id = NULL WHERE abgerechnet_rechnung_id = ${placeholderAt(tx.dialect, 1)}`,
+            [id],
+          );
+          const inListe = Array.from({ length: a.terminIds.length }, (_, i) =>
+            placeholderAt(tx.dialect, i + 2),
+          ).join(", ");
+          await tx.run(
+            `UPDATE zeit_eintrag SET abgerechnet_rechnung_id = ${placeholderAt(tx.dialect, 1)}
+             WHERE termin_id IN (${inListe}) AND beendet IS NOT NULL AND abgerechnet_rechnung_id IS NULL`,
+            [id, ...a.terminIds],
           );
         }
       }
@@ -616,10 +647,17 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
         .code(400)
         .send({ fehler: "Keine Positionen — fuer die Termine sind keine gebuchten Zeiten vorhanden" });
     }
+    // Geschaeftsform durchsetzen — identisch zur Rechnung (Kleinunternehmer
+    // => USt 0; USt-pflichtig => kein Satz 0). Angebote waren bisher die
+    // Luecke: hier konnte eine KU-Maske 19% speichern bzw. eine USt-Maske
+    // 0% — Summen und spaetere Umwandlung liefen dann falsch.
+    const normiert = await normiereUstSatz(db, positionen);
+    if (!normiert.ok) return reply.code(400).send({ fehler: normiert.fehler });
+    const positionenNormiert = normiert.positionen;
 
     const datum = e.datum ?? heuteIso();
     const jahr = Number(datum.slice(0, 4));
-    const summen = berechneSummen(positionen);
+    const summen = berechneSummen(positionenNormiert);
     const praefix = (await einstellung("praefix_angebot")).trim() || "AN";
 
     const angelegt = await db.transaction(async (tx) => {
@@ -637,7 +675,7 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
       );
       const neueId = inserted?.id ?? 0;
       let posNr = 1;
-      for (const p of positionen) {
+      for (const p of positionenNormiert) {
         await tx.run(
           `INSERT INTO angebotspost (angebot_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
            VALUES (${placeholders(db.dialect, 6)})`,
@@ -766,8 +804,16 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     }
     const a = parsed.data;
 
+    // Geschaeftsform durchsetzen (wie beim Anlegen): Editier-Umweg darf die
+    // USt-Regeln nicht uebergehen.
     let summenNeu: Summen | null = null;
-    if (a.positionen) summenNeu = berechneSummen(a.positionen);
+    let positionenNeu: z.infer<typeof PositionSchema>[] | null = null;
+    if (a.positionen) {
+      const normiert = await normiereUstSatz(db, a.positionen);
+      if (!normiert.ok) return reply.code(400).send({ fehler: normiert.fehler });
+      positionenNeu = normiert.positionen;
+      summenNeu = berechneSummen(positionenNeu);
+    }
 
     const felder: Array<[string, unknown]> = [];
     if (a.datum !== undefined) felder.push(["datum", a.datum]);
@@ -801,13 +847,13 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
           [wert, id],
         );
       }
-      if (a.positionen) {
+      if (positionenNeu) {
         await tx.run(
           `DELETE FROM angebotspost WHERE angebot_id = ${placeholders(db.dialect, 1)}`,
           [id],
         );
         let posNr = 1;
-        for (const p of a.positionen) {
+        for (const p of positionenNeu) {
           await tx.run(
             `INSERT INTO angebotspost (angebot_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
              VALUES (${placeholders(db.dialect, 6)})`,
@@ -1133,7 +1179,10 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     const art = e.art ?? "TEIL";
     let positionen: ZeitPosition[];
     if (e.positionen && e.positionen.length > 0) {
-      positionen = e.positionen.map((p) => ({
+      // Eigene Positionen: Geschaeftsform durchsetzen (wie bei Rechnung/Angebot).
+      const normiert = await normiereUstSatz(db, e.positionen);
+      if (!normiert.ok) return reply.code(400).send({ fehler: normiert.fehler });
+      positionen = normiert.positionen.map((p) => ({
         beschreibung: p.beschreibung,
         menge: p.menge,
         einzelpreis: p.einzelpreis,
@@ -1170,28 +1219,33 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     const datum = e.datum ?? heuteIso();
     const jahr = Number(datum.slice(0, 4));
 
-    const inserted = await db.one<{ id: number }>(
-      `INSERT INTO gutschrift (rechnung_id, kunde_id, datum, art, status, begruendung, notiz,
-                               kunde_snapshot, firma_snapshot, netto, ust, brutto, waehrung, jahr,
-                               erstellt_von, erstellt_am)
-       VALUES (${placeholders(db.dialect, 16)})
-       RETURNING id`,
-      [
-        id, rechnung.kunde_id, datum, art, "ENTWURF", e.begruendung ?? "", e.notiz ?? "",
-        rechnung.kunde_snapshot ?? null, rechnung.firma_snapshot ?? null,
-        summen.netto, summen.ust, summen.brutto, "EUR", jahr, wer, nowIso(),
-      ],
-    );
-    const neueId = inserted?.id ?? 0;
-    let posNr = 1;
-    for (const p of positionen) {
-      await db.run(
-        `INSERT INTO gutschriftspost (gutschrift_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
-         VALUES (${placeholders(db.dialect, 6)})`,
-        [neueId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz],
+    // Transaktional: Gutschrift + Positionen in einem Rutsch — ein Fehler
+    // darf keine halbe Gutschrift (Kopf ohne Positionen) hinterlassen.
+    const neueId = await db.transaction(async (tx) => {
+      const inserted = await tx.one<{ id: number }>(
+        `INSERT INTO gutschrift (rechnung_id, kunde_id, datum, art, status, begruendung, notiz,
+                                 kunde_snapshot, firma_snapshot, netto, ust, brutto, waehrung, jahr,
+                                 erstellt_von, erstellt_am)
+         VALUES (${placeholders(tx.dialect, 16)})
+         RETURNING id`,
+        [
+          id, rechnung.kunde_id, datum, art, "ENTWURF", e.begruendung ?? "", e.notiz ?? "",
+          rechnung.kunde_snapshot ?? null, rechnung.firma_snapshot ?? null,
+          summen.netto, summen.ust, summen.brutto, "EUR", jahr, wer, nowIso(),
+        ],
       );
-      posNr += 1;
-    }
+      const insertedId = inserted?.id ?? 0;
+      let posNr = 1;
+      for (const p of positionen) {
+        await tx.run(
+          `INSERT INTO gutschriftspost (gutschrift_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
+           VALUES (${placeholders(tx.dialect, 6)})`,
+          [insertedId, posNr, p.beschreibung, p.menge, p.einzelpreis, p.ustSatz],
+        );
+        posNr += 1;
+      }
+      return insertedId;
+    });
 
     await logAudit({
       benutzer: wer,
@@ -1290,14 +1344,17 @@ export function registerRechnungModul(app: FastifyInstance, ctx: ModulKontext): 
     }
 
     if (e.positionen && e.positionen.length > 0) {
-      const summen = berechneSummen(e.positionen);
+      // Geschaeftsform durchsetzen (wie beim Anlegen der Gutschrift).
+      const normiert = await normiereUstSatz(db, e.positionen);
+      if (!normiert.ok) return reply.code(400).send({ fehler: normiert.fehler });
+      const summen = berechneSummen(normiert.positionen);
       await db.run(
         `UPDATE gutschrift SET netto = ${placeholderAt(db.dialect, 1)}, ust = ${placeholderAt(db.dialect, 2)}, brutto = ${placeholderAt(db.dialect, 3)} WHERE id = ${placeholderAt(db.dialect, 4)}`,
         [summen.netto, summen.ust, summen.brutto, id],
       );
       await db.run(`DELETE FROM gutschriftspost WHERE gutschrift_id = ${placeholders(db.dialect, 1)}`, [id]);
       let posNr = 1;
-      for (const p of e.positionen) {
+      for (const p of normiert.positionen) {
         await db.run(
           `INSERT INTO gutschriftspost (gutschrift_id, pos_nr, beschreibung, menge, einzelpreis, ust_satz)
            VALUES (${placeholders(db.dialect, 6)})`,

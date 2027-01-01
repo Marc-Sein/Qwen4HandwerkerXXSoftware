@@ -741,6 +741,54 @@ describe("Kasse (Stub-TSE)", () => {
     expect(zweiter.statusCode).toBe(409);
   });
 
+  it("Mehrfach-Teilrueckerstattung bis zum Vollbetrag; danach => 409", async () => {
+    const v = await app.inject({
+      method: "POST",
+      url: "/api/kasse/vorgang",
+      headers: { cookie },
+      payload: {
+        positionen: [{ bezeichnung: "Mehrteil-Test", menge: 1, einzelpreis: 50, ustSatz: 19 }],
+        zahlungen: [{ art: "BAR", betrag: 59.5 }],
+      },
+    });
+    const { id } = v.json();
+    await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/abschliessen`,
+      headers: { cookie },
+      payload: {},
+    });
+    await events.dispatchPending(db);
+
+    const erste = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/stornieren`,
+      headers: { cookie },
+      payload: { betrag: 20 },
+    });
+    expect(erste.statusCode).toBe(200);
+    expect(Number(erste.json().stornoBrutto)).toBeCloseTo(-20, 2);
+
+    // Zweite Teilrueckerstattung mit dem Restbetrag — erlaubt.
+    const zweite = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/stornieren`,
+      headers: { cookie },
+      payload: { betrag: 39.5 },
+    });
+    expect(zweite.statusCode).toBe(200);
+    expect(Number(zweite.json().stornoBrutto)).toBeCloseTo(-39.5, 2);
+
+    // Vollbetrag ist zurueckerstattet — weiteres Teilstueck => 409.
+    const drittes = await app.inject({
+      method: "POST",
+      url: `/api/kasse/vorgang/${id}/stornieren`,
+      headers: { cookie },
+      payload: { betrag: 5 },
+    });
+    expect(drittes.statusCode).toBe(409);
+  });
+
   it("Storno => eigene TSE-Transaktion (strikte KassenSichV, Phase 3.1)", async () => {
     const v = await app.inject({
       method: "POST",

@@ -7,6 +7,37 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased] - 2027-01-01
 
 ### Geaendert
+- **Politur — Rechnung/Angebot/Gutschrift/Kasse (Vollanalyse 01.01.2027):**
+  - **PUT umging die USt-Geschaeftsform:** `PUT /api/rechnungen/:id` und
+    `PUT /api/angebote/:id` berechneten geaenderte Positionen ohne
+    `normiereUstSatz` — ein Kleinunternehmer konnte per Edit 19% speichern,
+    eine USt-Pflicht 0% (beim Anlegen wurde beides abgelehnt/erzwungen).
+    Jetzt gilt die Durchsetzung auch beim Editieren.
+  - **Angebot-Anlage war die Luecke:** `POST /api/angebote` durchsetzte die
+    Geschaeftsform bisher gar nicht (KU bekam 19%, USt-Pflicht 0%);
+    jetzt identisch zur Rechnung — Summen und spaetere Umwandlung sind
+    wieder korrekt.
+  - **Rechnung-PUT buuchte Zeiten nicht um:** Beim Wechsel der `terminIds`
+    blieben uebernommene `zeit_eintrag`-Zeilen der alten Termine dauerhaft
+    blockiert (`abgerechnet_rechnung_id`), die neuen Termine waren frei —
+    Risiko der Doppelabrechnung. Jetzt: alte werden freigegeben, neue dem
+    Entwurf zugewiesen (nur wenn der Entwurf ueberhaupt Zeiten traegt).
+  - **Gutschrift-Anlage war nicht transaktional:** Kopf und Positionen
+    wurden einzeln geschrieben — ein Fehler konnte eine Gutschrift ohne
+    Positionen hinterlassen. Jetzt eine Transaktion.
+  - **`ermittleKundeId` duldete keine Duplikate:** `terminIds: [5, 5]`
+    wurde als „Termine existieren nicht" abgelehnt; die Pruefung laeuft
+    jetzt auf der einmaligen Menge.
+  - **Kasse — Teilrueckerstattung war Einmal-Sperre:** Nach der ersten
+    Teilrueckerstattung blockierte jeder weitere Storno („bereits
+    storniert"). Jetzt kumulativ: beliebig oft bis zum Vollbetrag
+    (Cent-Toleranz), Betrag wird auf das noch Offene gekappt; der
+    Vollstorno nach Teilrueckerstattung zeigt einen passenden Hinweis.
+    Doku-Kommentar + Audit-Hinweis entsprechen der anteiligen USt-
+    Berechnung (kein „19% genaehert" mehr).
+  - **Regressionstests +3** (`rechnung.test.ts`: USt-Regeln per PUT,
+    Zeit-Umbuchung; `kasse.test.ts`: Mehrfach-Teilrueckerstattung) —
+    244 Tests gruen, Typecheck + Lint sauber.
 - **Kalender — Termin-Dialog zweispaltig umgebaut (Nutzer-Wunsch
   01.01.2027):** Der Dialog ist deutlich groesser (`sm:max-w-5xl`,
   `sm:h-[80vh]`). Links stehen die Eingabefelder (Kundendaten + Titel/

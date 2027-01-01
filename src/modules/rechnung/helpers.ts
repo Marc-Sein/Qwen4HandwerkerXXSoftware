@@ -145,14 +145,17 @@ export async function ermittleKundeId(
   kundeId: number | undefined,
   terminIds: readonly number[],
 ): Promise<{ ok: true; kundeId: number } | { ok: false; fehler: string }> {
-  if (terminIds.length > 0) {
+  // Duplikate in terminIds sind zulässig (derselbe Termin mehrfach übergeben);
+  // die Prüfung unten arbeitet auf der einmaligen Menge.
+  const uniqueTerminIds = [...new Set(terminIds)];
+  if (uniqueTerminIds.length > 0) {
     const termine = await db.all<{ id: number; kunde_id: number }>(
-      `SELECT id, kunde_id FROM termin WHERE id IN (${Array.from({ length: terminIds.length }, (_, i) => placeholderAt(db.dialect, i + 1)).join(", ")})`,
-      terminIds,
+      `SELECT id, kunde_id FROM termin WHERE id IN (${Array.from({ length: uniqueTerminIds.length }, (_, i) => placeholderAt(db.dialect, i + 1)).join(", ")})`,
+      uniqueTerminIds,
     );
-    if (termine.length !== terminIds.length) {
+    if (termine.length !== uniqueTerminIds.length) {
       const gefundene = new Set(termine.map((t) => t.id));
-      const fehlend = terminIds.filter((id) => !gefundene.has(id));
+      const fehlend = uniqueTerminIds.filter((id) => !gefundene.has(id));
       return { ok: false, fehler: `Termune existieren nicht: ${fehlend.join(", ")}` };
     }
     const kundeIds = new Set(termine.map((t) => t.kunde_id));
