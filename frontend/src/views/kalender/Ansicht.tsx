@@ -92,7 +92,7 @@ export function MonatAnsicht({
                     }}
                     title={`${zeit(t.beginn)} ${t.titel} — anklicken zum Bearbeiten`}
                     className={cx(
-                      "flex cursor-pointer items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-1.5 text-2xs",
+                      "flex cursor-pointer items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-1.5 text-2xs transition hover:brightness-90",
                       t.farbe === "GRUEN" && "border-success bg-success-soft text-ink-soft",
                       t.farbe === "GELB" && "border-amber bg-amber-soft text-ink-soft",
                       t.farbe === "ROT" && "border-danger bg-danger-soft text-ink-soft",
@@ -288,7 +288,7 @@ export function ZeitAnsicht({
                     }}
                     title={`${t.titel} — anklicken zum Bearbeiten`}
                     className={cx(
-                      "absolute z-[5] cursor-pointer overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs",
+                      "absolute z-[5] cursor-pointer overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs transition hover:brightness-90",
                       t.farbe === "GRUEN" && "border-success bg-success-soft",
                       t.farbe === "GELB" && "border-amber bg-amber-soft",
                       t.farbe === "ROT" && "border-danger bg-danger-soft",
@@ -361,7 +361,7 @@ export function AgendaAnsicht({
                   <li key={t.id}>
                     <button
                       onClick={() => aufTerminKlick(t)}
-                      className="os-spring flex w-full items-center gap-2.5 rounded-2xl border border-line bg-surface-soft px-3 py-2.5 text-left active:scale-[0.98]"
+                      className="os-spring flex w-full items-center gap-2.5 rounded-2xl border border-line bg-surface-soft px-3 py-2.5 text-left transition hover:border-accent/40 active:scale-[0.98]"
                     >
                       <AmpelDot farbe={t.farbe} />
                       <span className="w-11 flex-none text-xs font-semibold tabular-nums">{zeit(t.beginn)}</span>
