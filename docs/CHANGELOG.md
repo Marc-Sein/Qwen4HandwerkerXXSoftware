@@ -24,6 +24,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   starrer 30%); das Feld „Titel" heißt jetzt „Titel des Termins" mit
   Hinweis „Was wird gemacht?" (Placeholder) — es ist der Termin-Titel,
   nicht der Kunden-Titel.
+- **Kalender — Wochen-/Tag-Ansicht waren leer (Nutzer-Bericht 01.01.2027):**
+  Die Zeit-Ansicht berechnete die Block-Position mit Epoch-Minuten statt
+  mit der lokalen Stunde (`start/60000 - START_STUNDE*60`), wodurch jeder
+  Termin-Block ~60 Mio. Pixel unter das Raster geschoben wurde — im DOM
+  vorhanden, fuer den Nutzer unsichtbar; Monat war nie betroffen (keine
+  Positions-Berechnung dort). Fix: `getHours()*60 + getMinutes() -
+  START_STUNDE*60`. Visuell verifiziert: roter Block 09:00–10:00 in der
+  Wochen- und Tag-Ansicht.
 - **Cache-Buster (Nutzer-Problem 01.01.2027):** nach dem Klick-Deploy
   sah ein Client in Woche/Tag eine leere Fassung (Monat ok) —
   Verdacht: haengender alter Cache/Service-Worker. Die ausgelieferte

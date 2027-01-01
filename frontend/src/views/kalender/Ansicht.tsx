@@ -268,7 +268,12 @@ export function ZeitAnsicht({
                   return { t, lane, start, ende };
                 });
                 return mitLane.map(({ t, lane, start, ende }) => {
-                  const startMin = start / 60000 - START_STUNDE * 60;
+                  // Minuten ab START_STUNDE — aus der LOKALEN Stunde/Minute
+                  // (nicht Epoch-Minuten: das war die Position-Fehlanzeige,
+                  // die Termin-Blocks ~60 Mio. Pixel unter das Raster schob,
+                  // Nutzer-Bericht 01.01.2027 "Woche/Tag leer").
+                  const dStart = new Date(start);
+                  const startMin = dStart.getHours() * 60 + dStart.getMinutes() - START_STUNDE * 60;
                   const dauerMin = Math.max(30, (ende - start) / 60000);
                   const ueberlappung = mitLane.filter((o) => o.start < ende && o.ende > start);
                   const gesamt = Math.max(1, ...ueberlappung.map((o) => o.lane + 1));
