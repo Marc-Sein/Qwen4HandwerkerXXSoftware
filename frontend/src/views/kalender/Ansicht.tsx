@@ -92,7 +92,7 @@ export function MonatAnsicht({
                     }}
                     title={`${zeit(t.beginn)} ${t.titel} — anklicken zum Bearbeiten`}
                     className={cx(
-                      "flex cursor-pointer items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-1.5 text-2xs transition hover:brightness-90",
+                      "flex cursor-pointer items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-1.5 text-2xs transition hover:ring-2 hover:ring-accent/70 hover:brightness-105",
                       t.farbe === "GRUEN" && "border-success bg-success-soft text-ink-soft",
                       t.farbe === "GELB" && "border-amber bg-amber-soft text-ink-soft",
                       t.farbe === "ROT" && "border-danger bg-danger-soft text-ink-soft",
@@ -288,7 +288,7 @@ export function ZeitAnsicht({
                     }}
                     title={`${t.titel} — anklicken zum Bearbeiten`}
                     className={cx(
-                      "absolute z-[5] cursor-pointer overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs transition hover:brightness-90",
+                      "absolute z-[5] cursor-pointer overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs transition hover:ring-2 hover:ring-accent/70 hover:brightness-105",
                       t.farbe === "GRUEN" && "border-success bg-success-soft",
                       t.farbe === "GELB" && "border-amber bg-amber-soft",
                       t.farbe === "ROT" && "border-danger bg-danger-soft",
