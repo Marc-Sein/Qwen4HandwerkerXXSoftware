@@ -1,6 +1,6 @@
 # Verfahrensdokumentation HandwerksPro (GoBD)
 
-Stand: 31.12.2026 — Software-Version 1.4.0
+Stand: 01.01.2027 — Software-Version 1.5.0
 Geltungsbereich: selbst gehostete Handwerker-Software „HandwerksPro"
 (modularer Monolith: Kernel + austauschbare Module).
 

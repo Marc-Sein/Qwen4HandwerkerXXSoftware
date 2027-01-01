@@ -1,6 +1,6 @@
 # Entwicklungsdoku — HandwerksPro
 
-Stand: 31.12.2026 — Version 1.4.0 (Phase 1–9 + Ausbaustufen: Grundsystem,
+Stand: 01.01.2027 — Version 1.5.0 (Phase 1–9 + Ausbaustufen: Grundsystem,
 Kalender, Rechnung, Buchhaltung, Dashboard, Mahnwesen, Steuer- & Export,
 Kasse/Kassenbuch, Druck, KI- und E-Mail-Assistent, Lager, Kontakte, Notizen).
 Versionshistorie: `docs/CHANGELOG.md`. Der ursprüngliche Plan (v2.0) liegt

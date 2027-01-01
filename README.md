@@ -1,7 +1,7 @@
 # HandwerksPro
 
 Selbstgebaute Handwerker-Software als modularer Monolith (Kernel + austauschbare Module).
-Stand: **Version 1.5.0** (31.12.2026) – Produktivbetrieb auf dem NAS (Synology),
+Stand: **Version 1.5.0** (01.01.2027, Refactor-Stand live auf dem NAS) – Produktivbetrieb auf dem NAS (Synology),
 Nutzung durch eine Person (+ Außendienst über HTTPS).
 
 ## Kernidee

@@ -4,6 +4,27 @@ Alle nennenswerten Ã„nderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an â€žKeep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
+## [Unreleased] - 2027-01-01
+
+### Geaendert
+- **Refactor ohne Verhaltensänderung (Commit `56295a5`):** Frontend-Views
+  aufgeteilt (`einstellungen/Formulare`, `kalender/Ansicht` + `TerminDialog` +
+  `zeit`, `kasse/helfer`, `kunden/DetailAnsicht`); Backend-Helfer ausgelagert
+  (`src/modules/buchhaltung/csv.ts`, `src/modules/druck/pdf-builder.ts` +
+  `pdf-helpers.ts`, `src/modules/kasse/anbieter.ts` + `berichte.ts`,
+  `src/modules/rechnung/helpers.ts`). Frontend neu gebaut (`public/`).
+- **Idempotenz-Schlüssel für Schreib-Endpunkte:** neuer Kernel
+  `src/kernel/idempotenz.ts` (`idempotenz_schluessel`, lazy angelegt);
+  Doppel-Klicks/Retry bei Kalender- und Kunden-Anlage werden abgefangen.
+- **Offline-Modul im Frontend:** `frontend/src/offline.ts` (Offline-Status
+  für die PWA); `api.ts` nutzt es.
+
+### Hinzugefuegt
+- **Tests:** unverändert 241 grün (`npm run check`).
+- **Live-Deployment 01.01.2027 (NAS):** Deploy mit Backup
+  `pre-deploy-20270101-131119`; Dienst `handwerkspro` neu gestartet,
+  Health-Check OK, Live-`app.js`/`style.css` hash-identisch zum lokalen Build.
+
 ## [1.5.0] - 2026-12-31
 
 ### Geaendert

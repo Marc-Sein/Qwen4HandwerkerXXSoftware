@@ -1,7 +1,8 @@
 # HandwerksPro — KassenSystem: Go-Live-Checkliste & Verfahrensdokumentation
 
-Stand: Rev. 6 (KASSENSYSTEM-PLAN Phase 5 + Ausbaustufen + Rollentrennung
-Kasse/Kassenbuch + Lager-Frontend mit EK/UVP-Preisen). Diese
+Stand: Rev. 6, 01.01.2027 (KASSENSYSTEM-PLAN Phase 5 + Ausbaustufen +
+Rollentrennung Kasse/Kassenbuch + Lager-Frontend mit EK/UVP-Preisen;
+Testsuite unveraendert 241 gruen). Diese
 Dokumentation ist die vereinfachte Verfahrensdokumentation (Verfahrenshandbuch)
 fuer die Elektronische Aufzeichnungssysteme (Kasse) nach KassenSichV /
 § 146a AO.

@@ -3,8 +3,11 @@
 > **Für:** Die andere Instanz dieser Software (läuft zu Hause auf der 3090).
 > **Zweck:** Damit du den aktuellen Stand + die richtige Einrichtung kennst,
 > ohne dass Marc Dinge mehrfach erklären muss.
-> **Stand:** 31.12.2026 — Version **1.5.0** (Feature-Commit `061b851`, live auf
-> dem NAS neu gestartet 23:31; Live-Smoke-Test bestanden, Testdaten aufgeraeumt).
+> **Stand:** 01.01.2027 — Version **1.5.0** (Refactor-Commit `56295a5`, live
+> auf dem NAS deployt 13:12 mit Backup `pre-deploy-20270101-131119`;
+> Health-Check OK, Live-`app.js`/`style.css` hash-identisch zum lokalen Build).
+> Vorheriger Release-Stand 31.12.2026: Feature-Commit `061b851` (live
+> neu gestartet 23:31; Live-Smoke-Test bestanden, Testdaten aufgeraeumt).
 > Release 1.5.0: „Neuer Termin" = Kunden-Maske — Kunden-Daten-Block im
 > Termin-Dialog (jedes Feld sucht live wie im Kundenmodul), Kunde wird beim
 > Speichern automatisch angelegt oder zugeordnet (Telefon-Dedupe).
@@ -92,6 +95,14 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
   sonst Name+Strasse+PLZ; Neuanlage mit der selben K-Nummer wie das
   Kundenmodul + Event `KundeAngelegt`. Umbuchen per PUT moeglich.
   Live-Getestet 31.12. auf dem NAS (201-Anlegen, Dedupe, K-Nummer `K-0003`).
+- **Refactor + Idempotenz (NEU 01.01.2027, Commit `56295a5`):** Frontend-Views
+  aufgeteilt (`einstellungen/Formulare`, `kalender/Ansicht` + `TerminDialog`
+  + `zeit`, `kasse/helfer`, `kunden/DetailAnsicht`), Backend-Helfer ausgelagert
+  (Buchhaltung-CSV, Druck-PDF, Kasse-Anbieter/Berichte, Rechnung-Helfer),
+  Offline-Modul im Frontend (`frontend/src/offline.ts`). Schreib-Endpunkte
+  (Kalender/Kunden) bekommen Idempotenz-Schlüssel (`src/kernel/idempotenz.ts`,
+  Tabelle lazy angelegt). Live deployt 13:12 mit Backup
+  `pre-deploy-20270101-131119`, Health-Check OK, Tests 241 gruen.
 - **Netzwerkweg / Fernzugriff via Fritzbox-DynDNS (NEU 30.12.2026):**
   Zugriff von aussen aufs NAS ohne Tunnel-Software und ohne das NAS zu belasten.
   - **Weg:** Büro-Fritzbox (FRITZ!Box 7530 AX, 24/7-Strom) via **MyFRITZ!/DynDNS**.
@@ -112,7 +123,7 @@ Stack: **Fastify + TypeScript** (Backend), **React/Vite** (Frontend), **SQLite**
   - Live-Test vom NAS aus: beide Drucker `{"ok":true}`.
 - **Build-Workflow:** Wird **lokal** auf dem Büro-PC gebaut (NAS hat nur 2 GB
   RAM), Artefakte per SCP + tar aufs NAS. Tests: `npx vitest run` (241 gruen,
-  Stand 31.12.2026).
+  Stand 01.01.2027).
 
 ---
 
