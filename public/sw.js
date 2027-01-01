@@ -1,7 +1,7 @@
 ﻿/* HandwerksPro PWA - Service Worker.
-   Strategie: Netzwerk-first. Online immer die frische Fassung (keine veralteten
-   Assets nach einem Deploy), der Cache dient nur als Offline-Fallback. */
-const CACHE = "handwerkspro-shell-v201";
+   Strategie: JS/CSS cache-first mit Hintergrund-Auffrischung (instant Module),
+   HTML/Rest Netzwerk-first mit Offline-Fallback. */
+const CACHE = "handwerkspro-shell-v202";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -24,7 +24,27 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;      // API immer live
   if (url.pathname.startsWith("/assets/")) return;   // Build-Assets frisch vom Netz
   if (url.pathname === "/sw.js") return;             // SW selbst nie cache-n
-  // Netzwerk-first: frisch vom Netz, bei Fehler der Cache als Offline-Fallback.
+  // JS/CSS: cache-first mit Hintergrund-Auffrischung (stale-while-revalidate):
+  // Module erscheinen instant, der Cache wird im Hintergrund aktualisiert.
+  if (/\.(js|css|mjs|svg|woff2?)$/i.test(url.pathname)) {
+    event.respondWith(
+      (async () => {
+        const cached = await caches.match(event.request);
+        const frisch = fetch(event.request)
+          .then((r) => {
+            if (r && r.status === 200) {
+              caches.open(CACHE).then((c) => c.put(event.request, r.clone())).catch(() => {});
+            }
+            return r;
+          })
+          .catch(() => undefined);
+        if (cached) return cached;
+        return (await frisch) || new Response("Offline", { status: 503 });
+      })(),
+    );
+    return;
+  }
+  // Netzwerk-first fuer HTML/Rest: frisch vom Netz, bei Fehler der Cache als Offline-Fallback.
   event.respondWith(
     (async () => {
       try {

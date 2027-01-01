@@ -487,7 +487,7 @@ export function Skeleton({ anzahl = 3, hoehe = "h-16" }: { anzahl?: number; hoeh
   return (
     <div className="flex flex-col gap-3" aria-hidden>
       {Array.from({ length: anzahl }).map((_, i) => (
-        <div key={i} className={cx("rounded-2xl bg-surface-soft animate-pulse", hoehe)} />
+        <div key={i} className={cx("rounded-2xl bg-surface-soft", hoehe)} />
       ))}
     </div>
   );
