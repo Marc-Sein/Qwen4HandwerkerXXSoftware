@@ -76,7 +76,7 @@ export function MahnungDetailAnsicht({ mahnung }: { mahnung?: Record<string, unk
   if (!mahnung) return <p className="text-sm text-muted">Keine Angaben.</p>;
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <p className="text-sm font-semibold text-ink">Mahlung {String(mahnung.nummer ?? "")}</p>
+      <p className="text-sm font-semibold text-ink">Mahnung {String(mahnung.nummer ?? "")}</p>
       <div className="flex items-center gap-2">
         <StatusPill status={String(mahnung.status)} />
         <span className="text-muted">Stufe {String(mahnung.stufe)}</span>

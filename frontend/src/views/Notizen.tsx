@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { Check, Trash2 } from "lucide-react";
 import { api } from "../api";
-import { datum } from "../format";
+import { datum, heuteLokal } from "../format";
 import { cx, IconButton, Leerzustand, Skeleton, eingabeKlasse, useToast } from "../ui";
 import type { AnsichtProps } from "./types";
 
@@ -158,7 +158,7 @@ export default function Notizen(_props: AnsichtProps) {
                   </span>
                 ) : null}
                 {n.datum ? (
-                  <span className="ml-2 text-2xs font-semibold text-danger">{datum(n.datum)}</span>
+                  <span className={cx("ml-2 text-2xs font-semibold", n.datum < heuteLokal() ? "text-danger" : "text-muted")}>{datum(n.datum)}</span>
                 ) : null}
               </span>
               <IconButton label="Loeschen" icon={Trash2} onClick={() => loesche(n)} />

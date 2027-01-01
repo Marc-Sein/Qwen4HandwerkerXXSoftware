@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { api } from "../../api";
+import { parseDeutschZahl } from "../../format";
 import { Button, Feld, cx, eingabeKlasse, Schalter, Segmented, useToast } from "../../ui";
 import { type Firma } from "../Einstellungen";
 
@@ -315,7 +316,7 @@ export function BulkForm({
       const def: FeldDef = typeof roh === "string" ? { label: roh } : roh;
       const v = (felder[name] ?? "").trim();
       if (def.typ === "zahl" && v !== "") {
-        const n = Number(v);
+        const n = parseDeutschZahl(v);
         if (!Number.isFinite(n)) f[name] = "Bitte eine Zahl eintragen.";
         else if (def.min !== undefined && n < def.min) f[name] = `Mindestens ${def.min}.`;
         else if (def.max !== undefined && n > def.max) f[name] = `Maximal ${def.max}.`;

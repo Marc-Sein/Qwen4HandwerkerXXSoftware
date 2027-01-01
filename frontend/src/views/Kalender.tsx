@@ -1,5 +1,5 @@
 /** Kalender — Monat/Woche/Tag mit Zeitachse, Ampel-Chips, Drag&Drop, Tages-Dialog. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Minus, Plus, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import { navigate, useRoute } from "../router";
@@ -38,18 +38,26 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
   const zoom = (delta: number) =>
     setStundenhoehe((z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z + delta)));
 
-  // Tages-Dialog (Deep-Link #termine?tag=…)
+  // Tages-Dialog (Deep-Link #termine?tag=…) — nur einmal je Tag öffnen,
+  // sonst springt der Dialog bei jedem Hash-Change wieder auf.
   const [tagDialog, setTagDialog] = useState<string | null>(null);
+  const letzterTagRef = useRef<string>("");
   useEffect(() => {
     const tag = route.query.get("tag");
-    if (tag) setTagDialog(tag);
+    if (tag && tag !== letzterTagRef.current) {
+      letzterTagRef.current = tag;
+      setTagDialog(tag);
+    }
   }, [route.query]);
 
   // Deep-Link #termine?kunde=… → Neuen-Termin-Dialog mit vorbelegtem Kunden öffnen.
+  // Nur einmal je Kunden-ID, sonst öffnet sich der Dialog nach dem Speichern erneut.
   const [vorauswahlKunde, setVorauswahlKunde] = useState("");
+  const letzterKundeRef = useRef<string>("");
   useEffect(() => {
     const kId = query.get("kunde");
-    if (kId) {
+    if (kId && kId !== letzterKundeRef.current) {
+      letzterKundeRef.current = kId;
       setVorauswahlKunde(kId);
       setBearbeitung("neu");
     }
@@ -137,7 +145,10 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
   const schritt = (richtung: number) => {
     setZeiger((z) => {
       const k = new Date(z);
-      if (ansicht === "monat") k.setMonth(k.getMonth() + richtung);
+      if (ansicht === "monat") {
+        k.setDate(1);
+        k.setMonth(k.getMonth() + richtung);
+      }
       else if (ansicht === "woche") k.setDate(k.getDate() + 7 * richtung);
       else k.setDate(k.getDate() + richtung);
       return k;

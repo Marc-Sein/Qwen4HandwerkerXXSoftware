@@ -241,11 +241,16 @@ export default function Kunden({ query }: AnsichtProps) {
     }
   };
 
-  // Salden (offene Beträge) einmalig laden — für die Badges in der Liste.
-  useEffect(() => {
+  // Salden (offene Beträge) für die Badges in der Liste — nach jedem
+  // Anlegen/Update/Löschen neu laden, sonst veralten die Badges.
+  const ladeSalden = () => {
     api<Saldo[]>("/api/buchhaltung/wer-hat-bezahlt")
       .then((s) => setSalden(new Map(s.map((x) => [x.kundeId, x]))))
       .catch(() => {});
+  };
+  useEffect(() => {
+    ladeSalden();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Server-Suche: läuft bei jeder Änderung der Felder oder der Sortierung. Das
@@ -278,10 +283,20 @@ export default function Kunden({ query }: AnsichtProps) {
       qs.set("dir", sortierung.dir);
     }
     setLaden(true);
+    let aktiv = true;
     api<Kunde[]>(`/api/kunden?${qs.toString()}`)
-      .then(setErgebnisse)
-      .catch((e) => toast(e instanceof Error ? e.message : "Suche fehlgeschlagen.", true))
-      .finally(() => setLaden(false));
+      .then((liste) => {
+        if (aktiv) setErgebnisse(liste);
+      })
+      .catch((e) => {
+        if (aktiv) toast(e instanceof Error ? e.message : "Suche fehlgeschlagen.", true);
+      })
+      .finally(() => {
+        if (aktiv) setLaden(false);
+      });
+    return () => {
+      aktiv = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [felderAbgewartet, sortierung, aktualisierung, anredeBeruehrt, auswahl]);
 
@@ -386,6 +401,7 @@ export default function Kunden({ query }: AnsichtProps) {
     setUpdatelade(true);
     try {
       await api(`/api/kunden/${auswahl.id}`, "PUT", daten);
+      ladeSalden();
       toast(`Kunde ${auswahl.nummer} aktualisiert.`);
       setAuswahl((a) => (a && a.id === auswahl.id ? { ...a, ...daten } : a));
       setErgebnisse((liste) => liste.map((x) => (x.id === auswahl.id ? { ...x, ...daten } : x)));
@@ -406,6 +422,7 @@ export default function Kunden({ query }: AnsichtProps) {
     setLoeschelade(true);
     try {
       await api(`/api/kunden/${auswahl.id}`, "DELETE");
+      ladeSalden();
       toast(`Kunde ${auswahl.nummer ?? ""} gelöscht.`);
       setLoeschDialog(false);
       setAuswahl(null);

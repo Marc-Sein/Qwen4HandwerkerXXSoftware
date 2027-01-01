@@ -184,37 +184,40 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
       stufe = offen.stufe;
     }
 
-    await api(`/api/mahnwesen/${mahnungId}/bestaetigen`, "POST");
-    await api(`/api/mahnwesen/${mahnungId}/druckauftrag`, "POST");
-    const d = await api<{ verarbeitet: number; fehler: number }>("/api/druck/arbeiten", "POST");
-    const druckHinweis = d.fehler > 0 ? ` · Druck: ${d.fehler} Fehler` : "";
-
-    let mailHinweis: string;
     try {
-      const detail = await api<Record<string, Record<string, unknown>>>(`/api/rechnungen/${rechnungId}`);
-      const email = String((detail.kunde as Record<string, unknown> | undefined)?.email ?? "").trim();
-      if (!email) {
-        mailHinweis = " · Kunde ohne E-Mail-Adresse — nur gedruckt.";
-      } else {
-        const mahnungen = await api<{
-          mahnungen: Array<{ id: number; text: string; stufe: number; nummer: string | null }>;
-        }>("/api/mahnwesen");
-        const m = mahnungen.mahnungen.find((x) => x.id === mahnungId);
-        const betreff = `Mahnung Stufe ${m?.stufe ?? stufe}${m?.nummer ? ` — Rechnung ${m.nummer}` : ""}`;
-        const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
-          an: email,
-          betreff,
-          body: m?.text ?? "",
-        });
-        await api(`/api/email/sendungen/${s.id}/senden`, "POST");
-        mailHinweis = " · E-Mail verschickt.";
-      }
-    } catch (e) {
-      mailHinweis = ` · E-Mail nicht verschickt (${e instanceof Error ? e.message : "Fehler"}) — Entwurf liegt bereit.`;
-    }
+      await api(`/api/mahnwesen/${mahnungId}/bestaetigen`, "POST");
+      await api(`/api/mahnwesen/${mahnungId}/druckauftrag`, "POST");
+      const d = await api<{ verarbeitet: number; fehler: number }>("/api/druck/arbeiten", "POST");
+      const druckHinweis = d.fehler > 0 ? ` · Druck: ${d.fehler} Fehler` : "";
 
-    setLade(false);
-    toast(`Mahnung Stufe ${stufe} bestätigt, gedruckt${druckHinweis}${mailHinweis}.`);
+      let mailHinweis: string;
+      try {
+        const detail = await api<Record<string, Record<string, unknown>>>(`/api/rechnungen/${rechnungId}`);
+        const email = String((detail.kunde as Record<string, unknown> | undefined)?.email ?? "").trim();
+        if (!email) {
+          mailHinweis = " · Kunde ohne E-Mail-Adresse — nur gedruckt.";
+        } else {
+          const mahnungen = await api<{
+            mahnungen: Array<{ id: number; text: string; stufe: number; nummer: string | null }>;
+          }>("/api/mahnwesen");
+          const m = mahnungen.mahnungen.find((x) => x.id === mahnungId);
+          const betreff = `Mahnung Stufe ${m?.stufe ?? stufe}${m?.nummer ? ` — Rechnung ${m.nummer}` : ""}`;
+          const s = await api<{ id: number }>("/api/email/sendungen", "POST", {
+            an: email,
+            betreff,
+            body: m?.text ?? "",
+          });
+          await api(`/api/email/sendungen/${s.id}/senden`, "POST");
+          mailHinweis = " · E-Mail verschickt.";
+        }
+      } catch (e) {
+        mailHinweis = ` · E-Mail nicht verschickt (${e instanceof Error ? e.message : "Fehler"}) — Entwurf liegt bereit.`;
+      }
+
+      toast(`Mahnung Stufe ${stufe} bestätigt, gedruckt${druckHinweis}${mailHinweis}.`);
+    } finally {
+      setLade(false);
+    }
   };
 
   /** Akte an den Mahnungsanwalt schicken (E-Mail mit Falldaten + Mahnhistorie). */

@@ -80,3 +80,10 @@ export function ueberfaelligText(tage: number): string {
   if (tage === 1) return "1 Tag überfällig";
   return `${tage} Tage überfällig`;
 }
+
+/** Tage bis zur Fälligkeit => Alltagssatz (künftige Fälligkeit, kein Überfällig). */
+export function faelligInText(tage: number): string {
+  if (tage <= 0) return "heute fällig";
+  if (tage === 1) return "morgen fällig";
+  return `in ${tage} Tagen fällig`;
+}

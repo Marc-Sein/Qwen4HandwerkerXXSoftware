@@ -248,14 +248,14 @@ export default function LagerView({ admin, query }: AnsichtProps) {
       ek: a.ek_preis > 0 ? String(a.ek_preis) : "",
       uvp: a.uvp_preis > 0 ? String(a.uvp_preis) : "",
       ust: String(a.ust_satz),
-      ist: a.bestand > 0 ? String(a.bestand) : "",
+      ist: String(a.bestand),
       min: a.mindestbestand > 0 ? String(a.mindestbestand) : "",
       lieferant: a.lieferant ?? "",
       beschreibung: a.beschreibung ?? "",
     });
   };
 
-  /** Feldwerte -> API-Payload (fuer Neuanlage und Update). USt fest 19 %. */
+  /** Feldwerte -> API-Payload (fuer Neuanlage und Update). USt aus dem Feld. */
   const payloadAusFeldern = () => ({
     sku: felder.sku.trim(),
     bezeichnung: felder.bezeichnung.trim(),
@@ -263,7 +263,7 @@ export default function LagerView({ admin, query }: AnsichtProps) {
     kategori: felder.kategori.trim(),
     lieferant: felder.lieferant.trim(),
     verkaufspreis: zahl(felder.vk),
-    ustSatz: 19 as 0 | 5 | 7 | 19,
+    ustSatz: zahl(felder.ust) as 0 | 5 | 7 | 19,
     ekPreis: zahl(felder.ek),
     uvpPreis: zahl(felder.uvp),
     mindestbestand: zahl(felder.min),

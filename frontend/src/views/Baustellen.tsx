@@ -44,6 +44,7 @@ export default function BaustellenView(_props: AnsichtProps) {
   };
 
   const loeschen = async (id: number) => {
+    if (!window.confirm("Baustelle wirklich löschen?")) return;
     try { await api(`/api/baustellen/${id}`, "DELETE"); toast("Baustelle gelöscht."); await laden(); }
     catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
   };

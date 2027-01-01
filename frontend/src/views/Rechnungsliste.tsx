@@ -27,7 +27,7 @@ const GRUPPEN: ReadonlyArray<{ wert: GruppenWert; titel: string; pruefe: (r: Rec
   {
     wert: "OFFEN",
     titel: "Offen",
-    pruefe: (r) => !r.ueberfaellig && r.status !== "ENTWURF" && r.zahlungsstatus !== "BEZAHLT",
+    pruefe: (r) => !r.ueberfaellig && r.status !== "ENTWURF" && r.status !== "STORNIERT" && r.zahlungsstatus !== "BEZAHLT",
   },
 ];
 
@@ -180,6 +180,7 @@ function RechnungDrawer({
 }) {
   const toast = useToast();
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
+  const [detailFehler, setDetailFehler] = useState(false);
   const [finalisieren, setFinalisieren] = useState(false);
   const [lade, setLade] = useState(false);
   const [druckAuswahl, setDruckAuswahl] = useState(false);
@@ -189,15 +190,23 @@ function RechnungDrawer({
   const [finalisiertNummer, setFinalisiertNummer] = useState<string | null>(null);
 
   useEffect(() => {
+    setDetailFehler(false);
     api<Record<string, unknown>>(`/api/rechnungen/${id}`)
       .then(setDetail)
-      .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
+      .catch((e) => {
+        setDetailFehler(true);
+        toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true);
+      });
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!detail) {
     return (
       <Dialog offen onSchliessen={onSchliessen} titel="Rechnung">
-        <Skeleton anzahl={2} hoehe="h-10" />
+        {detailFehler ? (
+          <p className="py-4 text-center text-sm text-danger">Rechnung konnte nicht geladen werden.</p>
+        ) : (
+          <Skeleton anzahl={2} hoehe="h-10" />
+        )}
       </Dialog>
     );
   }

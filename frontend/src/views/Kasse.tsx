@@ -231,7 +231,7 @@ export default function KasseView({ admin }: AnsichtProps) {
     0,
   );
   const brutto = verkaufsZeilen.reduce((s, p) => s + vorzeichen(p) * p.menge * p.einzelpreis, 0);
-  const ausgabenSumme = ausgabeZeilen.reduce((s, p) => s + p.einzelpreis, 0);
+  const ausgabenSumme = ausgabeZeilen.reduce((s, p) => s + p.menge * p.einzelpreis, 0);
 
   function vorschlagWaehle(a: Artikel) {
     setPositionen((ps) =>
@@ -371,7 +371,7 @@ export default function KasseView({ admin }: AnsichtProps) {
       for (const a of ausgaben) {
         await api("/api/kassenbuch", "POST", {
           buchungsdatum: heuteLokal(),
-          betrag: -Math.abs(a.einzelpreis),
+          betrag: -Math.abs(a.menge * a.einzelpreis),
           zweck: a.bezeichnung,
         });
       }

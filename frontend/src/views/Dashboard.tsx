@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
-import { datum, money, zeit, ueberfaelligText, heuteLokal, tagSchluessel } from "../format";
+import { datum, money, zeit, ueberfaelligText, faelligInText, heuteLokal, tagSchluessel } from "../format";
 import { ampelLabel } from "../labels";
 import { AmpelDot, Karte, Leerzustand, Skeleton, useToast } from "../ui";
 import type { AnsichtProps, Termin } from "./types";
@@ -265,7 +265,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
                   <span className="w-28 flex-none font-semibold text-sm">{r.nummer ?? "—"}</span>
                   <span className="min-w-0 flex-1 truncate text-sm">{r.kunde}</span>
                   <span className="flex-none text-xs text-muted">
-                    fällig {datum(r.faellig)} ({ueberfaelligText(r.tageBisFaellig)})
+                    fällig {datum(r.faellig)} ({faelligInText(r.tageBisFaellig)})
                   </span>
                   <span className="w-24 flex-none text-right tabular-nums">{money(r.offen)}</span>
                 </li>

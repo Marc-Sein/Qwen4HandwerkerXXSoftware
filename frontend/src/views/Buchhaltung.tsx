@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, FileUp, Landmark, Link2, UploadCloud } from "lucide-react";
 import { api } from "../api";
-import { datum, money } from "../format";
+import { datum, money, parseDeutschZahl } from "../format";
 import { zuordnungArtLabel } from "../labels";
 import {
   Button,
@@ -88,7 +88,7 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
       .then(([z, za, r, er]) => {
         setZuordnungen(z);
         setZahlungen(za);
-        setOffeneRechnungen(r.filter((x) => x.status !== "ENTWURF" && x.zahlungsstatus !== "BEZAHLT"));
+        setOffeneRechnungen(r.filter((x) => x.status !== "ENTWURF" && x.status !== "STORNIERT" && x.zahlungsstatus !== "BEZAHLT"));
         setEingangsrechnungen(er);
       })
       .catch((e) => toast(e instanceof Error ? e.message : "Buchhaltung konnte nicht geladen werden.", true))
@@ -308,7 +308,7 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
                 </label>
               ))}
               <Button onClick={async () => {
-                const teile = Object.entries(verteilenBetraege).filter(([, v]) => v.trim()).map(([id, v]) => ({ rechnungId: Number(id), betrag: Number(v.replace(",", ".")) }));
+                const teile = Object.entries(verteilenBetraege).filter(([, v]) => v.trim()).map(([id, v]) => ({ rechnungId: Number(id), betrag: parseDeutschZahl(v) }));
                 if (!verteilenZahlungId || teile.length === 0) { toast("Bitte Zahlung und mindestens eine Rechnung wählen.", true); return; }
                 try { const r = await api<{ rest: number }>("/api/buchhaltung/zuordnungen/verteilen", "POST", { zahlungId: verteilenZahlungId, teile }); toast(`Verteilt. Rest der Zahlung: ${money(r.rest)}`); setVerteilenBetraege({}); neuLaden(); }
                 catch (e) { toast(e instanceof Error ? e.message : "Fehler", true); }
@@ -425,7 +425,7 @@ function ManuelleZuordnung({
                           await api("/api/buchhaltung/zuordnungen", "POST", {
                             zahlungId: z.id,
                             rechnungId: Number(wahl[z.id].rechnungId),
-                            betrag: wahl[z.id]?.betrag ? Number(wahl[z.id].betrag) : undefined,
+                            betrag: wahl[z.id]?.betrag ? parseDeutschZahl(wahl[z.id].betrag) : undefined,
                           });
                           toast("Zahlung zugeordnet.");
                           onGeaendert();

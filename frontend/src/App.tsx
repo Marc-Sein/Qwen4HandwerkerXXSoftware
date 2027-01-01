@@ -523,7 +523,7 @@ function Shell({
                 setOfflineLade(false);
                 setOfflineAnzahl(wartendeAnzahl());
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber/40 bg-amber-soft px-2.5 py-1.5 text-xs font-semibold text-amber-ink"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber/40 bg-amber-soft px-2.5 py-1.5 text-xs font-semibold text-amber"
               title="Offline-Änderungen werden gesendet"
             >
               <WifiOff size={14} aria-hidden />

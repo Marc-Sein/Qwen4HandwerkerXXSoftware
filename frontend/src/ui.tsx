@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Mail, Printer, X, type LucideIcon } from "lucide-react";
-import { statusLabel, statusTon, type Ton } from "./labels";
+import { ampelLabel, statusLabel, statusTon, type Ton } from "./labels";
 
 export const cx = (...teile: Array<string | false | null | undefined>) =>
   teile.filter(Boolean).join(" ");
@@ -154,7 +154,7 @@ export function AmpelDot({ farbe, text }: { farbe: string; text?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span className={cx("h-2.5 w-2.5 rounded-full flex-none", farbeKlasse)} aria-hidden />
-      {text && <span className="text-xs text-muted">{statusLabel(f)}</span>}
+      {text && <span className="text-xs text-muted">{ampelLabel(f)}</span>}
     </span>
   );
 }
