@@ -18,7 +18,12 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   pruefung) unveraendert. Nachgang (Nutzer-Feedback): links/rechts als
   identische Karten (gleiche Groesse, Rahmen, Innenabstand) — die
   schwebenden Label-Chips werden nicht mehr am Rand abgeschnitten,
-  beide Seiten haben Luft zum oberen Rand.
+  beide Seiten haben Luft zum oberen Rand. Nachgang 2 (Nutzer-Feedback):
+  erzwungene Dialoghoehe entfernt — die Karten folgen dem Inhalt, die
+  Beschreibung steht direkt unter den Feldern (feste Hoehe statt
+  starrer 30%); das Feld „Titel" heißt jetzt „Titel des Termins" mit
+  Hinweis „Was wird gemacht?" (Placeholder) — es ist der Termin-Titel,
+  nicht der Kunden-Titel.
 - **Refactor ohne Verhaltensänderung (Commit `56295a5`):** Frontend-Views
   aufgeteilt (`einstellungen/Formulare`, `kalender/Ansicht` + `TerminDialog` +
   `zeit`, `kasse/helfer`, `kunden/DetailAnsicht`); Backend-Helfer ausgelagert
