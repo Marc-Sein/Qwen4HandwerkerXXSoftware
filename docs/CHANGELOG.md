@@ -7,6 +7,15 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 ## [Unreleased] - 2027-01-01
 
 ### Geaendert
+- **Kalender — Termin-Dialog zweispaltig umgebaut (Nutzer-Wunsch
+  01.01.2027):** Der Dialog ist deutlich groesser (`sm:max-w-5xl`,
+  `sm:h-[80vh]`). Links stehen die Eingabefelder (Kundendaten + Titel/
+  Beginn/Ende, bei Bedarf scrollbar), rechts das Live-Suchergebnis als
+  eigenes Panel (statt der bisherigen Trefferliste unter den Feldern),
+  unten belegen die Beschreibung die unteren 30% der Dialoghoehe. Auf
+  Mobilgeraeten stapelt sich alles weiterhin untereinander. Reines
+  Layout-Umbauen — Logik (Live-Suche, kundeId/kunde-Block, Pflicht-
+  pruefung) unveraendert.
 - **Refactor ohne Verhaltensänderung (Commit `56295a5`):** Frontend-Views
   aufgeteilt (`einstellungen/Formulare`, `kalender/Ansicht` + `TerminDialog` +
   `zeit`, `kasse/helfer`, `kunden/DetailAnsicht`); Backend-Helfer ausgelagert

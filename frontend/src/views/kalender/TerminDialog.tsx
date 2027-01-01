@@ -287,10 +287,13 @@ export function TerminDialog({
   };
 
   return (
-    <Dialog offen onSchliessen={onSchliessen} titel={istNeu ? "Neuer Termin" : "Termin bearbeiten"} breite="sm:max-w-lg">
-      <div className="flex flex-col gap-5">
+    <Dialog offen onSchliessen={onSchliessen} titel={istNeu ? "Neuer Termin" : "Termin bearbeiten"} breite="sm:max-w-5xl sm:h-[80vh]">
+      {/* Zwei-Spalten-Layout (Nutzer-Wunsch 01.01.2027): links die Eingaben,
+          rechts das Live-Suchergebnis, unten 30% die Beschreibung. Auf
+          Mobilgeraeten stapelt sich alles wieder untereinander. */}
+      <div className="flex flex-col gap-4 sm:h-[calc(80vh-5.5rem)]">
         {fehler && (
-          <div className="rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
+          <div className="shrink-0 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
             {fehler}
           </div>
         )}
@@ -299,7 +302,7 @@ export function TerminDialog({
             geaenderte Angaben gehen als kunde-Block ans Backend (findet oder
             legt den Kunden an — kein Duplikat, keine doppelte Eingabe). */}
         {istNeu && auswahl !== null && (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-soft px-3 py-2 text-sm">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-soft px-3 py-2 text-sm">
             {kontaktBeruehrt ? (
               <>
                 <span className="text-muted">
@@ -332,104 +335,106 @@ export function TerminDialog({
           </div>
         )}
 
-        {/* Kontaktdaten — dieselben Felder, Breiten und Pflichtangaben wie im
-            Kundenmodul (Nachname/Vorname, Strasse/Nr., PLZ/Ort mit
-            Autoverstaendigung, Telefon/E-Mail). */}
-        <div className="flex flex-wrap gap-4">
-          <Feld label="Nachname" className="flex-1">
-            <input className={eingabeKlasse} value={kontakt.nachname} onChange={(e) => setzeKontakt("nachname", e.target.value)} />
-          </Feld>
-          <Feld label="Vorname" className="flex-1">
-            <input className={eingabeKlasse} value={kontakt.vorname} onChange={(e) => setzeKontakt("vorname", e.target.value)} />
-          </Feld>
-        </div>
-        <div className="flex flex-wrap gap-4">
-          <Feld label="Straße" className="flex-1">
-            <input className={eingabeKlasse} value={kontakt.strasse} onChange={(e) => setzeKontakt("strasse", e.target.value)} />
-          </Feld>
-          <Feld label="Nr." className="w-20">
-            <input className={eingabeKlasse} maxLength={20} value={kontakt.hsnummer} onChange={(e) => setzeKontakt("hsnummer", e.target.value)} />
-          </Feld>
-        </div>
-        <div className="flex flex-wrap gap-4">
-          <PlzAutofill
-            plz={kontakt.plz}
-            ort={kontakt.ort}
-            setze={(feld, wert) => setzeKontakt(feld, wert)}
-            plzKlasse="w-24"
-            ortKlasse="flex-1"
-          />
-        </div>
-        <div className="flex flex-wrap gap-4">
-          <Feld label="Telefon" className="w-56">
-            <input className={eingabeKlasse} inputMode="tel" maxLength={20} value={kontakt.telefon} onChange={(e) => setzeKontakt("telefon", e.target.value)} />
-          </Feld>
-          <Feld label="E-Mail" className="flex-1">
-            <input className={eingabeKlasse} type="email" value={kontakt.email} onChange={(e) => setzeKontakt("email", e.target.value)} />
-          </Feld>
-        </div>
+        {/* Hauptbereich: links Eingaben, rechts Suchergebnis */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Links: Kundendaten + Termin-Details */}
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1">
+            {/* Kontaktdaten — dieselben Felder, Breiten und Pflichtangaben wie im
+                Kundenmodul (Nachname/Vorname, Strasse/Nr., PLZ/Ort mit
+                Autoverstaendigung, Telefon/E-Mail). */}
+            <div className="flex flex-wrap gap-4">
+              <Feld label="Nachname" className="flex-1">
+                <input className={eingabeKlasse} value={kontakt.nachname} onChange={(e) => setzeKontakt("nachname", e.target.value)} />
+              </Feld>
+              <Feld label="Vorname" className="flex-1">
+                <input className={eingabeKlasse} value={kontakt.vorname} onChange={(e) => setzeKontakt("vorname", e.target.value)} />
+              </Feld>
+            </div>
+            <div className="flex flex-wrap gap-4">
+              <Feld label="Straße" className="flex-1">
+                <input className={eingabeKlasse} value={kontakt.strasse} onChange={(e) => setzeKontakt("strasse", e.target.value)} />
+              </Feld>
+              <Feld label="Nr." className="w-20">
+                <input className={eingabeKlasse} maxLength={20} value={kontakt.hsnummer} onChange={(e) => setzeKontakt("hsnummer", e.target.value)} />
+              </Feld>
+            </div>
+            <div className="flex flex-wrap gap-4">
+              <PlzAutofill
+                plz={kontakt.plz}
+                ort={kontakt.ort}
+                setze={(feld, wert) => setzeKontakt(feld, wert)}
+                plzKlasse="w-24"
+                ortKlasse="flex-1"
+              />
+            </div>
+            <div className="flex flex-wrap gap-4">
+              <Feld label="Telefon" className="w-56">
+                <input className={eingabeKlasse} inputMode="tel" maxLength={20} value={kontakt.telefon} onChange={(e) => setzeKontakt("telefon", e.target.value)} />
+              </Feld>
+              <Feld label="E-Mail" className="flex-1">
+                <input className={eingabeKlasse} type="email" value={kontakt.email} onChange={(e) => setzeKontakt("email", e.target.value)} />
+              </Feld>
+            </div>
 
-        {/* Trefferliste: jedes Kontakt-Feld sucht live (wie im Kundenmodul —
-            "Ziegelstr" in der Strasse zeigt alle Bewohner dieser Strasse,
-            zusaetzlich "Müller" im Nachname grenzt ein). Klick uebernimmt den
-            Kunden; kein Treffer => beim Speichern wird ein neuer Kunde
-            angelegt (das Backend findet oder legt ueber die Angaben an). */}
-        {(ergebnisse.length > 0 || sucheAktiv) && (
-          <div className="rounded-lg border border-line bg-surface-soft p-2">
-            {ergebnisse.length > 0 ? (
-              <>
-                <p className="px-1 pb-1 text-2xs text-muted">
-                  {ergebnisse.length} Treffer — Klick zum Uebernehmen:
+            {/* Termin-Details */}
+            <Feld label="Titel" className="w-full shrink-0">
+              <input className={eingabeKlasse} value={titel} onChange={(e) => setTitel(e.target.value)} />
+            </Feld>
+            <div className="flex flex-wrap gap-4">
+              <Feld label="Beginn" className="flex-1 min-w-0">
+                <input type="datetime-local" className={eingabeKlasse} value={beginn} onChange={(e) => setBeginn(e.target.value)} />
+              </Feld>
+              <Feld label="Ende" className="flex-1 min-w-0">
+                <input type="datetime-local" className={eingabeKlasse} value={ende} onChange={(e) => setEnde(e.target.value)} />
+              </Feld>
+            </div>
+          </div>
+
+          {/* Rechts: Live-Suchergebnis. Jedes Kontakt-Feld sucht live (wie im
+              Kundenmodul — "Ziegelstr" in der Strasse zeigt alle Bewohner
+              dieser Strasse, zusaetzlich "Müller" im Nachname grenzt ein).
+              Klick uebernimmt den Kunden; kein Treffer => beim Speichern wird
+              ein neuer Kunde angelegt. */}
+          <div className="flex min-h-0 flex-col rounded-lg border border-line bg-surface-soft p-3">
+            <p className="shrink-0 pb-2 text-2xs text-muted">
+              {sucheAktiv ? "Suchergebnis — Klick zum Uebernehmen:" : "Suchergebnis — bei der Eingabe erscheint hier die Kundensuche."}
+            </p>
+            <div className="flex max-h-56 flex-col gap-1 overflow-y-auto sm:max-h-none sm:min-h-0 sm:flex-1">
+              {ergebnisse.length > 0 ? (
+                ergebnisse.map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    onClick={() => kundeWaehlen(k)}
+                    className="rounded-lg border border-line bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-soft"
+                  >
+                    <span className="block truncate text-sm font-medium text-ink">
+                      {[k.vorname, k.nachname].filter(Boolean).join(" ")}
+                      {k.nummer ? ` (${k.nummer})` : ""}
+                    </span>
+                    <span className="block truncate text-xs text-muted">
+                      {[k.strasse, k.hsnummer].filter(Boolean).join(" ")}
+                      {k.plz || k.ort ? ` · ${[k.plz, k.ort].filter(Boolean).join(" ")}` : ""}
+                      {k.telefon ? ` · ${k.telefon}` : ""}
+                    </span>
+                  </button>
+                ))
+              ) : sucheAktiv ? (
+                <p className="px-1 py-1 text-sm text-muted">
+                  Kein Kunde mit diesen Angaben — beim Speichern wird ein neuer Kunde angelegt.
                 </p>
-                <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-                  {ergebnisse.map((k) => (
-                    <button
-                      key={k.id}
-                      type="button"
-                      onClick={() => kundeWaehlen(k)}
-                      className="rounded-lg border border-line bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-soft"
-                    >
-                      <span className="block truncate text-sm font-medium text-ink">
-                        {[k.vorname, k.nachname].filter(Boolean).join(" ")}
-                        {k.nummer ? ` (${k.nummer})` : ""}
-                      </span>
-                      <span className="block truncate text-xs text-muted">
-                        {[k.strasse, k.hsnummer].filter(Boolean).join(" ")}
-                        {k.plz || k.ort ? ` · ${[k.plz, k.ort].filter(Boolean).join(" ")}` : ""}
-                        {k.telefon ? ` · ${k.telefon}` : ""}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="px-1 py-1 text-sm text-muted">
-                Kein Kunde mit diesen Angaben — beim Speichern wird ein neuer Kunde angelegt.
-              </p>
-            )}
+              ) : null}
+            </div>
           </div>
-        )}
-
-        {/* Termin-Details */}
-        <div className="flex flex-col gap-4">
-          <Feld label="Titel" className="w-full">
-            <input className={eingabeKlasse} value={titel} onChange={(e) => setTitel(e.target.value)} />
-          </Feld>
-          <div className="flex flex-wrap gap-4">
-            <Feld label="Beginn" className="flex-1 min-w-0">
-              <input type="datetime-local" className={eingabeKlasse} value={beginn} onChange={(e) => setBeginn(e.target.value)} />
-            </Feld>
-            <Feld label="Ende" className="flex-1 min-w-0">
-              <input type="datetime-local" className={eingabeKlasse} value={ende} onChange={(e) => setEnde(e.target.value)} />
-            </Feld>
-          </div>
-          <Feld label="Beschreibung" className="w-full">
-            <textarea className={cx(eingabeKlasse, "min-h-24")} value={beschreibung} onChange={(e) => setBeschreibung(e.target.value)} />
-          </Feld>
         </div>
+
+        {/* Unten (30% der Hohe): Beschreibung */}
+        <Feld label="Beschreibung" className="shrink-0 min-h-24 sm:h-[30%] sm:min-h-0">
+          <textarea className={cx(eingabeKlasse, "min-h-24 sm:min-h-0 sm:flex-1 resize-none")} value={beschreibung} onChange={(e) => setBeschreibung(e.target.value)} />
+        </Feld>
 
         {/* Buttons */}
-        <div className="flex justify-end gap-3 pt-2">
+        <div className="flex shrink-0 justify-end gap-3">
           <Button variante="sekundaer" onClick={onSchliessen}>
             Abbrechen
           </Button>
