@@ -24,6 +24,11 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   starrer 30%); das Feld „Titel" heißt jetzt „Titel des Termins" mit
   Hinweis „Was wird gemacht?" (Placeholder) — es ist der Termin-Titel,
   nicht der Kunden-Titel.
+- **Cache-Buster (Nutzer-Problem 01.01.2027):** nach dem Klick-Deploy
+  sah ein Client in Woche/Tag eine leere Fassung (Monat ok) —
+  Verdacht: haengender alter Cache/Service-Worker. Die ausgelieferte
+  Index.html referenziert app.js/style.css jetzt mit ?v=<Buildzeit>;
+  damit umgeht auch ein Cache-First-Worker die veraltete Fassung.
 - **Kalender — Klick-Semantik praecisiert (Nutzer-Wunsch 01.01.2027):**
   Klick auf einen Tag (Monats-/Zeitansicht) oeffnet direkt den Neuen-
   Termin-Dialog mit diesem Tag (09:00) vorbelegt — auch wenn der Tag
