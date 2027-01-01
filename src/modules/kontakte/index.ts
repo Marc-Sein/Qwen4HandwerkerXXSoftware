@@ -216,7 +216,11 @@ export function registerKontakteModul(app: FastifyInstance, ctx: ModulKontext): 
     }
     try {
       const { createWorker } = await import("tesseract.js");
-      const worker = await createWorker("deu");
+      // Sprachdaten lokal (public/lang/deu.traineddata.gz) statt CDN-Download —
+      // OCR funktioniert auch ohne Internet am NAS.
+      const worker = await createWorker("deu", undefined, {
+        langPath: path.join(process.cwd(), "public", "lang"),
+      });
       try {
         const resultat = await worker.recognize(puffer);
         return { id, text: String(resultat.data?.text ?? "").trim() };

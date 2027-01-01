@@ -56,6 +56,28 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Doppel-Klicks/Retry bei Kalender- und Kunden-Anlage werden abgefangen.
 - **Offline-Modul im Frontend:** `frontend/src/offline.ts` (Offline-Status
   für die PWA); `api.ts` nutzt es.
+- **Kalender — Hover-Hervorhebung an Terminen (Nutzer-Wunsch 01.01.2027):**
+  Monats-Chips, Wochen-/Tag-Blocks und Tageslisten-Karten heben sich beim
+  Überfahren federnd (`os-spring`) mit Schatten, Akzent-Ring und Aufhellen an,
+  Dazu Tooltip „… — anklicken zum Bearbeiten". Die reine Zell-Hervorhebung
+  reichte nicht — das Ziel muss vor dem Klick erkennbar sein.
+- **Kalender — Monatsansicht zeigt ALLE Termine pro Tag (Nutzer-Bericht
+  01.01.2027):** Der 3er-Cap mit „+N weitere" entfällt; Zeilen wachsen mit dem
+  Inhalt, der Kalender-Wrapper scrollt intern bei sehr vollen Monaten.
+- **Ladezustand flackerfrei + Module instant (Nutzer-Feedback 01.01.2027):**
+  Skeleton-Balken pulsieren nicht mehr (statische Balken, „Flackern ist nicht
+  very human"); der Service-Worker (v202) bedient JS/CSS cache-first mit
+  Hintergrund-Auffrischung, HTML bleibt Netzwerk-first — Modulwechsel kommen
+  aus dem Cache statt neu vom Netz (NAS-Antwortzeiten waren nie das Problem:
+  Health ~200 ms, die 2–3 s waren Transfer über die Fritz-Relay-Strecke).
+- **Repo-Cleanup + Offline-OCR (Nutzer-Frage nach Restbeständen 01.01.2027):**
+  `deu.traineddata` (2 MB, Root) wurde nicht gebraucht (tesseract.js holte
+  „deu" per CDN). Wandert nach `public/lang/deu.traineddata.gz` und wird über
+  `langPath` in `src/modules/kontakte/index.ts` verdrahtet — OCR am NAS geht
+  damit auch ohne Internet; Root-Datei gelöscht.
+- **Doku — Docker-Einordnung:** NAS läuft NATIV (systemd + Node + SQLite);
+  `Dockerfile`/`docker-compose.yml` sind der optionale Stack (Postgres +
+  nginx), nicht im NAS-Einsatz. DEPLOY.md ergänzt, STATUS.md nachgeführt.
 
 ### Hinzugefuegt
 - **Tests:** unverändert 241 grün (`npm run check`).

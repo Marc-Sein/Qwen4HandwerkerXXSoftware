@@ -43,6 +43,19 @@ die echten Werte stehen in `.env` (gitignored) bzw. auf dem USB-Stick /
   sperren/Transaktionen. `DATABASE_URL=postgres://...` ⇒ dieser Treiber.
 - Der Code bleibt in einem portablen SQL-Teilmengen-Dialekt — beide laufen.
 
+## Aktueller Stand & Docker (01.01.2027)
+- **NAS-Produktion läuft NATIV**, nicht in Docker: systemd-Dienst `handwerkspro`
+  (User `mArc`) mit Node direkt, SQLite unter
+  `/volume1/homes/mArc/handwerkpro/daten/handwerkspro.sqlite`, Dienst startet
+  nach Reboot automatisch. Kein Container auf dem NAS im Einsatz.
+- `Dockerfile` + `docker-compose.yml` im Repo-Root sind ein **optionaler Stack**
+  (App + PostgreSQL 17 + nginx-Proxy, siehe `deploy/nginx.conf`) — für
+  Multi-User-Produktion über PostgreSQL oder Tests gegen echte DB. Wer den
+  Stack nimmt: `cp .env.example .env`, `POSTGRES_PASSWORD` setzen,
+  `docker compose up -d`.
+- PostgreSQL bleibt voll unterstützt (Dialekt-Umschaltung über `DATABASE_URL`);
+  SQLite bleibt der Standard für Entwicklung, Tests und den NAS-Einzelplatz.
+
 ## Qualitätsgate (vor/after Änderungen)
 - `npm run check` — Frontend-Typencheck + Backend-Typencheck + ESLint + Vitest.
 - `npm run test:pg` — komplette Suite gegen echtes PostgreSQL

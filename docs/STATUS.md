@@ -6,6 +6,13 @@
 > **Stand:** 01.01.2027 — Version **1.5.0** (Refactor-Commit `56295a5`, live
 > auf dem NAS deployt 13:12 mit Backup `pre-deploy-20270101-131119`;
 > Health-Check OK, Live-`app.js`/`style.css` hash-identisch zum lokalen Build).
+> **Nachtrag 01.01.2027 (Spätnachmittag, bis Commit `d28e50d`+Cleanup):**
+> Klick-Semantik im Kalender (Termin→Bearbeiten, Tag→Neu, Nummer→Tagesliste),
+> Hover-Lift an Terminen, Monatsansicht zeigt alle Termine pro Tag,
+> flackerfreie Skeletons + SW cache-first (instant Module, v202),
+> Repo-Cleanup: `deu.traineddata` → `public/lang/deu.traineddata.gz`
+> (Offline-OCR verdrahtet). **Docker:** NAS läuft NATIV (systemd+Node+SQLite);
+> `Dockerfile`/`docker-compose.yml` = optionaler Stack, nicht im Einsatz.
 > Vorheriger Release-Stand 31.12.2026: Feature-Commit `061b851` (live
 > neu gestartet 23:31; Live-Smoke-Test bestanden, Testdaten aufgeraeumt).
 > Release 1.5.0: „Neuer Termin" = Kunden-Maske — Kunden-Daten-Block im
