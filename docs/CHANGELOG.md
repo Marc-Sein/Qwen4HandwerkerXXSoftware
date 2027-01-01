@@ -15,7 +15,10 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   unten belegen die Beschreibung die unteren 30% der Dialoghoehe. Auf
   Mobilgeraeten stapelt sich alles weiterhin untereinander. Reines
   Layout-Umbauen — Logik (Live-Suche, kundeId/kunde-Block, Pflicht-
-  pruefung) unveraendert.
+  pruefung) unveraendert. Nachgang (Nutzer-Feedback): links/rechts als
+  identische Karten (gleiche Groesse, Rahmen, Innenabstand) — die
+  schwebenden Label-Chips werden nicht mehr am Rand abgeschnitten,
+  beide Seiten haben Luft zum oberen Rand.
 - **Refactor ohne Verhaltensänderung (Commit `56295a5`):** Frontend-Views
   aufgeteilt (`einstellungen/Formulare`, `kalender/Ansicht` + `TerminDialog` +
   `zeit`, `kasse/helfer`, `kunden/DetailAnsicht`); Backend-Helfer ausgelagert

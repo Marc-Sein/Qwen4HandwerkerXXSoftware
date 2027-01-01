@@ -291,7 +291,7 @@ export function TerminDialog({
       {/* Zwei-Spalten-Layout (Nutzer-Wunsch 01.01.2027): links die Eingaben,
           rechts das Live-Suchergebnis, unten 30% die Beschreibung. Auf
           Mobilgeraeten stapelt sich alles wieder untereinander. */}
-      <div className="flex flex-col gap-4 sm:h-[calc(80vh-5.5rem)]">
+      <div className="flex flex-col gap-4 pt-2 sm:h-[calc(80vh-6rem)]">
         {fehler && (
           <div className="shrink-0 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
             {fehler}
@@ -335,10 +335,13 @@ export function TerminDialog({
           </div>
         )}
 
-        {/* Hauptbereich: links Eingaben, rechts Suchergebnis */}
+        {/* Hauptbereich: links Eingaben, rechts Suchergebnis — beide Seiten
+            als identische Karten (gleiche Breite, Hoehe, Rahmen, Innenabstand;
+            der Innenabstand verhindert, dass die schwebenden Label-Chips am
+            Rand abgeschnitten werden). */}
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Links: Kundendaten + Termin-Details */}
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-xl border border-line p-4">
             {/* Kontaktdaten — dieselben Felder, Breiten und Pflichtangaben wie im
                 Kundenmodul (Nachname/Vorname, Strasse/Nr., PLZ/Ort mit
                 Autoverstaendigung, Telefon/E-Mail). */}
@@ -395,7 +398,7 @@ export function TerminDialog({
               dieser Strasse, zusaetzlich "Müller" im Nachname grenzt ein).
               Klick uebernimmt den Kunden; kein Treffer => beim Speichern wird
               ein neuer Kunde angelegt. */}
-          <div className="flex min-h-0 flex-col rounded-lg border border-line bg-surface-soft p-3">
+          <div className="flex min-h-0 flex-col rounded-xl border border-line p-4">
             <p className="shrink-0 pb-2 text-2xs text-muted">
               {sucheAktiv ? "Suchergebnis — Klick zum Uebernehmen:" : "Suchergebnis — bei der Eingabe erscheint hier die Kundensuche."}
             </p>
