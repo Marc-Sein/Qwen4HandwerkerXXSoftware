@@ -58,7 +58,7 @@ export default function Kontakte(_props: AnsichtProps) {
 
   useEffect(() => {
     lade(suche);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [suche]);
 
   const setzen = (feld: keyof Karte, wert: string) =>

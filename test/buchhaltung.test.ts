@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
-import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { aktuellesJahr, createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+const JAHR = aktuellesJahr();
 import { parseBetrag } from "../src/modules/buchhaltung/index";
 
 describe("Modul Buchhaltung", () => {
@@ -67,7 +68,7 @@ describe("Modul Buchhaltung", () => {
       headers: { cookie },
     });
     expect(finalisiert.statusCode).toBe(200);
-    expect(finalisiert.json().nummer).toBe("HN-2026-00001");
+    expect(finalisiert.json().nummer).toBe(`HN-${JAHR}-00001`);
   });
 
   afterEach(async () => {
@@ -99,7 +100,7 @@ describe("Modul Buchhaltung", () => {
 
   it("CSV-Import: Rechnungsnummer im Zweck => AUTO-Zuordnung, Rechnung BEZAHLT, Termin GRUEN", async () => {
     const importErgebnis = await importCsv(
-      "Datum;Betrag;Verwendungszweck\n22.12.2026;202,30;Rechnung HN-2026-00001",
+      `Datum;Betrag;Verwendungszweck\n22.12.2026;202,30;Rechnung HN-${JAHR}-00001`,
     );
     expect(importErgebnis.importiert).toBe(1);
     const zuordnungen = importErgebnis.zuordnungen as Array<Record<string, unknown>>;
@@ -262,7 +263,7 @@ describe("Modul Buchhaltung", () => {
   });
 
   it("Zuordnungen listen (Frontend-Endpoint): AUTO-Zuordnung mit Rechnungsbezug", async () => {
-    const csv = "Datum;Betrag;Empfänger;Zweck\n2026-12-22;202.30;Anton Müller;Rechnung HN-2026-00001\n";
+    const csv = `Datum;Betrag;Empfänger;Zweck\n2026-12-22;202.30;Anton Müller;Rechnung HN-${JAHR}-00001\n`;
     const importRes = await app.inject({
       method: "POST",
       url: "/api/buchhaltung/csv-import",
@@ -277,14 +278,14 @@ describe("Modul Buchhaltung", () => {
     expect(Array.isArray(zeilen)).toBe(true);
     const auto = zeilen.find((z) => z.art === "AUTO");
     expect(auto).toBeDefined();
-    expect(auto.rechnung_nummer).toBe("HN-2026-00001");
+    expect(auto.rechnung_nummer).toBe(`HN-${JAHR}-00001`);
     expect(auto.bestaetigt).toBe(1);
   });
 
   // ---- Memo 0.16.0: Geld-Richtigkeit (Phase 1) ----
 
   it("Duplikatschutz: gleicher Zeitraum zweimal importiert => keine Doppelbuchungen", async () => {
-    const csv = "Datum;Betrag;Verwendungszweck\n22.12.2026;202,30;Rechnung HN-2026-00001";
+    const csv = `Datum;Betrag;Verwendungszweck\n22.12.2026;202,30;Rechnung HN-${JAHR}-00001`;
 
     const erster = await importCsv(csv);
     expect(erster.importiert).toBe(1);
@@ -308,7 +309,7 @@ describe("Modul Buchhaltung", () => {
   it("Auto-Zuordnung gleicht den Betrag gegen die offene Summe ab (Teil-/Ueberzahlung)", async () => {
     // Teilzahlung 100 von 202.30 mit Rechnungsnummer => nur 100 zuordnen
     const teil = await importCsv(
-      "Datum;Betrag;Verwendungszweck\n22.12.2026;100,00;Rechnung HN-2026-00001",
+      `Datum;Betrag;Verwendungszweck\n22.12.2026;100,00;Rechnung HN-${JAHR}-00001`,
     );
     expect((teil.zuordnungen as unknown[]).length).toBe(1);
     let rechnung = await app.inject({
@@ -320,7 +321,7 @@ describe("Modul Buchhaltung", () => {
 
     // Ueberzahlung 150 => nur die offene Summe (102.30) zuordnen
     const ueber = await importCsv(
-      "Datum;Betrag;Verwendungszweck\n22.12.2026;150,00;Rechnung HN-2026-00001",
+      `Datum;Betrag;Verwendungszweck\n22.12.2026;150,00;Rechnung HN-${JAHR}-00001`,
     );
     expect((ueber.zuordnungen as unknown[]).length).toBe(1);
     rechnung = await app.inject({
@@ -339,8 +340,8 @@ describe("Modul Buchhaltung", () => {
   it("Mehrere Zahlungen im selben Lauf respektieren die offene Summe", async () => {
     const csv =
       "Datum;Betrag;Verwendungszweck\n" +
-      "22.12.2026;100,00;Rechnung HN-2026-00001\n" +
-      "22.12.2026;102,30;Rechnung HN-2026-00001";
+      `22.12.2026;100,00;Rechnung HN-${JAHR}-00001\n` +
+      `22.12.2026;102,30;Rechnung HN-${JAHR}-00001`;
     const ergebnis = await importCsv(csv);
     expect(ergebnis.importiert).toBe(2);
     expect((ergebnis.zuordnungen as unknown[]).length).toBe(2);

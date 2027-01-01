@@ -19,8 +19,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ReceiptText,
+  RefreshCw,
   Search,
   Settings,
+  WifiOff,
   Sparkles,
   StickyNote,
   Users,
@@ -28,6 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, setSitzungVerloren, type Benutzer } from "./api";
+import { synchronisiere, wartendeAnzahl } from "./offline";
 import { useRoute } from "./router";
 import { rolleLabel } from "./labels";
 import {
@@ -331,6 +334,26 @@ function Shell({
   const [menueOffen, setMenueOffen] = useState(false);
   const [sucheOffen, setSucheOffen] = useState(false);
   const [detailsOffen, setDetailsOffen] = useState(false);
+  const [offlineAnzahl, setOfflineAnzahl] = useState(0);
+  const [offlineLade, setOfflineLade] = useState(false);
+
+  // Offline-Queue: bei Reconnect automatisch nachsenden, Anzahl anzeigen.
+  useEffect(() => {
+    const aktualisieren = () => setOfflineAnzahl(wartendeAnzahl());
+    const beiOnline = async () => {
+      setOfflineLade(true);
+      await synchronisiere().catch(() => 0);
+      setOfflineLade(false);
+      aktualisieren();
+    };
+    aktualisieren();
+    window.addEventListener("online", beiOnline);
+    window.addEventListener("offline", aktualisieren);
+    return () => {
+      window.removeEventListener("online", beiOnline);
+      window.removeEventListener("offline", aktualisieren);
+    };
+  }, []);
   // Seitenleiste einklappbar (nur Symbole) — Zustand bleibt ueber Reload erhalten.
   const [sidebarKlein, setSidebarKlein] = useState(() => {
     try {
@@ -491,6 +514,23 @@ function Shell({
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold tracking-tight">{titel}</h1>
           </div>
+          {offlineAnzahl > 0 && (
+            <button
+              type="button"
+              onClick={async () => {
+                setOfflineLade(true);
+                await synchronisiere().catch(() => 0);
+                setOfflineLade(false);
+                setOfflineAnzahl(wartendeAnzahl());
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber/40 bg-amber-soft px-2.5 py-1.5 text-xs font-semibold text-amber-ink"
+              title="Offline-Änderungen werden gesendet"
+            >
+              <WifiOff size={14} aria-hidden />
+              {offlineAnzahl} offline
+              <RefreshCw size={14} className={offlineLade ? "animate-spin" : ""} aria-hidden />
+            </button>
+          )}
           <IconButton label="Suchen (Strg+K)" icon={Search} onClick={() => setSucheOffen(true)} />
           <div className="hidden items-center gap-2 md:flex">
             <Avatar name={benutzer.name} />

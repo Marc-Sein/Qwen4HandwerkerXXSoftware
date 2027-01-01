@@ -4,7 +4,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
-import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { aktuellesJahr, createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+const JAHR = aktuellesJahr();
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import { pruefeMahnfaellig } from "../src/modules/mahnwesen/index";
 
@@ -91,10 +92,10 @@ describe("Modul Mahnwesen", () => {
     expect(mahnungen.length).toBe(1);
     expect(mahnungen[0].status).toBe("VORGESCHLAGEN");
     expect(mahnungen[0].stufe).toBe(1);
-    expect(mahnungen[0].nummer).toBe("HN-2026-00001");
+    expect(mahnungen[0].nummer).toBe(`HN-${JAHR}-00001`);
     // Textvorlage gerendert: Platzhalter ersetzt, Betrag/formatiert.
     const text = String(mahnungen[0].text);
-    expect(text).toContain("HN-2026-00001");
+    expect(text).toContain(`HN-${JAHR}-00001`);
     expect(text).toContain("142,80 €");
     expect(text).not.toContain("{nummer}");
     expect(text).not.toContain("{betrag}");
@@ -192,7 +193,7 @@ describe("Modul Mahnwesen", () => {
       method: "POST",
       url: "/api/buchhaltung/csv-import",
       headers: { cookie },
-      payload: { csvText: "Datum;Betrag;Verwendungszweck\n22.12.2026;142,80;Rechnung HN-2026-00001" },
+      payload: { csvText: `Datum;Betrag;Verwendungszweck\n22.12.2026;142,80;Rechnung HN-${JAHR}-00001` },
     });
     expect(csvAntwort.statusCode).toBe(200);
     await events.dispatchPending(db);
@@ -218,7 +219,7 @@ describe("Modul Mahnwesen", () => {
     expect(kandidaten[0].rechnungId).toBe(rechnungId);
     expect(kandidaten[0].stufe).toBe(1);
     expect(kandidaten[0].tageUeberfaellig).toBeGreaterThanOrEqual(45);
-    expect(String(kandidaten[0].textVorschlag)).toContain("HN-2026-00001");
+    expect(String(kandidaten[0].textVorschlag)).toContain(`HN-${JAHR}-00001`);
 
     await legeBenutzerAn(db, { name: "lesend", passwort: "Lesen12345!", rolle: "NUR_LESEN" });
     const login = await app.inject({
@@ -292,7 +293,7 @@ describe("Modul Mahnwesen", () => {
       method: "POST",
       url: "/api/buchhaltung/csv-import",
       headers: { cookie },
-      payload: { csvText: "Datum;Betrag;Verwendungszweck\n22.12.2026;142,80;Rechnung HN-2026-00001" },
+      payload: { csvText: `Datum;Betrag;Verwendungszweck\n22.12.2026;142,80;Rechnung HN-${JAHR}-00001` },
     });
     expect(csv.statusCode).toBe(200);
     await events.dispatchPending(db);

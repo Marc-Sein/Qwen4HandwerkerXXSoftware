@@ -26,6 +26,7 @@ import {
   type KalenderClient,
 } from "../../kernel/caldav/service.js";
 import { findeOderLegeKunde } from "../kunden/index.js";
+import { idempotenzTreffer, idempotenzSpeichern } from "../../kernel/idempotenz.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kalender.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kalender_caldav.js";
@@ -241,6 +242,11 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
   // gleicher Kunde => wird zugeordnet, neuer => wird angelegt (K-Nummer +
   // KundeAngelegt-Event). Termin und ggf. Kunde entstehen in EINER Transaktion.
   app.post("/api/termine", async (req, reply) => {
+    const schluessel = req.headers["x-idempotenz-schluessel"];
+    if (typeof schluessel === "string") {
+      const treffer = await idempotenzTreffer(db, schluessel);
+      if (treffer) return reply.code(treffer.status).send(treffer.antwort);
+    }
     const parsed = TerminAnlegenSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({
@@ -302,12 +308,14 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
         detail: { ueber: "termin", nummer: ergebnis.kundeNummer },
       });
     }
-    return reply.code(201).send({
+    const antwort = {
       id: ergebnis.id,
       kundeId: ergebnis.kundeId,
       kundeNeu: ergebnis.kundeNeu,
       ...(ergebnis.kundeNeu ? { kundeNummer: ergebnis.kundeNummer } : {}),
-    });
+    };
+    if (typeof schluessel === "string") await idempotenzSpeichern(db, schluessel, 201, antwort);
+    return reply.code(201).send(antwort);
   });
 
   // ---- Ändern (ADMIN); Farbe bleibt außen vor (abgeleiteter Zustand) ----

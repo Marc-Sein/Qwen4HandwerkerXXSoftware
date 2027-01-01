@@ -4,7 +4,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
-import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { aktuellesJahr, createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+const JAHR = aktuellesJahr();
 import { parseCamt } from "../src/modules/buchhaltung/bank/camt";
 
 const CAMT_ZWEI = `<?xml version="1.0" encoding="UTF-8"?>
@@ -16,7 +17,7 @@ const CAMT_ZWEI = `<?xml version="1.0" encoding="UTF-8"?>
       <BookgDt><Dt>2026-12-22</Dt></BookgDt>
       <NtryDtls>
         <TxDtls>
-          <RmtInf><Ustrd>Rechnung HN-2026-00001</Ustrd></RmtInf>
+          <RmtInf><Ustrd>Rechnung HN-${JAHR}-00001</Ustrd></RmtInf>
           <Dbtr><Nm>Anton Mueller</Nm></Dbtr>
         </TxDtls>
       </NtryDtls>
@@ -27,7 +28,7 @@ const CAMT_ZWEI = `<?xml version="1.0" encoding="UTF-8"?>
       <BookgDt><Dt>2026-12-23</Dt></BookgDt>
       <NtryDtls>
         <TxDtls>
-          <RmtInf><Ustrd>Rueckzahlung Rechnung HN-2026-00001</Ustrd></RmtInf>
+          <RmtInf><Ustrd>Rueckzahlung Rechnung HN-${JAHR}-00001</Ustrd></RmtInf>
           <Cdtr><Nm>Anton Mueller</Nm></Cdtr>
         </TxDtls>
       </NtryDtls>
@@ -88,7 +89,7 @@ describe("CAMT.052-Import", () => {
     expect(umsaetze.length).toBe(2);
     expect(umsaetze[0]!.betrag).toBe(202.3);
     expect(umsaetze[0]!.buchungsdatum).toBe("2026-12-22");
-    expect(umsaetze[0]!.zweck).toContain("HN-2026-00001");
+    expect(umsaetze[0]!.zweck).toContain(`HN-${JAHR}-00001`);
     expect(umsaetze[0]!.empfaenger).toBe("Anton Mueller");
     expect(umsaetze[1]!.betrag).toBe(-50);
     expect(umsaetze[1]!.buchungsdatum).toBe("2026-12-23");

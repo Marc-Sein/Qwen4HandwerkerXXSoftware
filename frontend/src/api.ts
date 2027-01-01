@@ -1,4 +1,5 @@
 /** Dünner API-Client: Cookies, Klartext-Fehler, Sitzungs-Verlust-Callback. */
+import { inQueue, neuSchluessel } from "./offline";
 
 export interface Benutzer {
   name: string;
@@ -14,14 +15,24 @@ export function setSitzungVerloren(fn: (() => void) | null) {
 
 export async function api<T>(pfad: string, methode = "GET", body?: unknown): Promise<T> {
   const init: RequestInit = { method: methode, credentials: "same-origin" };
+  const schreibend = methode !== "GET" && methode !== "HEAD";
+  const idempotenzSchluessel = schreibend ? neuSchluessel() : undefined;
   if (body !== undefined) {
-    init.headers = { "content-type": "application/json" };
+    init.headers = { "content-type": "application/json", ...(idempotenzSchluessel ? { "x-idempotenz-schluessel": idempotenzSchluessel } : {}) };
     init.body = JSON.stringify(body);
+  } else if (idempotenzSchluessel) {
+    init.headers = { "x-idempotenz-schluessel": idempotenzSchluessel };
   }
   let res: Response;
   try {
     res = await fetch(pfad, init);
   } catch {
+    // Nur Netzwerkfehler landen in der Offline-Queue — HTTP-Fehler sind
+    // echte Antworten des Servers und werden nicht erneut gesendet.
+    if (schreibend && idempotenzSchluessel) {
+      inQueue(pfad, methode, body, idempotenzSchluessel);
+      throw new ApiError("Offline: Änderung wird gespeichert und später gesendet.");
+    }
     throw new ApiError("Server nicht erreichbar — bitte Verbindung prüfen.");
   }
   if (res.status === 401) {

@@ -4,7 +4,8 @@ import type { Db } from "../src/kernel/db/driver";
 import { placeholders } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
-import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { aktuellesJahr, createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+const JAHR = aktuellesJahr();
 
 const POSITIONEN_ZWEI = [
   { beschreibung: "Arbeitszeit", menge: 2, einzelpreis: 60, ustSatz: 19 },
@@ -222,7 +223,7 @@ describe("Modul Rechnung", () => {
       headers: { cookie },
     });
     expect(finalisiert.statusCode).toBe(200);
-    expect(finalisiert.json().nummer).toBe("HN-2026-00001");
+    expect(finalisiert.json().nummer).toBe(`HN-${JAHR}-00001`);
 
     // Event liegt in der Outbox (gleicher Transaktionsschritt)
     const outbox = await db.all<{ event_typ: string }>("SELECT event_typ FROM outbox");
@@ -245,7 +246,7 @@ describe("Modul Rechnung", () => {
     });
     const rechnung = detail.json().rechnung;
     expect(rechnung.status).toBe("FINALISIERT");
-    expect(rechnung.nummer).toBe("HN-2026-00001");
+    expect(rechnung.nummer).toBe(`HN-${JAHR}-00001`);
     expect(rechnung.kunde_snapshot).not.toBeNull();
     expect(JSON.parse(rechnung.kunde_snapshot).nachname).toBe("Müller");
     expect(rechnung.firma_snapshot).not.toBeNull();
@@ -271,8 +272,8 @@ describe("Modul Rechnung", () => {
       url: `/api/rechnungen/${zweite.id}/finalisieren`,
       headers: { cookie },
     });
-    expect(f1.json().nummer).toBe("HN-2026-00001");
-    expect(f2.json().nummer).toBe("HN-2026-00002");
+    expect(f1.json().nummer).toBe(`HN-${JAHR}-00001`);
+    expect(f2.json().nummer).toBe(`HN-${JAHR}-00002`);
   });
 
   it("Präfix aus Einstellungen wird bei der Finalisierung beachtet", async () => {
@@ -290,7 +291,7 @@ describe("Modul Rechnung", () => {
       url: `/api/rechnungen/${entwurf.id}/finalisieren`,
       headers: { cookie },
     });
-    expect(finalisiert.json().nummer).toBe("MUST-2026-00001");
+    expect(finalisiert.json().nummer).toBe(`MUST-${JAHR}-00001`);
   });
 
   it("Liste: Status-Filter und Ueberfaellig-Flag", async () => {

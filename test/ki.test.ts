@@ -2,7 +2,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
-import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { aktuellesJahr, createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+const JAHR = aktuellesJahr();
 import { fuehreToolAus, KERNEL_TOOLS } from "../src/kernel/ki/tools";
 import { providerAusUmgebung } from "../src/kernel/ki/provider";
 import { leseAuditLog } from "../src/kernel/audit/audit";
@@ -128,14 +129,14 @@ describe("KI-Assistent", () => {
     >;
     expect(Array.isArray(treffer)).toBe(true);
     expect(treffer.length).toBeGreaterThanOrEqual(1);
-    expect(String(treffer[0].nummer)).toBe("HN-2026-00001");
+    expect(String(treffer[0].nummer)).toBe(`HN-${JAHR}-00001`);
   });
 
   it("zahlungZuordnen legt Vorschlag mit bestaetigt=0 an (Mensch bestaetigt)", async () => {
     await db.run(
       `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ["ki-test-1", "2026-12-22", "Anton Müller", "Rechnung HN-2026-00001", 60, "ki-test", "2026-12-22T10:00:00.000Z", "KI"],
+      ["ki-test-1", "2026-12-22", "Anton Müller", `Rechnung HN-${JAHR}-00001`, 60, "ki-test", "2026-12-22T10:00:00.000Z", "KI"],
     );
     const zahlung = await db.one<{ id: number }>("SELECT id FROM zahlung ORDER BY id DESC LIMIT 1");
 
@@ -183,7 +184,7 @@ describe("KI-Assistent", () => {
     await db.run(
       `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ["ki-audit-1", "2026-12-22", "Anton Müller", "Rechnung HN-2026-00001", 60, "ki-test", "2026-12-22T10:00:00.000Z", "KI"],
+      ["ki-audit-1", "2026-12-22", "Anton Müller", `Rechnung HN-${JAHR}-00001`, 60, "ki-test", "2026-12-22T10:00:00.000Z", "KI"],
     );
     const zahlung = await db.one<{ id: number }>("SELECT id FROM zahlung ORDER BY id DESC LIMIT 1");
     await fuehreToolAus("zahlungZuordnen", { zahlungId: zahlung!.id, rechnungId, betrag: 60 }, db);

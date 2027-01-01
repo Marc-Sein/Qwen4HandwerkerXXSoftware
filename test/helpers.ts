@@ -90,6 +90,28 @@ export function cookieAusAntwort(res: { headers: Record<string, unknown> }): str
   return erste.split(";")[0] as string;
 }
 
+/** Aktuelles Jahr — Nummern (z. B. HN-<Jahr>-00001) verwenden das Systemjahr,
+ *  daher dürfen Tests das Jahr nicht hartcodieren. */
+export function aktuellesJahr(): number {
+  return new Date().getFullYear();
+}
+
+/** ISO-Datum (YYYY-MM-DD) vor `tage` Tagen, relativ zum Systemdatum. */
+export function isoDatumVorTagen(tage: number): string {
+  return new Date(Date.now() - tage * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** ISO-Datum (YYYY-MM-DD) nach `tage` Tagen, relativ zum Systemdatum. */
+export function isoDatumNachTagen(tage: number): string {
+  return new Date(Date.now() + tage * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Deutsches Datum (TT.MM.JJJJ) vor `tage` Tagen, relativ zum Systemdatum. */
+export function deutschesDatumVorTagen(tage: number): string {
+  const iso = isoDatumVorTagen(tage);
+  return `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+}
+
 export async function loginAdmin(app: FastifyInstance): Promise<string> {
   const res = await app.inject({
     method: "POST",

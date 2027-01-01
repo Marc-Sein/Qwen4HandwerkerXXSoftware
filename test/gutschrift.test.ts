@@ -7,7 +7,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
-import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { aktuellesJahr, createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+const JAHR = aktuellesJahr();
 
 describe("Gutschriften", () => {
   let db: Db;
@@ -269,7 +270,7 @@ describe("Gutschriften", () => {
       url: "/api/buchhaltung/csv-import",
       headers: { cookie },
       payload: {
-        csvText: "Datum;Betrag;Verwendungszweck\n22.12.2026;202,30;Rechnung HN-2026-00001",
+        csvText: `Datum;Betrag;Verwendungszweck\n22.12.2026;202,30;Rechnung HN-${JAHR}-00001`,
         dateiname: "auszug.csv",
       },
     });
@@ -286,7 +287,7 @@ describe("Gutschriften", () => {
       url: "/api/buchhaltung/csv-import",
       headers: { cookie },
       payload: {
-        csvText: "Datum;Betrag;Verwendungszweck\n23.12.2026;-50,00;Rueckzahlung Rechnung HN-2026-00001",
+        csvText: `Datum;Betrag;Verwendungszweck\n23.12.2026;-50,00;Rueckzahlung Rechnung HN-${JAHR}-00001`,
         dateiname: "auszug2.csv",
       },
     });

@@ -13,6 +13,7 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
 import type { Db } from "../../kernel/db/driver.js";
+import { idempotenzTreffer, idempotenzSpeichern } from "../../kernel/idempotenz.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kunden.js";
 import { name as migration0002Name, sql as migration0002Sql } from "./migrations/0002_kunden_bemerkungen_vip.js";
@@ -484,6 +485,11 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
 
   // ---- Anlegen (ADMIN) ----
   app.post("/api/kunden", async (req, reply) => {
+    const schluessel = req.headers["x-idempotenz-schluessel"];
+    if (typeof schluessel === "string") {
+      const treffer = await idempotenzTreffer(db, schluessel);
+      if (treffer) return reply.code(treffer.status).send(treffer.antwort);
+    }
     const parsed = KundeSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({
@@ -530,7 +536,9 @@ export function registerKundenModul(app: FastifyInstance, ctx: ModulKontext): vo
       objekt: `kunde:${id}`,
       detail: { vorname: k.vorname, nachname: k.nachname, ort: k.ort },
     });
-    return reply.code(201).send({ id, nummer: angelegt.nummer });
+    const antwort = { id, nummer: angelegt.nummer };
+    if (typeof schluessel === "string") await idempotenzSpeichern(db, schluessel, 201, antwort);
+    return reply.code(201).send(antwort);
   });
 
   // ---- Ändern (ADMIN) ----

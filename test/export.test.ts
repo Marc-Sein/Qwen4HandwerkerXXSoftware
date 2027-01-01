@@ -2,7 +2,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
-import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+import { aktuellesJahr, isoDatumNachTagen, createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
+const JAHR = aktuellesJahr();
 import { legeBenutzerAn } from "../src/kernel/auth/service";
 import { placeholders } from "../src/kernel/db/driver";
 
@@ -100,7 +101,7 @@ describe("Modul Export", () => {
     // USt-Zusammenfassung: 2 x 60 = 120 netto, 22,80 USt bei 19 %
     expect(body).toContain("19;120,00;22,80;1");
     // Rechnungsdetail mit Nummer und deutschen Daten
-    expect(body).toContain("HN-2026-00001");
+    expect(body).toContain(`HN-${JAHR}-00001`);
     expect(body).toContain("Anton Müller");
     expect(body).toContain("142,80");
   });
@@ -108,11 +109,11 @@ describe("Modul Export", () => {
   it("Steuer-CSV respektiert den Zeitraum (von/bis)", async () => {
     const res = await app.inject({
       method: "GET",
-      url: "/api/export/steuer?von=2027-01-01",
+      url: `/api/export/steuer?von=${isoDatumNachTagen(1)}`,
       headers: { cookie },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.body).not.toContain("HN-2026-00001");
+    expect(res.body).not.toContain(`HN-${JAHR}-00001`);
   });
 
   it("ZUGFeRD-XML enthaelt Nummer, USt-Satz und Summen", async () => {
@@ -124,7 +125,7 @@ describe("Modul Export", () => {
     expect(res.statusCode).toBe(200);
     expect(String(res.headers["content-type"])).toContain("application/xml");
     const xml = res.body;
-    expect(xml).toContain("<ram:ID>HN-2026-00001</ram:ID>");
+    expect(xml).toContain(`<ram:ID>HN-${JAHR}-00001</ram:ID>`);
     expect(xml).toContain("<ram:TypeCode>380</ram:TypeCode>");
     expect(xml).toContain("<ram:Percent>19.00</ram:Percent>");
     expect(xml).toContain("<ram:GrandTotalAmount currencyID=\"EUR\">142.80</ram:GrandTotalAmount>");
@@ -148,7 +149,7 @@ describe("Modul Export", () => {
     // USt-Zeile: 22,80 bei 19 % mit DATEV-Key 3421 (Default)
     expect(body).toContain(";;3421;22,80;EUR");
     // Deutsches Datumsformat TT.MM.JJJJ vor der Rechnungsnummer
-    expect(body).toMatch(/\d{2}\.\d{2}\.\d{4};HN-2026-00001/);
+    expect(body).toMatch(new RegExp(`\\d{2}\\.\\d{2}\\.\\d{4};HN-${JAHR}-00001`));
   });
 
   it("EÜR-CSV: Einnahmen/Ausgaben je Monat nach Zu-/Ausfluss", async () => {

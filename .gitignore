@@ -5,7 +5,7 @@ coverage/
 # Runtime-Daten (seit 1.0.0: eine Wurzel, geordnete Unterordner)
 daten/
 backups/
-druck/
+/druck/
 logs/
 tmp/
 # Alt-Ordner (solange noch vorhanden)
