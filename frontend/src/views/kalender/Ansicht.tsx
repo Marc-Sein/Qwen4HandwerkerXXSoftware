@@ -40,15 +40,14 @@ export function MonatAnsicht({
       {/* Auf Desktop fuellt das Raster die Resthoehe (6 gleich grosse Zeilen,
           mindestens 92px); bei knapper Hoehe scrollt dieser Wrapper intern. */}
       <div className="overflow-y-auto md:min-h-0 md:flex-1">
-        <div className="grid h-full grid-cols-7 grid-rows-[repeat(6,minmax(92px,1fr))]">
+        <div className="grid grid-cols-7 grid-rows-[repeat(6,minmax(92px,auto))]">
         {Array.from({ length: 42 }).map((_, i) => {
           const d = addTage(start, i);
           const key = tagSchluessel(d);
           const liste = perTag.get(key) ?? [];
           const imMonat = d.getMonth() === zeiger.getMonth();
           const weekend = d.getDay() === 0 || d.getDay() === 6;
-          const chips = liste.slice(0, 3);
-          const extra = liste.length - chips.length;
+          const chips = liste;
           return (
             <div
               key={key}
@@ -103,9 +102,6 @@ export function MonatAnsicht({
                     <span className="truncate">{t.titel}</span>
                   </div>
                 ))}
-                {extra > 0 && (
-                  <span className="px-1 text-2xs font-medium text-accent">+{extra} weitere</span>
-                )}
               </div>
             </div>
           );
