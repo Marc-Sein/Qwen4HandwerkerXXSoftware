@@ -1,12 +1,13 @@
 /** Dashboard-Tests (Phase 5): KPIs, Ueberfaellig, offene Buchungen, Kunden-Salden. */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
+import { lokalIso } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin, cookieAusAntwort } from "./helpers";
 
 function isoInTagen(tagen: number): string {
   const d = new Date(Date.now() + tagen * 86_400_000);
-  return d.toISOString().slice(0, 10);
+  return lokalIso(d);
 }
 
 describe("Modul Dashboard", () => {

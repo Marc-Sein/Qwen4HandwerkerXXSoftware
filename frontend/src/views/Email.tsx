@@ -78,7 +78,7 @@ export default function EmailView(_props: AnsichtProps) {
       .catch((e) => toast(e instanceof Error ? e.message : "E-Mail-Board konnte nicht geladen werden.", true))
       .finally(() => setLaden(false));
   };
-  useEffect(neuLaden, []);
+  useEffect(neuLaden, [toast]);
 
   useEffect(() => {
     if (detailId === null) return;

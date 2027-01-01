@@ -25,7 +25,7 @@ import type { FastifyInstance } from "fastify";
 import PDFDocument from "pdfkit";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { Db } from "../../kernel/db/driver.js";
-import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { placeholders, placeholderAt, nowIso, heuteLokalIso } from "../../kernel/db/driver.js";
 import { holeFirmendaten } from "../../kernel/settings/service.js";
 import { druckWurzel } from "../../kernel/pfade.js";
 import manifest from "./module.json" with { type: "json" };
@@ -204,7 +204,7 @@ export async function baueKassenbuchPdf(db: Db, von: string, bis: string): Promi
   });
   doc.y += 24;
   doc.fontSize(8).fillColor("#666666");
-  doc.text(`Erstellt von HandwerksPro am ${isoZuDe(nowIso().slice(0, 10))}`, 25 * mm, doc.y);
+  doc.text(`Erstellt von HandwerksPro am ${isoZuDe(heuteLokalIso())}`, 25 * mm, doc.y);
   doc.end();
   return fertig;
 }

@@ -220,7 +220,7 @@ export function BulkForm({
     setFelder(f);
     setManuell({});
     setFehler({});
-  }, [current, werte, extra]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current, werte, extra]);
 
   const eingabeFeld = (name: string, def: FeldDef) => {
     const typ = def.typ ?? "text";

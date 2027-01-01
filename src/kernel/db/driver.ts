@@ -59,3 +59,17 @@ export function normalizeParams(params: readonly unknown[]): unknown[] {
 export function nowIso(): string {
   return new Date().toISOString();
 }
+
+/**
+ * Lokales Tagesdatum "YYYY-MM-DD". Wichtig: toISOString() ist UTC —
+ * morgens (00:00–02:00 Ortszeit) sonst der Vortag. Alle "heute"-Berechnungen
+ * (Faelligkeit, Ueberfaelligkeit, Dashboard, Scans) muessen diese Funktion
+ * benutzen, nicht toISOString().slice(0, 10).
+ */
+export function lokalIso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function heuteLokalIso(): string {
+  return lokalIso(new Date());
+}

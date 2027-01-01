@@ -31,7 +31,7 @@ export default function BaustellenView(_props: AnsichtProps) {
     setListe(await api<Baustelle[]>("/api/baustellen"));
     setKunden(await api<Array<{ id: number; nachname: string; vorname: string }>>("/api/kunden?limit=200"));
   };
-  useEffect(() => { laden().catch((e) => toast(e instanceof Error ? e.message : String(e), true)); }, []);
+  useEffect(() => { laden().catch((e) => toast(e instanceof Error ? e.message : String(e), true)); }, [toast]);
 
   const anlegen = async () => {
     if (!form.kundeId || !form.name.trim()) { toast("Kunde und Name sind Pflicht.", true); return; }

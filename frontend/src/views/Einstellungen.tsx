@@ -118,7 +118,7 @@ export default function Einstellungen({ admin, demoModus, onDemoWechsel }: Ansic
       .catch((err) => toast(err instanceof Error ? err.message : "Einstellungen konnten nicht geladen werden.", true))
       .finally(() => setLaden(false));
   };
-  useEffect(neuLaden, []);
+  useEffect(neuLaden, [toast]);
 
   const speichern = async (payload: Record<string, unknown>, meldung: string) => {
     setSpeichernLaeuft(true);

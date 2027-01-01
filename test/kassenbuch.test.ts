@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
+import { lokalIso } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin, cookieAusAntwort } from "./helpers";
 import { speichereEinstellung } from "../src/kernel/settings/service";
@@ -15,7 +16,7 @@ import * as path from "node:path";
 
 function isoInTagen(tagen: number): string {
   const d = new Date(Date.now() + tagen * 86_400_000);
-  return d.toISOString().slice(0, 10);
+  return lokalIso(d);
 }
 
 describe("Modul Kassenbuch", () => {

@@ -56,7 +56,7 @@ export function Rechnungsliste({
       .catch((e) => toast(e instanceof Error ? e.message : "Rechnungen konnten nicht geladen werden.", true))
       .finally(() => setLaden(false));
   };
-  useEffect(neuLaden, []);
+  useEffect(neuLaden, [toast]);
 
   const aktiv = GRUPPEN.find((g) => g.wert === gruppe) ?? GRUPPEN[0];
   const listen = rechnungen.filter(aktiv.pruefe);

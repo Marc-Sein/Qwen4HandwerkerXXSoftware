@@ -83,7 +83,7 @@ export default function Mahnwesen({ query, admin }: AnsichtProps) {
       .catch((e) => toast(e instanceof Error ? e.message : "Mahnwesen konnte nicht geladen werden.", true))
       .finally(() => setLaden(false));
   };
-  useEffect(neuLaden, []);
+  useEffect(neuLaden, [toast]);
 
   /** Ganze Tage seit einem ISO-Datum (lokal, ohne Zeitzonen-Falle). */
   const tageSeither = (iso: string): number => {

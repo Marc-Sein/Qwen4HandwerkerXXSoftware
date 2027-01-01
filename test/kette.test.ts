@@ -16,16 +16,17 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
+import { lokalIso } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
 import { createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
 import { pruefeMahnfaellig } from "../src/modules/mahnwesen/index";
 
-/** ISO-Datum (UTC) relativ zum heutigen Tag — wie die App heuteIso(). */
+/** ISO-Datum (LOKAL) relativ zum heutigen Tag — wie die App heuteIso(). */
 function isoVerschiebe(tage: number): string {
   const d = new Date();
-  d.setUTCDate(d.getUTCDate() + tage);
-  return d.toISOString().slice(0, 10);
+  d.setDate(d.getDate() + tage);
+  return lokalIso(d);
 }
 
 describe("Integration: die komplette Geschaefts-Kette", () => {

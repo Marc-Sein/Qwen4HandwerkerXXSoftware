@@ -79,6 +79,29 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   `Dockerfile`/`docker-compose.yml` sind der optionale Stack (Postgres +
   nginx), nicht im NAS-Einsatz. DEPLOY.md ergänzt, STATUS.md nachgeführt.
 
+### Behoben
+- **"Heute" war UTC statt Ortszeit (Backend):** Alle "heute"-Berechnungen
+  über `toISOString().slice(0,10)` fielen zwischen 00:00 und 02:00
+  Ortszeit auf den Vortag — betroffen: Faelligkeit/Ueberfaelligkeit
+  (Rechnung, Mahnwesen, Hinweise), Dashboard-KPIs, Buchhaltungs-Defaults
+  und die Bank-Datums-Normalisierung (FinTS). Fix: Kernel-Helfer
+  `heuteLokalIso()`/`lokalIso()` in `src/kernel/db/driver.ts`, alle
+  Stellen umgestellt (rechnung, mahnwesen, dashboard, hinweise,
+  buchhaltung, fints, kasse, kassenbuch, druck). Test-Helfer ebenfalls
+  lokal — sonst Flakes in den Nachtstunden.
+- **Mahnwesen — Auto-Eskalation blieb nach Stufe 1 stecken:**
+  `ueberfaellig_gemeldet_am` wurde nie zurueckgesetzt, der 15-Minuten-Scan
+  konnte Stufe 2/3 daher nie automatisch vorschlagen. Fix: Flag faellt
+  bei der Bestaetigung; entsteht kein Vorschlag (Mahnintervall laeuft
+  noch), faellt das Flag ebenfalls — der Scan versucht es im Takt erneut.
+- **Kasse — Teilstorno rechnete USt mit hartem 1.19:** Bei 7%-USt oder
+  Kleinunternehmer war der USt-Anteil eines Teilstornos falsch. Fix:
+  anteilige Berechnung vom Original-Vorgang (Invariante
+  netto + ust = brutto bleibt erhalten).
+- **Frontend — Lint-Warnungen auf 0:** `toast` in die Dependency-Arrays
+  der Lade-Effects aufgenommen (toast ist stabil — kein
+  Verhaltenswechsel), zweiuefluessige eslint-disable-Kommentare entfernt.
+
 ### Hinzugefuegt
 - **Tests:** unverändert 241 grün (`npm run check`).
 - **Live-Deployment 01.01.2027 (NAS):** Deploy mit Backup

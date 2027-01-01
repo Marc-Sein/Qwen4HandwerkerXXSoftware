@@ -27,7 +27,7 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
-import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { placeholders, placeholderAt, nowIso, heuteLokalIso, lokalIso } from "../../kernel/db/driver.js";
 import type { Db } from "../../kernel/db/driver.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import { holeEinstellung } from "../../kernel/settings/service.js";
@@ -202,7 +202,7 @@ async function legeEingangsrechnungAn(
     emailId: number | null;
   },
 ): Promise<number> {
-  const datum = eingabe.datum.length > 0 ? eingabe.datum : new Date().toISOString().slice(0, 10);
+  const datum = eingabe.datum.length > 0 ? eingabe.datum : heuteLokalIso();
   const inserted = await db.one<{ id: number }>(
     `INSERT INTO eingangsrechnung (lieferant, nummer, datum, netto, ust, brutto, waehrung,
                                    zahlungsreferenz, format, status, quelle,
@@ -670,9 +670,8 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
     }
     const wer = req.benutzer?.name ?? "unbekannt";
 
-    const heute = new Date();
-    const bisDefault = heute.toISOString().slice(0, 10);
-    const vonDefault = new Date(heute.getTime() - 30 * 86400000).toISOString().slice(0, 10);
+    const bisDefault = heuteLokalIso();
+    const vonDefault = lokalIso(new Date(Date.now() - 30 * 86400000));
     const von = parsed.data.von ?? vonDefault;
     const bis = parsed.data.bis ?? bisDefault;
 
@@ -927,7 +926,7 @@ export function registerBuchhaltungModul(app: FastifyInstance, ctx: ModulKontext
     const kunden = await db.all<{ id: number; vorname: string; nachname: string }>(
       "SELECT id, vorname, nachname FROM kunde ORDER BY nachname, vorname",
     );
-    const heute = new Date().toISOString().slice(0, 10);
+    const heute = heuteLokalIso();
     const ergebnis: Array<Record<string, unknown>> = [];
 
     for (const kunde of kunden) {

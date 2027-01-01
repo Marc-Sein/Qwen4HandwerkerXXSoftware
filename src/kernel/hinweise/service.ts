@@ -9,7 +9,7 @@ import { readdir, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "../db/driver.js";
-import { placeholders } from "../db/driver.js";
+import { placeholders, heuteLokalIso, lokalIso } from "../db/driver.js";
 import { holeEinstellung } from "../settings/service.js";
 import { backupWurzel } from "../pfade.js";
 
@@ -22,7 +22,7 @@ export interface Hinweis {
 const TAG_MS = 86_400_000;
 
 function heuteSchluessel(): string {
-  return new Date().toISOString().slice(0, 10);
+  return heuteLokalIso();
 }
 
 function tageSeit(iso: string): number {
@@ -77,7 +77,7 @@ export async function pruefeHinweise(db: Db): Promise<Hinweis[]> {
   // 3) Nicht zugeordnete Zahlungen
   const zuordnungTage = Number(await holeEinstellung(db, "erinnerung_zuordnung_tage"));
   if (Number.isFinite(zuordnungTage) && zuordnungTage > 0) {
-    const grenze = new Date(Date.now() - zuordnungTage * TAG_MS).toISOString().slice(0, 10);
+    const grenze = lokalIso(new Date(Date.now() - zuordnungTage * TAG_MS));
     const offen = await db.all<{ id: number }>(
       `SELECT z.id FROM zahlung z
        LEFT JOIN zahlung_zuordnung zzu ON zzu.zahlung_id = z.id

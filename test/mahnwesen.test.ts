@@ -2,6 +2,7 @@
  *  Druckauftrag, Zahlung beendet Mahnung, NUR_LESEN-Lesezugriff. */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
+import { lokalIso } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
 import { aktuellesJahr, createTestDb, createTestApp, seedAdmin, loginAdmin } from "./helpers";
@@ -11,7 +12,7 @@ import { pruefeMahnfaellig } from "../src/modules/mahnwesen/index";
 
 function datumVorTagen(tage: number): string {
   const zeit = Date.now() - tage * 86_400_000;
-  return new Date(zeit).toISOString().slice(0, 10);
+  return lokalIso(new Date(zeit));
 }
 
 describe("Modul Mahnwesen", () => {

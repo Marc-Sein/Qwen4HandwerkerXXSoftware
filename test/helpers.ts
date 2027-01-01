@@ -12,6 +12,7 @@ import { legeBenutzerAn } from "../src/kernel/auth/service";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
 import type { Db } from "../src/kernel/db/driver";
+import { lokalIso } from "../src/kernel/db/driver";
 
 export const TEST_PASSWORT = "TestGeheimnis123!";
 
@@ -96,14 +97,16 @@ export function aktuellesJahr(): number {
   return new Date().getFullYear();
 }
 
-/** ISO-Datum (YYYY-MM-DD) vor `tage` Tagen, relativ zum Systemdatum. */
+/** ISO-Datum (YYYY-MM-DD) vor `tage` Tagen, relativ zum Systemdatum.
+ *  LOKAL (wie das Backend): toISOString waere UTC und koennte nachts
+ *  einen Tag frueher fallen als die Backend-"heute"-Berechnung. */
 export function isoDatumVorTagen(tage: number): string {
-  return new Date(Date.now() - tage * 86_400_000).toISOString().slice(0, 10);
+  return lokalIso(new Date(Date.now() - tage * 86_400_000));
 }
 
 /** ISO-Datum (YYYY-MM-DD) nach `tage` Tagen, relativ zum Systemdatum. */
 export function isoDatumNachTagen(tage: number): string {
-  return new Date(Date.now() + tage * 86_400_000).toISOString().slice(0, 10);
+  return lokalIso(new Date(Date.now() + tage * 86_400_000));
 }
 
 /** Deutsches Datum (TT.MM.JJJJ) vor `tage` Tagen, relativ zum Systemdatum. */

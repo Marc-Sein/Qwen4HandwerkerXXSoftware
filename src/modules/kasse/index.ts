@@ -23,7 +23,7 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
-import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { placeholders, placeholderAt, heuteLokalIso } from "../../kernel/db/driver.js";
 import { logAudit } from "../../kernel/audit/audit.js";
 import manifest from "./module.json" with { type: "json" };
 import * as m0001 from "./migrations/0001_kasse.js";
@@ -300,7 +300,7 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
   app.get("/api/kasse/tagesabschluss", async (req, reply) => {
     const qs = req.query as { von?: string; bis?: string };
     const nurDatum = /^\d{4}-\d{2}-\d{2}$/;
-    const heute = nowIso().slice(0, 10);
+    const heute = heuteLokalIso();
     const von = qs.von && nurDatum.test(qs.von) ? qs.von : heute;
     const bis = qs.bis && nurDatum.test(qs.bis) ? qs.bis : heute;
     if (von > bis) {
@@ -312,7 +312,7 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
   // ---- Kassensturz (Plan 3.3) ----
   // GET: rechnerischer Bargeldbestand (aktuell) + bisherige Kassenstuerze.
   app.get("/api/kasse/kassensturz", async () => {
-    const heute = nowIso().slice(0, 10);
+    const heute = heuteLokalIso();
     return {
       stichtag: heute,
       rechnerisch: await holeKassenstand(db, heute),
@@ -331,7 +331,7 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
       return reply.code(400).send({ fehler: "gezaeht (Zahl) erforderlich" });
     }
     const wer = req.benutzer?.name ?? "unbekannt";
-    const stichtag = parsed.data.stichtag ?? nowIso().slice(0, 10);
+    const stichtag = parsed.data.stichtag ?? heuteLokalIso();
     return legeKassensturzAn(db, stichtag, parsed.data.gezaeht, wer, parsed.data.notiz);
   });
 
@@ -352,7 +352,7 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
   // XLSX-Download fuer den Zeitraum [von, bis] (Default: heute).
   app.get<{ Querystring: { von?: string; bis?: string } }>("/api/kasse/dsfinvk", async (req, reply) => {
     const datumRe = /^\d{4}-\d{2}-\d{2}$/;
-    const heute = nowIso().slice(0, 10);
+    const heute = heuteLokalIso();
     const von = req.query.von && datumRe.test(req.query.von) ? req.query.von : heute;
     const bis = req.query.bis && datumRe.test(req.query.bis) ? req.query.bis : heute;
     if (von > bis) {
@@ -375,7 +375,7 @@ export function registerKasseModul(app: FastifyInstance, ctx: ModulKontext): voi
   // ---- DSFinV-K Exportdialog: Datenbestand-Pruefung (Plan 4.2) ----
   app.get<{ Querystring: { von?: string; bis?: string } }>("/api/kasse/dsfinvk/bestand", async (req, reply) => {
     const datumRe = /^\d{4}-\d{2}-\d{2}$/;
-    const heute = nowIso().slice(0, 10);
+    const heute = heuteLokalIso();
     const von = req.query.von && datumRe.test(req.query.von) ? req.query.von : heute;
     const bis = req.query.bis && datumRe.test(req.query.bis) ? req.query.bis : heute;
     if (von > bis) {

@@ -94,7 +94,7 @@ export default function Buchhaltung({ admin }: AnsichtProps) {
       .catch((e) => toast(e instanceof Error ? e.message : "Buchhaltung konnte nicht geladen werden.", true))
       .finally(() => setLaden(false));
   };
-  useEffect(neuLaden, []);
+  useEffect(neuLaden, [toast]);
 
   const zugeordneteZahlungsIds = useMemo(
     () => new Set(zuordnungen.map((z) => z.zahlung_id)),

@@ -83,7 +83,7 @@ export default function Dashboard({ benutzer, admin }: AnsichtProps) {
       .catch((e) => toast(e instanceof Error ? e.message : "Laden fehlgeschlagen.", true));
   };
 
-  useEffect(laden, []);
+  useEffect(laden, [toast]);
 
   const k = daten?.kpis;
 

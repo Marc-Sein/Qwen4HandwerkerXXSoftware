@@ -95,7 +95,7 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
       .catch((e) => toast(e instanceof Error ? e.message : "Kalender konnte nicht geladen werden.", true))
       .finally(() => setLaden(false));
   };
-  useEffect(neuLaden, [von, bis]);
+  useEffect(neuLaden, [von, bis, toast]);
 
   const begriff = suche.trim().toLowerCase();
   const sichtbar = termine.filter((t) => {

@@ -1,7 +1,7 @@
 /** PDF-Builder fuer Rechnung, Mahnung, Gutschrift und Kassenbeleg. */
 import PDFDocument from "pdfkit";
 import type { Db } from "../../kernel/db/driver.js";
-import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { placeholderAt, heuteLokalIso } from "../../kernel/db/driver.js";
 import { holeFirmendaten, holeEinstellung } from "../../kernel/settings/service.js";
 import { registerSchriften, zeichneBriefkopf, zeichneSummenblock, zeichneFusszeile, deZahl, isoZuDe, briefAbsaetze, adresseBlock, type Snapshot } from "./pdf-helpers.js";
 
@@ -373,7 +373,7 @@ export async function baueGutschriftPdf(db: Db, gutschriftId: number): Promise<B
   // Bankverbindung & Erstelldatum in der modernen Fuszeile.
   zeichneFusszeile(doc, firma, [
     `Bankverbindung: ${String(firma.bank ?? "")}  —  Steuer-Nr.: ${String(firma.steuer_nr ?? firma.ust_id ?? "")}`,
-    `Gutschrift erstellt mit HandwerksPro am ${isoZuDe(nowIso().slice(0, 10))}`,
+    `Gutschrift erstellt mit HandwerksPro am ${isoZuDe(heuteLokalIso())}`,
   ]);
   doc.end();
   return fertig;

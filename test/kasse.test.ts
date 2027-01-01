@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { Db } from "../src/kernel/db/driver";
+import { lokalIso } from "../src/kernel/db/driver";
 import type { FastifyInstance } from "fastify";
 import type { EventBus } from "../src/kernel/events/bus";
 import {
@@ -462,7 +463,7 @@ describe("Kasse (Stub-TSE)", () => {
   // ---- Basis-Tagesabschluss (Plan 1.9) ----
 
   it("Tagesabschluss => Summen je Zahlungsart + Abbruch-Kennzahl", async () => {
-    const heute = new Date().toISOString().slice(0, 10);
+    const heute = lokalIso(new Date());
 
     // Vorgang 1: BAR 23.80, finalisiert.
     const v1 = await app.inject({
@@ -890,7 +891,7 @@ describe("Kasse (Stub-TSE)", () => {
   // ---- DSFinV-K-Export (Phase 4.1) ----
 
   it("DSFinV-K-Export => XLSX mit Vorgängen", async () => {
-    const heute = new Date().toISOString().slice(0, 10);
+    const heute = lokalIso(new Date());
     const v = await app.inject({
       method: "POST",
       url: "/api/kasse/vorgang",
@@ -933,7 +934,7 @@ describe("Kasse (Stub-TSE)", () => {
   // ---- DSFinV-K Exportdialog: Datenbestand (Plan 4.2) ----
 
   it("DSFinV-K Datenbestand => Anzahl + TSE-Abdeckung", async () => {
-    const heute = new Date().toISOString().slice(0, 10);
+    const heute = lokalIso(new Date());
     const v = await app.inject({
       method: "POST",
       url: "/api/kasse/vorgang",

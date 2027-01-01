@@ -1,7 +1,7 @@
 /** Helfer und Zod-Schemas des Rechnungs-Moduls (aus index.ts ausgelagert). */
 import { z } from "zod";
 import type { Db } from "../../kernel/db/driver.js";
-import { placeholderAt } from "../../kernel/db/driver.js";
+import { placeholderAt, heuteLokalIso } from "../../kernel/db/driver.js";
 import { holeFirmendaten } from "../../kernel/settings/service.js";
 
 export const NUR_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -127,7 +127,7 @@ export async function normiereUstSatz<T extends { ustSatz: number }>(
 }
 
 export function heuteIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return heuteLokalIso();
 }
 
 export function plusTage(iso: string, tage: number): string {

@@ -43,7 +43,7 @@ export default function KasseView({ admin }: AnsichtProps) {
       cancelled = true;
       setBonPdfBytes(null);
     };
-  }, [bonVorgang]);
+  }, [bonVorgang, toast]);
 
   /** Beleg per PDF.js auf ein Canvas rendern (Berater-Empfehlung 29.12.2026:
    *  kein nativer PDFium-Viewer, keine grauen Balken). proportional in den

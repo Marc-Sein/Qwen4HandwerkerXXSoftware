@@ -14,7 +14,7 @@
  */
 import * as crypto from "node:crypto";
 import type { Db } from "../../kernel/db/driver.js";
-import { placeholders, placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { placeholders, placeholderAt, nowIso, heuteLokalIso, lokalIso } from "../../kernel/db/driver.js";
 import { enqueueEvent, EVENTS } from "../../kernel/events/bus.js";
 import { logAudit } from "../../kernel/audit/audit.js";
 import { holeEinstellung } from "../../kernel/settings/service.js";
@@ -294,7 +294,7 @@ export async function finalisiereKassenVorgang(
       `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
        VALUES (${placeholders(tx.dialect, 9)})
        RETURNING id`,
-      [`KASSE-${vorgang.uuid}`, nowIso().slice(0, 10), empfaenger, zweck, Number(vorgang.brutto), importlauf, nowIso(), wer, "KASSE"],
+      [`KASSE-${vorgang.uuid}`, heuteLokalIso(), empfaenger, zweck, Number(vorgang.brutto), importlauf, nowIso(), wer, "KASSE"],
     );
     const zahlungId = zahlungInserted?.id ?? 0;
 
@@ -443,8 +443,11 @@ export async function storniereKassenVorgang(
   let ust: number;
   const stornoBrutto = -stornoBetrag;
   if (teil) {
-    const ustAnteil = Math.round((stornoBetrag - stornoBetrag / 1.19) * 100) / 100;
-    ust = -ustAnteil;
+    // Anteilig vom ORIGINAL-Vorgang (nicht 1.19 hart verdrahtet): funktioniert
+    // fuer jeden USt-Satz (19/7/5) und fuer Kleinunternehmer (USt = 0).
+    // Invariante: netto + ust == stornoBrutto.
+    const faktor = stornoBetrag / brutto;
+    ust = -Math.round(Number(vorgang.ust) * faktor * 100) / 100;
     netto = Math.round((stornoBrutto - ust) * 100) / 100;
   } else {
     netto = -Number(vorgang.netto);
@@ -565,7 +568,7 @@ export async function storniereKassenVorgang(
       `INSERT INTO zahlung (externe_id, buchungsdatum, empfaenger, zweck, betrag, importlauf, erstellt_am, erstellt_von, quelle)
        VALUES (${placeholders(tx.dialect, 9)})
        RETURNING id`,
-      [`KASSE-${uuid}`, jetzt.slice(0, 10), empfaenger, stornoZweck(vorgangId, teil, positionen), stornoBrutto, importlauf, jetzt, wer, "KASSE"],
+      [`KASSE-${uuid}`, lokalIso(new Date()), empfaenger, stornoZweck(vorgangId, teil, positionen), stornoBrutto, importlauf, jetzt, wer, "KASSE"],
     );
     const zahlungId = zahlungInserted?.id ?? 0;
 

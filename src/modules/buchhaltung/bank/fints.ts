@@ -14,6 +14,7 @@
  * erfinden. Mehrere Konten: alle Konten werden abgerufen und gemischt.
  */
 import type { BankAnbindung, BankUmsatz } from "./anbindung.js";
+import { lokalIso } from "../../../kernel/db/driver.js";
 
 type HoleEinstellung = (schluessel: string) => Promise<string>;
 
@@ -42,7 +43,9 @@ export function normalisiereBankDatum(raw: string): string {
   const deutsch = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(text);
   if (deutsch) return `${deutsch[3]}-${deutsch[2]}-${deutsch[1]}`;
   const datum = new Date(text);
-  return Number.isFinite(datum.getTime()) ? datum.toISOString().slice(0, 10) : "";
+  // lokalIso statt toISOString: bei "TT.MM.JJJJ hh:mm"-Texten parst Date
+  // lokaler Zeitzone — toISOString koennte sonst einen Tag zurueckfallen.
+  return Number.isFinite(datum.getTime()) ? lokalIso(datum) : "";
 }
 
 /**

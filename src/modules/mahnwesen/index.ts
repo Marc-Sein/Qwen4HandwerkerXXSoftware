@@ -14,7 +14,7 @@ import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.j
 import type { Db } from "../../kernel/db/driver.js";
 import type { EventBus } from "../../kernel/events/bus.js";
 import { EVENTS, enqueueEvent } from "../../kernel/events/bus.js";
-import { placeholderAt, nowIso } from "../../kernel/db/driver.js";
+import { placeholderAt, nowIso, heuteLokalIso } from "../../kernel/db/driver.js";
 import { holeEinstellung, holeFirmendaten } from "../../kernel/settings/service.js";
 import { logAudit } from "../../kernel/audit/audit.js";
 import * as mahnwesen0001 from "./migrations/0001_mahnwesen.js";
@@ -24,7 +24,7 @@ const MAX_STUFE = 3;
 const MAHNFRIST_TAGE = 14;
 
 function heuteIso(): string {
-  return nowIso().slice(0, 10);
+  return heuteLokalIso();
 }
 
 function addTage(iso: string, tage: number): string {
@@ -212,7 +212,17 @@ export function registerMahnwesenModul(app: FastifyInstance, ctx: ModulKontext):
   events.subscribe(EVENTS.RECHNUNG_UEBERFAELLIG, async (payload) => {
     const rechnungId = Number((payload as { rechnungId?: unknown })?.rechnungId ?? 0);
     if (!Number.isFinite(rechnungId) || rechnungId <= 0) return;
-    await createVorschlagFuerRechnung(db, rechnungId, "SYSTEM");
+    const erzeugt = await createVorschlagFuerRechnung(db, rechnungId, "SYSTEM");
+    if (!erzeugt) {
+      // Kein Vorschlag entstanden (z. B. laeuft noch das Mahnintervall zur
+      // letzten Bestaetigung): Flag zuruecksetzen, damit der naechste Scan
+      // erneut versucht. Ohne dieses Reset haengte die Auto-Mahnkette nach
+      // Stufe 1 (Flag wurde nur bei Bestaetigen zurueckgesetzt).
+      await db.run(
+        `UPDATE rechnung SET ueberfaellig_gemeldet_am = NULL WHERE id = ${placeholderAt(db.dialect, 1)}`,
+        [rechnungId],
+      );
+    }
   });
 
   // ---- Zahlung bestaetigt => Mahnung beendet (Plan Kap. 4.6) ----
@@ -308,8 +318,13 @@ export function registerMahnwesenModul(app: FastifyInstance, ctx: ModulKontext):
        WHERE id = ${placeholderAt(db.dialect, 3)}`,
       [nowIso(), wer, id],
     );
+    // Stufe steigt UND das Ueberfaellig-Flag faellt: so kann der Scan
+    // (alle 15 Min) die naechste Stufe wieder automatisch vorschlagen.
+    // Das Mahnintervall wacht ladeKandidaten ab Bestaetigungszeitpunkt ab.
     await db.run(
-      `UPDATE rechnung SET mahnstufe = ${placeholderAt(db.dialect, 1)} WHERE id = ${placeholderAt(db.dialect, 2)}`,
+      `UPDATE rechnung SET mahnstufe = ${placeholderAt(db.dialect, 1)},
+              ueberfaellig_gemeldet_am = NULL
+       WHERE id = ${placeholderAt(db.dialect, 2)}`,
       [mahnung.stufe, mahnung.rechnung_id],
     );
     await logAudit({

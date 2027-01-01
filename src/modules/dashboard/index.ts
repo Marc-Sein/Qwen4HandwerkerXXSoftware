@@ -20,7 +20,7 @@
 import type { FastifyInstance } from "fastify";
 import type { HandwerkerModul, ModulKontext } from "../../kernel/modules/modul.js";
 import type { Db } from "../../kernel/db/driver.js";
-import { placeholderAt } from "../../kernel/db/driver.js";
+import { placeholderAt, heuteLokalIso } from "../../kernel/db/driver.js";
 import manifest from "./module.json" with { type: "json" };
 
 interface OffeneRechnungZeile {
@@ -35,7 +35,7 @@ interface OffeneRechnungZeile {
 }
 
 function heuteIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return heuteLokalIso();
 }
 
 function tageSeit(iso: string): number {
