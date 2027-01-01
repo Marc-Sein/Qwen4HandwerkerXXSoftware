@@ -35,9 +35,15 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
     Vollstorno nach Teilrueckerstattung zeigt einen passenden Hinweis.
     Doku-Kommentar + Audit-Hinweis entsprechen der anteiligen USt-
     Berechnung (kein „19% genaehert" mehr).
+  - **Idempotenz-Tabelle wuchs unbegrenzt:** `src/kernel/idempotenz.ts`
+    raeumt jetzt opportunistisch auf — beim Speichern (gedrosselt auf
+    einmal pro Tag und Prozess) verschwinden Schluessel, die älter als
+    30 Tage sind. 30 Tage bewusst gewaehlt: Offline-Replays koennen
+    Tage spaet kommen. Neue Tests `test/idempotenz.test.ts` (3).
   - **Regressionstests +3** (`rechnung.test.ts`: USt-Regeln per PUT,
-    Zeit-Umbuchung; `kasse.test.ts`: Mehrfach-Teilrueckerstattung) —
-    244 Tests gruen, Typecheck + Lint sauber.
+    Zeit-Umbuchung; `kasse.test.ts`: Mehrfach-Teilrueckerstattung) sowie
+    `idempotenz.test.ts` (Rund-Trip, Aufräumen) — 247 Tests gruen,
+    Typecheck + Lint sauber.
 - **Kalender — Termin-Dialog zweispaltig umgebaut (Nutzer-Wunsch
   01.01.2027):** Der Dialog ist deutlich groesser (`sm:max-w-5xl`,
   `sm:h-[80vh]`). Links stehen die Eingabefelder (Kundendaten + Titel/

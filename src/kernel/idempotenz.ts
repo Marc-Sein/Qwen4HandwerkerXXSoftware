@@ -3,9 +3,19 @@
  * Anfrage mit `x-idempotenz-schluessel` erneut (z. B. Offline-Replay),
  * wird die gespeicherte Antwort zurueckgegeben statt doppelt anzulegen.
  * Die Tabelle wird bei Bedarf angelegt (keine Migration noetig).
+ *
+ * Aufbewahrung: Schluessel bleiben TAGE_AUFBEWAHRUNG Tage lang bestehen
+ * (Offline-Replays koennen Tage spaet kommen); danach raeumt idempotenzSpeichern
+ * die Tabelle opportunistisch auf — hoechstens einmal pro Tag und Prozess.
  */
 import type { Db } from "./db/driver.js";
 import { placeholderAt } from "./db/driver.js";
+
+/** Aufbewahrungsdauer in Tagen — danach ist ein Schluessel praktisch nie wieder gebraucht. */
+const TAGE_AUFBEWAHRUNG = 30;
+const EINE_TAGE_MS = 24 * 60 * 60 * 1000;
+/** Zeitstempel des letzten Aufraeumens (pro Prozess; Aufräumen ist best effort). */
+let letztesAufraeumen = 0;
 
 async function stelleTabelleSicher(db: Db): Promise<void> {
   await db.run(
@@ -21,6 +31,16 @@ async function stelleTabelleSicher(db: Db): Promise<void> {
 export interface IdempotenzTreffer {
   status: number;
   antwort: unknown;
+}
+
+/** Loescht alle Schluessel, die aelter als TAGE_AUFBEWAHRUNG Tage sind. */
+export async function idempotenzAufraeumen(db: Db): Promise<void> {
+  await stelleTabelleSicher(db);
+  const cutoff = new Date(Date.now() - TAGE_AUFBEWAHRUNG * EINE_TAGE_MS).toISOString();
+  await db.run(
+    `DELETE FROM idempotenz_schluessel WHERE erstellt_am < ${placeholderAt(db.dialect, 1)}`,
+    [cutoff],
+  );
 }
 
 export async function idempotenzTreffer(db: Db, schluessel: string): Promise<IdempotenzTreffer | null> {
@@ -39,6 +59,17 @@ export async function idempotenzTreffer(db: Db, schluessel: string): Promise<Ide
 
 export async function idempotenzSpeichern(db: Db, schluessel: string, status: number, antwort: unknown): Promise<void> {
   await stelleTabelleSicher(db);
+  // Opportunistisches Aufräumen: bei jedem Speichern, aber hoechstens
+  // einmal pro Tag und Prozess — die Tabelle waechst so nicht unbegrenzt.
+  const jetzt = Date.now();
+  if (jetzt - letztesAufraeumen > EINE_TAGE_MS) {
+    letztesAufraeumen = jetzt;
+    try {
+      await idempotenzAufraeumen(db);
+    } catch {
+      /* Aufräumen ist best effort — der Speichervorgang darf nicht scheitern */
+    }
+  }
   await db.run(
     `INSERT INTO idempotenz_schluessel (schluessel, status, antwort, erstellt_am) VALUES (${placeholderAt(db.dialect, 1)}, ${placeholderAt(db.dialect, 2)}, ${placeholderAt(db.dialect, 3)}, ${placeholderAt(db.dialect, 4)})
      ON CONFLICT (schluessel) DO NOTHING`,
