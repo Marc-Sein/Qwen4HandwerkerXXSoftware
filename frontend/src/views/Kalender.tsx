@@ -144,18 +144,21 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
     });
   };
 
-  // Klick auf einen Tag (Monats- und Agenda-Ansicht): Ist der Tag frei, oeffnet
-  // sich direkt der Neue-Termin-Dialog mit diesem Tag (09:00) vorbelegt —
-  // Nutzer-Wunsch 28.12.2026. Sonst zeigt die Tagesliste. In der Zeitansicht
-  // oeffnet der Klick auf einen freien Slot bereits den Dialog (aufFreiKlick).
+  // Klick-Semantik (Nutzer-Wunsch 01.01.2027): Klick auf einen Tag => Neuer-
+  // Termin-Dialog mit diesem Tag (09:00) vorbelegt. Klick auf einen Termin =>
+  // Bearbeitung genau dieses Termins. Klick auf die Tagesnummer => Tagesliste.
+  // Ohne ADMIN-Recht: Tag => Tagesliste, Termin => Feld-Sheet.
+  const tagNeu = (tag: string) => {
+    setVorbelegung({ tag, minute: 9 * 60 });
+    setBearbeitung("neu");
+  };
   const tagOderNeu = (tag: string) => {
-    const liste = perTag.get(tag) ?? [];
-    if (admin && liste.length === 0) {
-      setVorbelegung({ tag, minute: 9 * 60 });
-      setBearbeitung("neu");
-    } else {
-      setTagDialog(tag);
-    }
+    if (admin) tagNeu(tag);
+    else setTagDialog(tag);
+  };
+  const terminKlick = (t: Termin) => {
+    if (admin) setBearbeitung(t);
+    else setFeldTermin(t);
   };
 
   const verschieben = async (id: number, zielTag: string, zielMin: number | null) => {
@@ -284,6 +287,8 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
           perTag={perTag}
           admin={admin}
           aufTagKlick={tagOderNeu}
+          aufTerminKlick={terminKlick}
+          aufTagListe={(tag) => setTagDialog(tag)}
           aufVerschieben={verschieben}
         />
       ) : mobil ? (
@@ -292,7 +297,7 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
           perTag={perTag}
           admin={admin}
           aufTagKlick={tagOderNeu}
-          aufTerminKlick={(t) => setFeldTermin(t)}
+          aufTerminKlick={terminKlick}
           aufVerschieben={verschieben}
         />
       ) : (
@@ -306,7 +311,8 @@ export default function Kalender({ benutzer, query, admin }: AnsichtProps) {
           admin={admin}
           stundenhoehe={stundenhoehe}
           setZoom={zoom}
-          aufTagKlick={(tag) => setTagDialog(tag)}
+          aufTagKlick={tagOderNeu}
+          aufTerminKlick={terminKlick}
           aufVerschieben={verschieben}
           aufFreiKlick={(tag, minute) => {
             setVorbelegung({ tag, minute });

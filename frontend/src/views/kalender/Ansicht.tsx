@@ -12,12 +12,16 @@ export function MonatAnsicht({
   perTag,
   admin,
   aufTagKlick,
+  aufTerminKlick,
+  aufTagListe,
   aufVerschieben,
 }: {
   zeiger: Date;
   perTag: Map<string, Termin[]>;
   admin: boolean;
   aufTagKlick: (tag: string) => void;
+  aufTerminKlick: (t: Termin) => void;
+  aufTagListe: (tag: string) => void;
   aufVerschieben: (id: number, tag: string, minute: number | null) => void;
 }) {
   const erster = new Date(zeiger.getFullYear(), zeiger.getMonth(), 1);
@@ -58,14 +62,20 @@ export function MonatAnsicht({
               )}
             >
               <div className="mb-1 flex items-center justify-between px-0.5">
-                <span
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    aufTagListe(key);
+                  }}
                   className={cx(
-                    "flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold",
+                    "flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs font-semibold hover:bg-surface-soft",
                     key === heute ? "bg-accent/25 text-accent-ink" : "text-ink-soft",
                   )}
+                  title="Tagesliste anzeigen"
                 >
                   {d.getDate()}
-                </span>
+                </button>
                 {d.getDay() === 1 && (
                   <span className="text-2xs text-muted">KW {isoWoche(d)}</span>
                 )}
@@ -78,7 +88,7 @@ export function MonatAnsicht({
                     onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
                     onClick={(e) => {
                       e.stopPropagation();
-                      aufTagKlick(key);
+                      aufTerminKlick(t);
                     }}
                     className={cx(
                       "flex items-center gap-1 truncate rounded-md border-l-[3px] px-1.5 py-1 text-2xs",
@@ -115,6 +125,7 @@ export function ZeitAnsicht({
   stundenhoehe,
   setZoom,
   aufTagKlick,
+  aufTerminKlick,
   aufVerschieben,
   aufFreiKlick,
 }: {
@@ -124,6 +135,7 @@ export function ZeitAnsicht({
   stundenhoehe: number;
   setZoom: (delta: number) => void;
   aufTagKlick: (tag: string) => void;
+  aufTerminKlick: (t: Termin) => void;
   aufVerschieben: (id: number, tag: string, minute: number | null) => void;
   aufFreiKlick: (tag: string, minute: number) => void;
 }) {
@@ -267,7 +279,7 @@ export function ZeitAnsicht({
                     onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
                     onClick={(e) => {
                       e.stopPropagation();
-                      aufTagKlick(key);
+                      aufTerminKlick(t);
                     }}
                     className={cx(
                       "absolute z-[5] overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs",

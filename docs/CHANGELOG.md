@@ -24,6 +24,14 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   starrer 30%); das Feld „Titel" heißt jetzt „Titel des Termins" mit
   Hinweis „Was wird gemacht?" (Placeholder) — es ist der Termin-Titel,
   nicht der Kunden-Titel.
+- **Kalender — Klick-Semantik praecisiert (Nutzer-Wunsch 01.01.2027):**
+  Klick auf einen Tag (Monats-/Zeitansicht) oeffnet direkt den Neuen-
+  Termin-Dialog mit diesem Tag (09:00) vorbelegt — auch wenn der Tag
+  schon Termine hat. Klick auf einen Termin-Chip/-Block oeffnet die
+  Bearbeitung genau dieses Termins (statt der Tagesliste). Klick auf
+  die Tagesnummer oeffnet die Tagesliste (Tages-Dialog mit
+  Bearbeiten/Erledigt/Absagen/Rechnung). Ohne ADMIN-Recht: Tag =>
+  Tagesliste, Termin => Feld-Sheet.
 - **Refactor ohne Verhaltensänderung (Commit `56295a5`):** Frontend-Views
   aufgeteilt (`einstellungen/Formulare`, `kalender/Ansicht` + `TerminDialog` +
   `zeit`, `kasse/helfer`, `kunden/DetailAnsicht`); Backend-Helfer ausgelagert
