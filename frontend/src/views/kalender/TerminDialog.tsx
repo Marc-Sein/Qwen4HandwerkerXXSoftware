@@ -287,11 +287,13 @@ export function TerminDialog({
   };
 
   return (
-    <Dialog offen onSchliessen={onSchliessen} titel={istNeu ? "Neuer Termin" : "Termin bearbeiten"} breite="sm:max-w-5xl sm:h-[80vh]">
+    <Dialog offen onSchliessen={onSchliessen} titel={istNeu ? "Neuer Termin" : "Termin bearbeiten"} breite="sm:max-w-5xl">
       {/* Zwei-Spalten-Layout (Nutzer-Wunsch 01.01.2027): links die Eingaben,
-          rechts das Live-Suchergebnis, unten 30% die Beschreibung. Auf
-          Mobilgeraeten stapelt sich alles wieder untereinander. */}
-      <div className="flex flex-col gap-4 pt-2 sm:h-[calc(80vh-6rem)]">
+          rechts das Live-Suchergebnis, unten die Beschreibung. Die Hoehe
+          folgt dem Inhalt (keine erzwungene 80vh — sonst entsteht tote
+          Flaeche zwischen Feldern und Beschreibung). Auf Mobilgeraeten
+          stapelt sich alles weiterhin untereinander. */}
+      <div className="flex flex-col gap-4 pt-2">
         {fehler && (
           <div className="shrink-0 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger">
             {fehler}
@@ -341,7 +343,7 @@ export function TerminDialog({
             Rand abgeschnitten werden). */}
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Links: Kundendaten + Termin-Details */}
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-xl border border-line p-4">
+          <div className="flex flex-col gap-4 rounded-xl border border-line p-4">
             {/* Kontaktdaten — dieselben Felder, Breiten und Pflichtangaben wie im
                 Kundenmodul (Nachname/Vorname, Strasse/Nr., PLZ/Ort mit
                 Autoverstaendigung, Telefon/E-Mail). */}
@@ -379,9 +381,10 @@ export function TerminDialog({
               </Feld>
             </div>
 
-            {/* Termin-Details */}
-            <Feld label="Titel" className="w-full shrink-0">
-              <input className={eingabeKlasse} value={titel} onChange={(e) => setTitel(e.target.value)} />
+            {/* Termin-Details — der Titel ist der Titel DES TERMINS (was
+                gemacht wird), nicht der Kunden-Titel. */}
+            <Feld label="Titel des Termins" className="w-full shrink-0" hinweis="Was wird gemacht? z. B. Heizungswartung oder Kundenberatung.">
+              <input className={eingabeKlasse} placeholder="Was wird gemacht?" value={titel} onChange={(e) => setTitel(e.target.value)} />
             </Feld>
             <div className="flex flex-wrap gap-4">
               <Feld label="Beginn" className="flex-1 min-w-0">
@@ -431,9 +434,10 @@ export function TerminDialog({
           </div>
         </div>
 
-        {/* Unten (30% der Hohe): Beschreibung */}
-        <Feld label="Beschreibung" className="shrink-0 min-h-24 sm:h-[30%] sm:min-h-0">
-          <textarea className={cx(eingabeKlasse, "min-h-24 sm:min-h-0 sm:flex-1 resize-none")} value={beschreibung} onChange={(e) => setBeschreibung(e.target.value)} />
+        {/* Unten: Beschreibung — direkt unter den Feldern (feste Hoehe statt
+            starrer 30% einer erzwungenen Dialoghoehe). */}
+        <Feld label="Beschreibung" className="shrink-0">
+          <textarea className={cx(eingabeKlasse, "min-h-24 sm:h-40 resize-none")} value={beschreibung} onChange={(e) => setBeschreibung(e.target.value)} />
         </Feld>
 
         {/* Buttons */}
