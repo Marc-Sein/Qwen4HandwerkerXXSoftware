@@ -1,7 +1,7 @@
 ﻿/* HandwerksPro PWA - Service Worker.
    Strategie: Netzwerk-first. Online immer die frische Fassung (keine veralteten
    Assets nach einem Deploy), der Cache dient nur als Offline-Fallback. */
-const CACHE = "handwerkspro-shell-v196";
+const CACHE = "handwerkspro-shell-v197";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
