@@ -6,14 +6,17 @@
 > **Stand:** 01.01.2027 — Version **1.5.0** (Refactor-Commit `56295a5`, live
 > auf dem NAS deployt 13:12 mit Backup `pre-deploy-20270101-131119`;
 > Health-Check OK, Live-`app.js`/`style.css` hash-identisch zum lokalen Build).
-> **Nachtrag 02.01.2027 (manuelle Kunden-Zuordnung, noch nicht auf dem NAS):**
+> **Nachtrag 02.01.2027 (manuelle Kunden-Zuordnung, LIVE auf dem NAS):**
 > CalDAV-Sync importiert jeden Termin **ohne** Kunden-Zuordnung
 > (`kunde_id` nullable, Migration `0007`). Neuer Knopf **„Kunde vorschlagen“**
 > im Tages-Dialog: die App schätzt Kandidaten aus Titel/Beschreibung/Ort
 > (Vollname > eindeutiger Nachname, Teilstrings zählen nie), der Nutzer
 > entscheidet per Klick. `PUT kundeId=null` löscht die Zuordnung wieder.
 > Damit ist der „wolfgang behindi → Erika Wolf“-Fehler strukturell weg.
-> Tests 251 grün, Typecheck sauber. Commit/Push steht aus, NAS-Deploy folgt.
+> Tests 251 grün, Typecheck sauber. **Commit `cd82750` gepusht, NAS-Deploy
+> 12:36 (Health-Check OK).** Migration 0007 auf der Bestands-DB: FK-Prüfung
+> via `fkAus` außerhalb der Transaktion aus — sonst `DROP TABLE termin` =
+> `FOREIGN KEY constraint failed` (Crash-Loop); 1.355 Termine erhalten.
 > **Nachtrag 01.01.2027 (Spätnachmittag, bis Commit `d28e50d`+Cleanup):**
 > Klick-Semantik im Kalender (Termin→Bearbeiten, Tag→Neu, Nummer→Tagesliste),
 > Hover-Lift an Terminen, Monatsansicht zeigt alle Termine pro Tag,

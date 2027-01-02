@@ -18,6 +18,13 @@ Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
   Damit kann ein Termin nie mehr falsch zugeordnet werden
   (Regression: „wolfgang behindi“ war faelschlich Erika Wolf).
   Tests: 251 gruen.
+- **0007-Fix (Bestands-DB):** Migration `0007_kalender_kunde_nullable` crasht
+  auf bestehenden Datenbanken (`rechnung`/`baustellen`/`kalender_feld`
+  referenzieren `termin` per FK → `DROP TABLE termin` illegal, Dienst im
+  Restart-Loop: `FOREIGN KEY constraint failed`). Neuer Runner-Flag `fkAus`:
+  `PRAGMA foreign_keys` VOR/NACH der Transaktion umschalten (in der
+  Transaktion wirkungslos). Auf dem NAS live verifiziert, Commit `cd82750`,
+  1.355 Termine erhalten.
 
 ### Geaendert
 - **Politur — Rechnung/Angebot/Gutschrift/Kasse (Vollanalyse 01.01.2027):**
