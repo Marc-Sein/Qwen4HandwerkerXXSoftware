@@ -31,6 +31,8 @@ export interface ModulMigration {
   sqlite?: string;
   /** Optional: PostgreSQL-eigener SQL (ersetzt `sql` auf PostgreSQL) */
   postgres?: string;
+  /** SQLite: FK-Prüfung während der Migration aus (Tabelle neu aufbauen) */
+  fkAus?: boolean;
 }
 
 /** Was der Kernel jedem Modul bereitstellt (nie direkter DB-Ingriff ins Kernelinnere). */

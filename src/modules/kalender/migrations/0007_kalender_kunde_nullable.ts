@@ -3,13 +3,20 @@
  * Der CalDAV-Import soll keinen Kunden mehr raten (Nutzer-Entscheidung
  * 02.01.2027): externe Termine kommen mit kunde_id = NULL rein und werden
  * erst manuell zugeordnet ("Kunde vorschlagen" im Kalender). PostgreSQL
- * erlaubt das per DROP NOT NULL; SQLite muss die Tabelle neu aufbauen
- * (PRAGMA foreign_keys ist in der Transaktion wirkungslos, daher kein
- * Drop-Schutz noetig — gleiches Muster wie email 0002).
+ * erlaubt das per DROP NOT NULL; SQLite muss die Tabelle neu aufbauen.
+ * ACHTUNG (02.01.2027, Live-Fix): Auf einer Bestands-DB referenzieren
+ * rechnung / baustellen / kalender_feld die Tabelle `termin` per FK —
+ * `DROP TABLE termin` mit FK-Prüfung an schlägt daher fehl
+ * ("FOREIGN KEY constraint failed"). Deshalb fkAus: der Runner schaltet
+ * PRAGMA foreign_keys VOR der Transaktion aus (in der Transaktion ist
+ * das PRAGMA wirkungslos) und wieder ein danach.
  */
 export const name = "0007_kalender_kunde_nullable";
+/** SQLite: FK-Prüfung während der Migration aus (Tabelle neu aufbauen). */
+export const fkAus = true;
 
 export const sql = `
+DROP TABLE IF EXISTS termin_neu;
 CREATE TABLE termin_neu (
   id {{AUTOINCREMENT}},
   kunde_id INTEGER REFERENCES kunde(id),

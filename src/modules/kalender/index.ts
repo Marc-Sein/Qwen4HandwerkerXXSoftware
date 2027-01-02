@@ -34,7 +34,7 @@ import { name as migration0003Name, sql as migration0003Sql } from "./migrations
 import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_kalender_zeit_abrechnung.js";
 import { name as migration0005Name, sql as migration0005Sql } from "./migrations/0005_kalender_sync_rueckverfolgung.js";
 import { name as migration0006Name, sql as migration0006Sql } from "./migrations/0006_kalender_mitarbeiter.js";
-import { name as migration0007Name, sql as migration0007Sql, postgres as migration0007Postgres } from "./migrations/0007_kalender_kunde_nullable.js";
+import { name as migration0007Name, sql as migration0007Sql, postgres as migration0007Postgres, fkAus as migration0007FkAus } from "./migrations/0007_kalender_kunde_nullable.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
@@ -933,7 +933,7 @@ export const kalenderModul: HandwerkerModul = {
     { name: migration0004Name, sql: migration0004Sql },
     { name: migration0005Name, sql: migration0005Sql },
     { name: migration0006Name, sql: migration0006Sql },
-    { name: migration0007Name, sql: migration0007Sql, postgres: migration0007Postgres },
+    { name: migration0007Name, sql: migration0007Sql, postgres: migration0007Postgres, fkAus: migration0007FkAus },
   ],
   register: registerKalenderModul,
 };

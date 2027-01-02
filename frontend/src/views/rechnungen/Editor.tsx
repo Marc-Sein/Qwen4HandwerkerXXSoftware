@@ -1,8 +1,7 @@
 ﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { Bold, Check, Italic, List, Package, Trash2, Underline, Wrench, X } from "lucide-react";
 import { api, ladeBase64 } from "../../api";
-import { datum, money, parseDeutschZahl, heuteLokal, tagSchluessel } from "../../format";
-import { navigate } from "../../router";
+import { money, parseDeutschZahl, heuteLokal, tagSchluessel } from "../../format";
 import {
   BestaetigungsDialog,
   Button,

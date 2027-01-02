@@ -18,6 +18,14 @@ export interface Migration {
   sqlite?: string;
   /** Optionaler PostgreSQL-eigener SQL-Text (ersetzt `sql` auf PostgreSQL) */
   postgres?: string;
+  /**
+   * SQLite: FK-Prüfung während der Migration aus (Tabelle neu aufbauen /
+   * DROP TABLE). PRAGMA foreign_keys ist in der Transaktion wirkungslos,
+   * daher schaltet der Runner es VOR dem BEGIN aus und nach dem COMMIT
+   * wieder ein. Nur für Tabellen, die von anderen Tabellen referenziert
+   * werden (z. B. kalender 0007: `termin`).
+   */
+  fkAus?: boolean;
 }
 
 /** Dialekt-spezifischen SQL einer Migration auswerten (Override wins). */
@@ -61,15 +69,33 @@ export async function runMigrations(db: Db, migrations: readonly Migration[]): P
     if (statements.length === 0) {
       throw new Error(`Migration ${migration.name} ist leer.`);
     }
-    await db.transaction(async (tx) => {
-      for (const statement of statements) {
-        await tx.run(statement);
+    if (migration.fkAus && db.dialect === "sqlite") {
+      // FK-Prüfung ausserhalb der Transaktion aus (PRAGMA ist darin wirkungslos).
+      await db.run("PRAGMA foreign_keys = OFF");
+      try {
+        await db.transaction(async (tx) => {
+          for (const statement of statements) {
+            await tx.run(statement);
+          }
+          await tx.run(
+            `INSERT INTO schema_migrations (name, applied_at) VALUES (${placeholders(db.dialect, 2)})`,
+            [migration.name, nowIso()],
+          );
+        });
+      } finally {
+        await db.run("PRAGMA foreign_keys = ON");
       }
-      await tx.run(
-        `INSERT INTO schema_migrations (name, applied_at) VALUES (${placeholders(db.dialect, 2)})`,
-        [migration.name, nowIso()],
-      );
-    });
+    } else {
+      await db.transaction(async (tx) => {
+        for (const statement of statements) {
+          await tx.run(statement);
+        }
+        await tx.run(
+          `INSERT INTO schema_migrations (name, applied_at) VALUES (${placeholders(db.dialect, 2)})`,
+          [migration.name, nowIso()],
+        );
+      });
+    }
     neuAngewendet.push(migration.name);
   }
   return neuAngewendet;
