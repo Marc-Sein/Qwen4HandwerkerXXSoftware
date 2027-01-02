@@ -12,6 +12,7 @@ tmp/
 data/
 drucksachen/
 rechnungen/
+!frontend/src/views/rechnungen/
 *.sqlite
 *.sqlite-journal
 *.sqlite-shm

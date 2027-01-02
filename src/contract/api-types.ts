@@ -31,9 +31,10 @@ export interface Kunde {
 
 export interface Termin {
   id: number;
-  kunde_id: number;
-  kunde_vorname?: string;
-  kunde_nachname?: string;
+  /** null = noch keine Kunden-Zuordnung (manuell per "Kunde vorschlagen"). */
+  kunde_id: number | null;
+  kunde_vorname?: string | null;
+  kunde_nachname?: string | null;
   titel: string;
   beschreibung?: string;
   beginn: string;

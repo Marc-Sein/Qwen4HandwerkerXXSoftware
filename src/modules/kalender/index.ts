@@ -25,7 +25,7 @@ import {
   kalenderClientAusUmgebung,
   type KalenderClient,
 } from "../../kernel/caldav/service.js";
-import { findeOderLegeKunde } from "../kunden/index.js";
+import { findeOderLegeKunde, normText } from "../kunden/index.js";
 import { idempotenzTreffer, idempotenzSpeichern } from "../../kernel/idempotenz.js";
 import manifest from "./module.json" with { type: "json" };
 import { name as migrationName, sql as migrationSql } from "./migrations/0001_kalender.js";
@@ -34,6 +34,7 @@ import { name as migration0003Name, sql as migration0003Sql } from "./migrations
 import { name as migration0004Name, sql as migration0004Sql } from "./migrations/0004_kalender_zeit_abrechnung.js";
 import { name as migration0005Name, sql as migration0005Sql } from "./migrations/0005_kalender_sync_rueckverfolgung.js";
 import { name as migration0006Name, sql as migration0006Sql } from "./migrations/0006_kalender_mitarbeiter.js";
+import { name as migration0007Name, sql as migration0007Sql, postgres as migration0007Postgres } from "./migrations/0007_kalender_kunde_nullable.js";
 
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}([T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
@@ -74,7 +75,8 @@ const TerminAnlegenSchema = z
 const TERMIN_AENDERN_FELDER = ["titel", "beschreibung", "beginn", "ende", "ortAdresse", "status", "kundeId"] as const;
 
 const TerminAendernSchema = z.object({
-  kundeId: z.coerce.number().int().positive().optional(),
+  // null = Zuordnung loeschen (Termin bleibt ohne Kunden-Zuordnung).
+  kundeId: z.coerce.number().int().positive().nullable().optional(),
   titel: z.string().min(1).max(200).optional(),
   beschreibung: z.string().max(2000).optional(),
   beginn: z.string().regex(ISO_DATUM).optional(),
@@ -85,7 +87,8 @@ const TerminAendernSchema = z.object({
 
 interface TerminZeile {
   id: number;
-  kunde_id: number;
+  /** NULL = noch keine Kunden-Zuordnung (manuell per "Kunde vorschlagen"). */
+  kunde_id: number | null;
   titel: string;
   beschreibung: string;
   beginn: string;
@@ -95,11 +98,11 @@ interface TerminZeile {
   status: "OFFEN" | "ABGESCHLOSSEN" | "ABGESAGT";
   erstellt_von: string;
   erstellt_am: string;
-  kunde_vorname: string;
-  kunde_nachname: string;
-  kunde_strasse: string;
-  kunde_plz: string;
-  kunde_ort: string;
+  kunde_vorname: string | null;
+  kunde_nachname: string | null;
+  kunde_strasse: string | null;
+  kunde_plz: string | null;
+  kunde_ort: string | null;
 }
 
 const AUSWAHL = `t.id, t.kunde_id, t.titel, t.beschreibung, t.beginn, t.ende, t.ort_adresse,
@@ -107,7 +110,9 @@ const AUSWAHL = `t.id, t.kunde_id, t.titel, t.beschreibung, t.beginn, t.ende, t.
        k.vorname AS kunde_vorname, k.nachname AS kunde_nachname,
        k.strasse AS kunde_strasse, k.plz AS kunde_plz, k.ort AS kunde_ort`;
 
-const JOIN = "FROM termin t JOIN kunde k ON k.id = t.kunde_id";
+// LEFT JOIN: Termine ohne Kunden-Zuordnung (kunde_id NULL) muessen sichtbar
+// bleiben — sie sind der Normalfall nach dem CalDAV-Import.
+const JOIN = "FROM termin t LEFT JOIN kunde k ON k.id = t.kunde_id";
 
 /** Platzhalterliste für eine IN-Liste (je Element ein eigener Parameter). */
 function inListe(dialect: "sqlite" | "postgres", anzahl: number): string {
@@ -119,10 +124,68 @@ function inListe(dialect: "sqlite" | "postgres", anzahl: number): string {
  * Import-Zuordnungen funktionieren — aber nie doppelt (zurückgezogene
  * Remote-Texte enthalten die Zeile bereits).
  */
-function terminBeschreibung(beschreibung: string, vorname: string, nachname: string): string {
+function terminBeschreibung(
+  beschreibung: string,
+  vorname: string | null,
+  nachname: string | null,
+): string {
+  // Ohne Kunden-Zuordnung keine "Kunde:"-Zeile erfinden — der Export darf
+  // den Zustand nicht veraendern, den der Nutzer noch bestaetigen muss.
+  if (!vorname || !nachname) return beschreibung;
   const kundeZeile = `Kunde: ${vorname} ${nachname}`;
   if (beschreibung.includes(kundeZeile)) return beschreibung;
   return beschreibung.length > 0 ? `${beschreibung}\n${kundeZeile}` : kundeZeile;
+}
+
+/** Wörter eines Texts (normiert: kleingeschrieben, ohne Diakritika, ß→ss). */
+function woerter(text: string): string[] {
+  const n = normText(text);
+  return n.length > 0 ? n.split(" ") : [];
+}
+
+/** Steht die Wort-Sequenz irgendwo zusammenhängend in der Wort-Liste? */
+function enthaeltSequenz(wortListe: string[], sequenz: string[]): boolean {
+  if (sequenz.length === 0 || sequenz.length > wortListe.length) return false;
+  for (let i = 0; i + sequenz.length <= wortListe.length; i += 1) {
+    if (sequenz.every((w, j) => wortListe[i + j] === w)) return true;
+  }
+  return false;
+}
+
+/**
+ * Kunde aus einem CalDAV-Event-Text bestimmen — strikt, ohne Raten:
+ * 1. Exakter Vollname als ganze Wörter („Wolfgang Behindi“), Reihenfolge egal.
+ * 2. Sonst Nachname als ganzes Wort — nur, wenn eindeutig (genau ein Kunde
+ *    mit diesem Nachnamen in der DB).
+ * Sonst kein Treffer: der Import darf keinen Kunden erfinden. Teilstrings
+ * zählen nicht — „Wolf“ in „Wolfgang“ ist kein Treffer für Erika Wolf.
+ */
+export function kundeAusCalDavText(
+  text: string,
+  kunden: Array<{ id: number; vorname: string; nachname: string }>,
+): { id: number; vorname: string; nachname: string } | undefined {
+  const texteW = woerter(text);
+  for (const k of kunden) {
+    const voll = woerter(`${k.vorname} ${k.nachname}`);
+    if (voll.length > 0 && enthaeltSequenz(texteW, voll)) return k;
+    const umgekehrt = woerter(`${k.nachname} ${k.vorname}`);
+    if (
+      umgekehrt.length > 0 &&
+      umgekehrt.join(" ") !== voll.join(" ") &&
+      enthaeltSequenz(texteW, umgekehrt)
+    ) {
+      return k;
+    }
+  }
+  for (const k of kunden) {
+    const nach = woerter(k.nachname);
+    if (nach.length === 0 || !enthaeltSequenz(texteW, nach)) continue;
+    const anzahl = kunden.filter(
+      (x) => woerter(x.nachname).join(" ") === nach.join(" "),
+    ).length;
+    if (anzahl === 1) return k;
+  }
+  return undefined;
 }
 
 export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): void {
@@ -220,6 +283,71 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
     );
     if (!termin) return reply.code(404).send({ fehler: "Termin nicht gefunden" });
     return termin;
+  });
+
+  // ---- Kunden-Vorschläge für einen noch unzugewiesenen Termin (ADMIN) ----
+  // Die App schätzt, der Nutzer entscheidet: Kandidaten aus Titel,
+  // Beschreibung und Ort — Vollname als ganze Wörter schlägt eindeutiger
+  // Nachname als ganzes Wort; Teilstrings ("Wolf" in "Wolfgang") zählen
+  // nie. Sortiert nach Trefferstärke, max. 10. Bereits zugeordnete Termine
+  // haben keine Vorschläge mehr.
+  app.get<{ Params: { id: string } }>("/api/termine/:id/kunden-vorschlaege", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ fehler: "Ungültige ID" });
+    }
+    const termin = await db.one<{
+      kunde_id: number | null;
+      titel: string;
+      beschreibung: string;
+      ort_adresse: string;
+    }>(
+      `SELECT kunde_id, titel, beschreibung, ort_adresse FROM termin WHERE id = ${placeholders(db.dialect, 1)}`,
+      [id],
+    );
+    if (!termin) return reply.code(404).send({ fehler: "Termin nicht gefunden" });
+    if (termin.kunde_id !== null) return [];
+
+    const kunden = await db.all<{
+      id: number;
+      vorname: string;
+      nachname: string;
+      strasse: string;
+      plz: string;
+      ort: string;
+    }>("SELECT id, vorname, nachname, strasse, plz, ort FROM kunde");
+    const texteW = woerter(`${termin.titel} ${termin.beschreibung} ${termin.ort_adresse}`);
+    const vorschlaege: Array<{
+      id: number;
+      vorname: string;
+      nachname: string;
+      strasse: string;
+      plz: string;
+      ort: string;
+      grund: string;
+      treffer: number;
+    }> = [];
+    for (const k of kunden) {
+      const voll = woerter(`${k.vorname} ${k.nachname}`);
+      const umgekehrt = woerter(`${k.nachname} ${k.vorname}`);
+      if (voll.length > 0 && (enthaeltSequenz(texteW, voll) || enthaeltSequenz(texteW, umgekehrt))) {
+        vorschlaege.push({ ...k, grund: "Vollname im Termin-Text", treffer: 3 });
+        continue;
+      }
+      const nach = woerter(k.nachname);
+      if (nach.length > 0 && enthaeltSequenz(texteW, nach)) {
+        const anzahl = kunden.filter(
+          (x) => woerter(x.nachname).join(" ") === nach.join(" "),
+        ).length;
+        vorschlaege.push({
+          ...k,
+          grund: anzahl === 1 ? "Nachname eindeutig" : "Nachname (mehrere Kunden)",
+          treffer: anzahl === 1 ? 2 : 1,
+        });
+      }
+    }
+    vorschlaege.sort((a, b) => b.treffer - a.treffer || a.nachname.localeCompare(b.nachname));
+    return vorschlaege.slice(0, 10);
   });
 
   // ---- Direkte Verknüpfung Kalender <-> Rechnungen ----
@@ -343,8 +471,8 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
       return reply.code(400).send({ fehler: "ende muss nach beginn liegen" });
     }
     // Umbuchen auf einen anderen Kunden ist erlaubt (kundeId) — der Kunde
-    // muss existieren.
-    if (aenderungen.kundeId !== undefined) {
+    // muss existieren. null loescht die Zuordnung wieder.
+    if (aenderungen.kundeId !== undefined && aenderungen.kundeId !== null) {
       const kunde = await db.one<{ id: number }>(
         `SELECT id FROM kunde WHERE id = ${placeholders(db.dialect, 1)}`,
         [aenderungen.kundeId],
@@ -451,9 +579,6 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
 
     const remoteEvents = await client.holeEvents();
     const remoteUids = new Set(remoteEvents.map((ev) => ev.uid));
-    const kunden = await db.all<{ id: number; vorname: string; nachname: string }>(
-      "SELECT id, vorname, nachname FROM kunde",
-    );
 
     // Vorhandene Termine mit CalDAV-Referenz EINMAL laden (statt pro Event ein
     // Einzel-Select — unter NAS-Speicherdruck sonst Tausende Slow-Selects).
@@ -473,28 +598,21 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
       terminZeilen.map((r): [string, (typeof terminZeilen)[number]] => [r.caldav_uid, r]),
     );
 
-    // Import NEU: NAS-Ereignisse ohne lokale Referenz werden zu lokalen
-    // Terminen; der Kunde wird ueber Vor-/Nachname im Event-Text zugeordnet.
+    // Import NEU: JEDES NAS-Ereignis ohne lokale Referenz wird importiert —
+    // jetzt immer OHNE Kunden-Zuordnung (kunde_id NULL). Die App rät nichts
+    // mehr aus dem Event-Text (Nutzer-Entscheidung 02.01.2027): erst der
+    // Nutzer ordnet per "Kunde vorschlagen" einen Kunden zu. ohneKunde zaehlt
+    // deshalb alle frisch importierten Termine (sie warten auf Zuordnung).
     let importiert = 0;
     let ohneKunde = 0;
     const frischImportiert = new Set<string>();
     for (const ev of remoteEvents) {
       if (vorhandeneUids.has(ev.uid)) continue;
-      const sucho = `${ev.titel} ${ev.beschreibung} ${ev.ort}`.toLowerCase();
-      const treffer = kunden.find(
-        (k) =>
-          sucho.includes(`${k.vorname} ${k.nachname}`.toLowerCase()) ||
-          (k.nachname.length > 2 && sucho.includes(k.nachname.toLowerCase())),
-      );
-      if (!treffer) {
-        ohneKunde += 1;
-        continue;
-      }
       await db.run(
         `INSERT INTO termin (kunde_id, titel, beschreibung, beginn, ende, ort_adresse, caldav_uid, erstellt_von, erstellt_am, caldav_synced_am, farbe, status)
          VALUES (${placeholders(db.dialect, 12)})`,
         [
-          treffer.id,
+          null,
           ev.titel.length > 0 ? ev.titel : "(Kalendereintrag)",
           ev.beschreibung,
           ev.beginn,
@@ -511,6 +629,7 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
       vorhandeneUids.add(ev.uid);
       frischImportiert.add(ev.uid);
       importiert += 1;
+      ohneKunde += 1;
     }
 
     // Pull: das Remote-Event gewinnt (Single-Operator-App, der NAS-Kalender
@@ -550,12 +669,12 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
       beginn: string;
       ende: string;
       ort_adresse: string;
-      kunde_vorname: string;
-      kunde_nachname: string;
+      kunde_vorname: string | null;
+      kunde_nachname: string | null;
     }>(
       `SELECT t.id, t.titel, t.beschreibung, t.beginn, t.ende, t.ort_adresse,
               k.vorname AS kunde_vorname, k.nachname AS kunde_nachname
-       FROM termin t JOIN kunde k ON k.id = t.kunde_id
+       FROM termin t LEFT JOIN kunde k ON k.id = t.kunde_id
        WHERE t.caldav_uid IS NULL`,
     );
     let exportiert = 0;
@@ -590,12 +709,12 @@ export function registerKalenderModul(app: FastifyInstance, ctx: ModulKontext): 
       ende: string;
       ort_adresse: string;
       caldav_uid: string;
-      kunde_vorname: string;
-      kunde_nachname: string;
+      kunde_vorname: string | null;
+      kunde_nachname: string | null;
     }>(
       `SELECT t.id, t.titel, t.beschreibung, t.beginn, t.ende, t.ort_adresse, t.caldav_uid,
               k.vorname AS kunde_vorname, k.nachname AS kunde_nachname
-       FROM termin t JOIN kunde k ON k.id = t.kunde_id
+       FROM termin t LEFT JOIN kunde k ON k.id = t.kunde_id
        WHERE t.caldav_uid IS NOT NULL AND t.caldav_synced_am IS NULL`,
     );
     let uebertragen = 0;
@@ -814,6 +933,7 @@ export const kalenderModul: HandwerkerModul = {
     { name: migration0004Name, sql: migration0004Sql },
     { name: migration0005Name, sql: migration0005Sql },
     { name: migration0006Name, sql: migration0006Sql },
+    { name: migration0007Name, sql: migration0007Sql, postgres: migration0007Postgres },
   ],
   register: registerKalenderModul,
 };

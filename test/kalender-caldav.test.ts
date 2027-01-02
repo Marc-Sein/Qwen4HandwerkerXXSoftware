@@ -37,7 +37,18 @@ describe("Kalender CalDAV-Sync", () => {
     return (res.json() as { id: number }).id;
   }
 
-  it("importiert NAS-Ereignisse mit Kundenzuordnung und ueberspringt Fremdes", async () => {
+  async function legeKundeAn(vorname: string, nachname: string): Promise<number> {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/kunden",
+      headers: { cookie },
+      payload: { vorname, nachname, strasse: "Weg 1", plz: "14467", ort: "Potsdam" },
+    });
+    expect(res.statusCode).toBe(201);
+    return (res.json() as { id: number }).id;
+  }
+
+  it("importiert JEDES NAS-Ereignis ohne Kunden-Zuordnung (kein Auto-Raten mehr)", async () => {
     await legeKundenAn();
     const client = stubKalenderClient([
       {
@@ -54,17 +65,159 @@ describe("Kalender CalDAV-Sync", () => {
 
     const res = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ importiert: 1, ohneKundeZurueckgewiesen: 1 });
+    expect(res.json()).toMatchObject({ importiert: 2, ohneKundeZurueckgewiesen: 2 });
 
     const term = (await app.inject({
       method: "GET",
       url: "/api/termine?von=2026-12-23T00:00&bis=2026-12-24T00:00",
       headers: { cookie },
     })).json() as Array<Record<string, unknown>>;
-    expect(term.length).toBe(1);
+    expect(term.length).toBe(2);
     expect(term[0].titel).toBe("Montage");
-    expect(term[0].kunde_vorname).toBe("Erika");
+    expect(term[0].kunde_id).toBeNull();
+    expect(term[0].kunde_vorname).toBeNull();
     expect(term[0].farbe).toBe("ROT");
+  });
+
+  it("importiert 'wolfgang behindi' ohne Zuordnung — Vorschlag kommt erst manuell", async () => {
+    await legeKundeAn("Erika", "Wolf");
+    const behindiId = await legeKundeAn("Wolfgang", "Behindi");
+    const client = stubKalenderClient([
+      {
+        uid: "nas-wolfgang",
+        titel: "wolfgang behindi",
+        beschreibung: "",
+        beginn: "2026-12-14T17:15",
+        ende: "2026-12-14T18:15",
+        ort: "",
+      },
+    ]);
+    (globalThis as Record<string, unknown>).__hwproKalenderClient = client;
+
+    const res = await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    expect(res.json()).toMatchObject({ importiert: 1, ohneKundeZurueckgewiesen: 1 });
+
+    const term = (await app.inject({
+      method: "GET",
+      url: "/api/termine?von=2026-12-14T00:00&bis=2026-12-15T00:00",
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    expect(term.length).toBe(1);
+    expect(term[0].kunde_id).toBeNull();
+
+    // Vorschläge: Vollname schlägt alles — Erika Wolf ("wolf" in "wolfgang") taucht NICHT auf.
+    const vorschlaege = (await app.inject({
+      method: "GET",
+      url: `/api/termine/${term[0].id}/kunden-vorschlaege`,
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    expect(vorschlaege.length).toBe(1);
+    expect(vorschlaege[0].id).toBe(behindiId);
+    expect(vorschlaege[0].grund).toBe("Vollname im Termin-Text");
+
+    // Zuordnung per PUT — danach keine Vorschläge mehr.
+    const put = await app.inject({
+      method: "PUT",
+      url: `/api/termine/${term[0].id}`,
+      headers: { cookie },
+      payload: { kundeId: behindiId },
+    });
+    expect(put.statusCode).toBe(200);
+    const nachher = (await app.inject({
+      method: "GET",
+      url: "/api/termine?von=2026-12-14T00:00&bis=2026-12-15T00:00",
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    expect(nachher[0].kunde_id).toBe(behindiId);
+    expect(nachher[0].kunde_vorname).toBe("Wolfgang");
+    const leer = (await app.inject({
+      method: "GET",
+      url: `/api/termine/${term[0].id}/kunden-vorschlaege`,
+      headers: { cookie },
+    })).json() as unknown[];
+    expect(leer.length).toBe(0);
+  });
+
+  it("Vorschlag: eindeutiger Nachname, kein Teilstring", async () => {
+    const wolfId = await legeKundeAn("Erika", "Wolf");
+    const client = stubKalenderClient([
+      {
+        uid: "nas-wolf",
+        titel: "Montage bei Wolf",
+        beschreibung: "",
+        beginn: "2026-12-23T09:00",
+        ende: "2026-12-23T10:00",
+        ort: "",
+      },
+    ]);
+    (globalThis as Record<string, unknown>).__hwproKalenderClient = client;
+    await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    const term = (await app.inject({
+      method: "GET",
+      url: "/api/termine?von=2026-12-23T00:00&bis=2026-12-24T00:00",
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    const vorschlaege = (await app.inject({
+      method: "GET",
+      url: `/api/termine/${term[0].id}/kunden-vorschlaege`,
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    expect(vorschlaege.length).toBe(1);
+    expect(vorschlaege[0].id).toBe(wolfId);
+    expect(vorschlaege[0].grund).toBe("Nachname eindeutig");
+  });
+
+  it("Vorschlag: doppelt vorhandener Nachname zeigt beide Kandidaten", async () => {
+    await legeKundeAn("Erika", "Wolf");
+    await legeKundeAn("Hans", "Wolf");
+    const client = stubKalenderClient([
+      {
+        uid: "nas-wolf-doppelt",
+        titel: "Montage bei Wolf",
+        beschreibung: "",
+        beginn: "2026-12-23T09:00",
+        ende: "2026-12-23T10:00",
+        ort: "",
+      },
+    ]);
+    (globalThis as Record<string, unknown>).__hwproKalenderClient = client;
+    await app.inject({ method: "POST", url: "/api/kalender/sync", headers: { cookie } });
+    const term = (await app.inject({
+      method: "GET",
+      url: "/api/termine?von=2026-12-23T00:00&bis=2026-12-24T00:00",
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    const vorschlaege = (await app.inject({
+      method: "GET",
+      url: `/api/termine/${term[0].id}/kunden-vorschlaege`,
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    expect(vorschlaege.length).toBe(2);
+    expect(vorschlaege[0].grund).toBe("Nachname (mehrere Kunden)");
+  });
+
+  it("PUT kundeId=null loescht die Zuordnung wieder", async () => {
+    const kundeId = await legeKundeAn("Erika", "Wolf");
+    const angelegt = await app.inject({
+      method: "POST",
+      url: "/api/termine",
+      headers: { cookie },
+      payload: { kundeId, titel: "X", beginn: "2026-12-23T09:00", ende: "2026-12-23T10:00" },
+    });
+    const id = (angelegt.json() as { id: number }).id;
+    const put = await app.inject({
+      method: "PUT",
+      url: `/api/termine/${id}`,
+      headers: { cookie },
+      payload: { kundeId: null },
+    });
+    expect(put.statusCode).toBe(200);
+    const term = (await app.inject({
+      method: "GET",
+      url: "/api/termine?von=2026-12-23T00:00&bis=2026-12-24T00:00",
+      headers: { cookie },
+    })).json() as Array<Record<string, unknown>>;
+    expect(term[0].kunde_id).toBeNull();
   });
 
   it("exportiert lokale Termine als VEVENT und ist idempotent", async () => {

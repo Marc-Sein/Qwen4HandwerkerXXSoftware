@@ -226,7 +226,7 @@ export function FeldSheet({
         <div className="rounded-2xl border border-line bg-surface-soft/60 p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold">
-              {termin.kunde_vorname} {termin.kunde_nachname}
+              {termin.kunde_id ? `${termin.kunde_vorname ?? ""} ${termin.kunde_nachname ?? ""}`.trim() : "ohne Kunden-Zuordnung"}
             </p>
             <StatusPill status={termin.status} />
           </div>

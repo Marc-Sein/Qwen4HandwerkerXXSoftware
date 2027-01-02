@@ -4,7 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei
 dokumentiert. Das Format orientiert sich an „Keep a Changelog"; die
 Projektversionierung folgt semantischer Versionierung (Plan Kap. 9).
 
-## [Unreleased] - 2027-01-01
+## [Unreleased] - 2027-01-02
+
+### Hinzugefuegt
+- **Manuelle Kunden-Zuordnung statt Auto-Raten (Kalender):** Der CalDAV-Sync
+  importiert jetzt **jedes** Ereignis ohne Kunden-Zuordnung (`kunde_id`
+  nullable, Migration `0007_kalender_kunde_nullable`). Im Tages-Dialog
+  schlägt der Knopf **„Kunde vorschlagen“** Kandidaten vor
+  (`GET /api/termine/:id/kunden-vorschlaege`: Vollname als ganze Wörter >
+  eindeutiger Nachname als ganzes Wort; Teilstrings wie „Wolf“ in
+  „Wolfgang“ zählen nie) — der Nutzer entscheidet per Klick.
+  `PUT /api/termine/:id` mit `kundeId: null` loescht die Zuordnung wieder.
+  Damit kann ein Termin nie mehr falsch zugeordnet werden
+  (Regression: „wolfgang behindi“ war faelschlich Erika Wolf).
+  Tests: 251 gruen.
 
 ### Geaendert
 - **Politur — Rechnung/Angebot/Gutschrift/Kasse (Vollanalyse 01.01.2027):**

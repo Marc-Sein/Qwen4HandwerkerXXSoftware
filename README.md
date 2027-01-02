@@ -2,6 +2,8 @@
 
 Selbstgebaute Handwerker-Software als modularer Monolith (Kernel + austauschbare Module).
 Stand: **Version 1.5.0** (01.01.2027, Refactor-Stand live auf dem NAS) – Produktivbetrieb auf dem NAS (Synology),
+**Nachtrag 02.01.2027:** Kalender-Import rät keinen Kunden mehr — Sync importiert ohne Zuordnung,
+„Kunde vorschlagen“-Knopf im Tages-Dialog schlägt vor, der Nutzer entscheidet (251 Tests grün).
 Nutzung durch eine Person (+ Außendienst über HTTPS).
 
 ## Kernidee

@@ -302,7 +302,7 @@ export function ZeitAnsicht({
                     </span>
                     <span className="block truncate text-ink-soft">{t.titel}</span>
                     <span className="block truncate text-2xs text-muted">
-                      {t.kunde_vorname} {t.kunde_nachname}
+                      {t.kunde_id ? `${t.kunde_vorname ?? ""} ${t.kunde_nachname ?? ""}`.trim() : "ohne Kunden-Zuordnung"}
                     </span>
                   </button>
                   );
@@ -364,7 +364,7 @@ export function AgendaAnsicht({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{t.titel}</span>
                         <span className="block truncate text-2xs text-muted">
-                          {t.kunde_vorname} {t.kunde_nachname}
+                          {t.kunde_id ? `${t.kunde_vorname ?? ""} ${t.kunde_nachname ?? ""}`.trim() : "ohne Kunden-Zuordnung"}
                         </span>
                       </span>
                     </button>
@@ -404,6 +404,26 @@ export function TagDialog({
 }) {
   const toast = useToast();
   const [verknuepfungen, setVerknuepfungen] = useState<Record<number, Array<{ id: number; nummer: string | null; status: string; brutto: number }>>>({});
+  // Kunden-Vorschläge für einen unzugewiesenen Termin: die App schätzt,
+  // der Nutzer entscheidet (nur für den gerade geöffneten Termin geladen).
+  const [vorschlagTermin, setVorschlagTermin] = useState<number | null>(null);
+  const [vorschlaege, setVorschlaege] = useState<
+    Array<{ id: number; vorname: string; nachname: string; strasse: string; plz: string; ort: string; grund: string; treffer: number }>
+  >([]);
+  const [vorschlaegeLaden, setVorschlaegeLaden] = useState(false);
+
+  const holeVorschlaege = async (t: Termin) => {
+    setVorschlagTermin(t.id);
+    setVorschlaegeLaden(true);
+    try {
+      setVorschlaege(await api(`/api/termine/${t.id}/kunden-vorschlaege`));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Vorschläge fehlgeschlagen.", true);
+      setVorschlaege([]);
+    } finally {
+      setVorschlaegeLaden(false);
+    }
+  };
 
   useEffect(() => {
     if (!tag) return;
@@ -442,7 +462,13 @@ export function TagDialog({
               </div>
               <p className="mt-1.5 text-base font-semibold">{t.titel}</p>
               <p className="text-xs text-muted">
-                {t.kunde_vorname} {t.kunde_nachname}
+                {t.kunde_id ? (
+                  <>
+                    {t.kunde_vorname} {t.kunde_nachname}
+                  </>
+                ) : (
+                  <span className="font-medium text-amber">ohne Kunden-Zuordnung</span>
+                )}
                 {t.ort_adresse ? ` · ${t.ort_adresse}` : ""}
               </p>
               {t.beschreibung && <p className="mt-1 whitespace-pre-line text-xs text-ink-soft">{t.beschreibung}</p>}
@@ -458,6 +484,11 @@ export function TagDialog({
                   <Button klein variante="sekundaer" icon={Pencil} onClick={() => aufBearbeiten(t)}>
                     Bearbeiten
                   </Button>
+                  {!t.kunde_id && (
+                    <Button klein variante="sekundaer" onClick={() => holeVorschlaege(t)}>
+                      Kunde vorschlagen
+                    </Button>
+                  )}
                   {t.status === "OFFEN" && (
                     <>
                       <Button
@@ -480,13 +511,65 @@ export function TagDialog({
                       </Button>
                     </>
                   )}
-                  {t.status === "OFFEN" && t.farbe === "ROT" && (
+                  {t.status === "OFFEN" && t.farbe === "ROT" && t.kunde_id && (
                     <Button klein icon={Plus} onClick={() => aufRechnung(t)}>
                       Rechnung entwerfen
                     </Button>
                   )}
                 </div>
               )}
+                {/* Kunden-Vorschläge: App schätzt, du klickst den richtigen an. */}
+                {vorschlagTermin === t.id && (
+                  <div className="mt-2.5 rounded-lg border border-line bg-surface p-2">
+                    <p className="px-1 pb-1.5 text-2xs font-semibold uppercase tracking-wider text-muted">
+                      Kunden-Vorschläge — einen anklicken zum Zuweisen
+                    </p>
+                    {vorschlaegeLaden ? (
+                      <p className="px-1 py-1 text-sm text-muted">Wird gesucht …</p>
+                    ) : vorschlaege.length === 0 ? (
+                      <p className="px-1 py-1 text-sm text-muted">
+                        Kein Treffer im Termin-Text. Termin einfach offen lassen oder über „Bearbeiten“ manuell zuordnen.
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-1">
+                        {vorschlaege.map((k) => (
+                          <li key={k.id}>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await api(`/api/termine/${t.id}`, "PUT", { kundeId: k.id });
+                                  toast(`Kunde zugeordnet: ${k.vorname} ${k.nachname}.`);
+                                  setVorschlagTermin(null);
+                                  onGeaendert();
+                                } catch (e) {
+                                  toast(e instanceof Error ? e.message : "Zuordnung fehlgeschlagen.", true);
+                                }
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-soft"
+                            >
+                              <span className="font-medium">
+                                {k.vorname} {k.nachname}
+                              </span>
+                              <span className="text-xs text-muted">
+                                {k.grund}
+                                {k.strasse ? ` · ${k.strasse}` : ""}
+                                {k.plz || k.ort ? ` · ${[k.plz, k.ort].filter(Boolean).join(" ")}` : ""}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setVorschlagTermin(null)}
+                      className="mt-1 px-2 py-1 text-xs font-medium text-accent hover:underline"
+                    >
+                      Später entscheiden
+                    </button>
+                  </div>
+                )}
             </li>
           ))}
         </ul>
